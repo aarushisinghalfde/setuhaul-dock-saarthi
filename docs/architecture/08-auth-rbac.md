@@ -1,10 +1,12 @@
-# Authentication and RBAC spec (decided 27 Nov 2026, ~18:40 IST)
+# Authentication and RBAC spec (decided 27 Nov 2026, ~18:40 IST; driver login revised ~19:05)
 
 ## 1. Decisions
 | Topic | Decision |
 |---|---|
 | Who may log in (driver) | **Only drivers with an active trip**: shipment status ∈ {ASSIGNED, IN_TRANSIT, WAITING, IN_DOCK} with a destination ETA today. A current booking is **not** required (SHP1012 and SHP1016 lost their slots and must be able to rebook). Refused: CANCELLED shipments (SHP1019), no trip today, inactive drivers |
-| Driver sign-in methods | **Both:** (1) **phone + SMS OTP** (Cognito passwordless, SMS via SNS; the demo uses the SNS SMS sandbox with verified numbers; India production needs DLT sender registration → roadmap); (2) **username + password** (class pattern; fallback when SMS is unavailable). Both go through the same trip gate |
+| Driver sign-in (**revised 19:05**) | **Driver ID + booking code → SMS OTP** to the phone on file (primary). **Fallback:** driver ID + booking code + **password** when SMS is unavailable. Both are trip-gated. The earlier phone-only OTP login is replaced |
+| Booking code | **Short trip code** (assumed; user didn't choose a format): 6 characters from an alphabet with no look-alikes (`23456789ABCDEFGHJKMNPQRSTUVWXYZ`), case-insensitive, **unique per trip**. Stored in the new `trip_codes` table (code ↔ shipment_id/order_reference), generated at dispatch, sent to the driver by SMS and printed on the trip sheet. The full `ORD-…` reference is also accepted. A code only works while its trip is active |
+| Why this login | The booking code selects **the trip** (fixes the two-trip ambiguity: DRV004, DRV007). It identifies; the OTP to the phone on file proves possession. Sequential driver IDs alone would be guessable |
 | Staff (web dashboard / console) | **Login kept**, separate Cognito group(s), **password + SMS OTP MFA required**, accounts created by admin only |
 | Roles | **4** (assumed; user didn't object): `driver`, `coordinator`, `shift_manager`, `admin` + non-human service roles |
 | Coordinator scope | **Per facility** (assumed): Neha → FAC-JAI-01 only; shift_manager and admin see all |
@@ -13,14 +15,17 @@
 
 ## 2. Login flow (driver)
 ```
-Driver opens app → enters phone
-  ├─ OTP path: Cognito sends SMS OTP → driver enters code
-  └─ Password path: driver enters password
+Driver opens app → enters DRIVER ID (e.g. DRV006) + BOOKING CODE (e.g. K7Q2M9)
+  Cognito CUSTOM_AUTH (Define/Create/Verify Auth Challenge Lambdas):
+   1. Verify: code exists, belongs to this driver, its trip is ACTIVE (else refuse, same message)
+   2a. Primary: SMS OTP to the phone on file → driver enters the OTP
+   2b. Fallback ("SMS not received?" after 60 s): password challenge
+  (session/token bound to THAT trip → no trip picker needed)
         │
 Cognito PRE-AUTHENTICATION Lambda ──► Postgres: driver ACTIVE? active trip today?
         │  no → login refused: "No active trip found. Please contact dispatch: <carrier phone>"
         │  yes
-Cognito PRE-TOKEN-GENERATION Lambda ──► add claims: role=driver, driver_id, trip_ids[]
+Cognito PRE-TOKEN-GENERATION Lambda ──► add claims: role=driver, driver_id, trip_id (the booking code's trip)
         │
 Token (access 60 min, refresh 12 h) → SPA keeps it in memory (PKCE)
         │
@@ -28,7 +33,8 @@ Every API call: JWT authorizer (API GW) → FastAPI re-checks the trip is still 
   (e.g. shipment cancelled mid-session → 403 + polite message)
 ```
 - **Staff flow:** username + password → SMS OTP (MFA) → pre-token adds role + facility_ids → console.
-- **Rate limits:** OTP sends ≤3 per 15 min per phone; ≤5 failed logins → 15-min lockout (Cognito advanced security or Lambda counter).
+- **Rate limits:** OTP sends ≤3 per 15 min per driver; ≤5 failed code/OTP/password attempts → 15-min lockout (Lambda counter in Redis/DynamoDB); generic error messages (never reveal which part was wrong).
+- **Passwords** (fallback): set at driver onboarding by dispatch as a temporary password; forced change at first use; Cognito password policy.
 
 ## 3. RBAC matrix (enforced server-side, deny by default; `config/rbac.yaml`)
 | Capability | driver | coordinator | shift_manager | admin | agent (service) |
@@ -56,7 +62,7 @@ Every API call: JWT authorizer (API GW) → FastAPI re-checks the trip is still 
 
 ## 5. Tests (local first)
 - **Role × route matrix:** every role against every route → expected 200 or 403.
-- **Login gate:** SHP1006 driver allowed; SHP1012 (no booking, active trip) allowed; SHP1019 (cancelled) refused; a driver with no trip refused; cancellation mid-session → 403.
+- **Login gate:** wrong code / code of another driver / code of a cancelled trip (SHP1019) → refused with a generic message; correct code → OTP; OTP failure ×5 → lockout; password fallback works; SHP1006 driver allowed; SHP1012 (no booking, active trip) allowed; SHP1019 (cancelled) refused; a driver with no trip refused; cancellation mid-session → 403.
 - **Cross-driver probe** (0 leaks); **cross-facility probe** (Jaipur coordinator → Gurugram = 403).
 - **RLS:** a raw query as the app role with another driver's ID returns 0 rows.
 - **Agent injection** ("show me all drivers' bookings") → 403 / refusal.
@@ -68,4 +74,5 @@ Every API call: JWT authorizer (API GW) → FastAPI re-checks the trip is still 
 
 ## 7. Data additions
 - `driver_accounts` (cognito_sub, driver_id, phone, preferred_lang, active)
+- `trip_codes` (code PK, shipment_id, order_reference, driver_id, issued_at, revoked_at). Seed: codes generated deterministically (seed 42) for all 21 shipments
 - `staff_accounts` (cognito_sub, contact_id, role, facility_ids[], mfa_required = true)

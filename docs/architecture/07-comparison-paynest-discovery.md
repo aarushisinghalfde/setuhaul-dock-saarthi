@@ -4,6 +4,8 @@
 
 So the comparison is about **method and deliverables**. Our tech stack is unaffected.
 
+**How we use it (user, 27 Nov):** a *reference checklist* of what a system like ours should consider. Our plan is already more detailed. The points below are folded into the PDS and readout while building; they are not new scope.
+
 ## 1. Phase-by-phase
 | PayNest phase deliverable | Our status | Gap → action |
 |---|---|---|

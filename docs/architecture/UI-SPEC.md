@@ -75,6 +75,6 @@ Updated 27 Nov 2026 19:50 IST. Reference: `github.com/aarushisinghalfde/paynest`
 - Static build → S3 + CloudFront (OAC); `/api/*` → API Gateway. Locally: `vite dev` with a proxy to the gateway.
 - Tests: Vitest for components; **Playwright** e2e on docker-compose.
 
-## 6. Open UI questions (ask before M6)
-1. Clickable mockups first (Design artifact) or straight to code?
-2. Header band colour: deep teal (calm) vs PayNest navy (continuity)?
+## 6. UI decisions (27 Nov 19:31)
+1. **No mockups. Straight to code** (M6), following this spec.
+2. Header band **deep teal `#1F3B38`**.

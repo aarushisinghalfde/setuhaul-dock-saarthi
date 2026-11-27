@@ -1,5 +1,5 @@
 # LOOP 13-human-handover: Driver asks for a human, or the agent hands over
-**Trigger:** "Talk to a coordinator" tap, or any escalation trigger.
+**Trigger:** a **tier-3** exception (code-classified). Below tier 3, the driver's "Request a call" creates only a low-priority callback ticket.
 1. Staff online for the facility → HUMAN thread (transcript + trip context); `owner = staff`; the agent goes silent.
 2. Driver and staff chat (driver language; staff see English + the original).
 3. Nobody online → callback request ticket; the driver is told when to expect the call.
