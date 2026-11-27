@@ -1,0 +1,23 @@
+[project]
+name = "docksaarthi"
+version = "0.1.0"
+description = "DockSaarthi: SetuHaul driver-exception and dock-rescheduling service"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+markers = [
+  "needs_net: requires packages that are installed only with network access (fastapi, langgraph, ortools, presidio)",
+  "slow: longer-running tests (race at N=50, scale replay)",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+extend-exclude = ["web", "infra"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]

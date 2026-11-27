@@ -29,3 +29,8 @@ crash.log
 # local data and results
 *.log
 .DS_Store
+
+# local runtime
+var/
+models/*.pkl
+results/*.tmp

@@ -1,0 +1,33 @@
+# Local stack (local-first rule): everything runs and is evaluated here before any cloud deploy.
+#   docker compose up -d --build --wait
+services:
+  postgres:
+    image: postgres:17
+    environment: {POSTGRES_USER: docksaarthi, POSTGRES_PASSWORD: docksaarthi, POSTGRES_DB: docksaarthi}
+    ports: ["5432:5432"]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U docksaarthi"], interval: 3s, retries: 20}
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+  presidio:
+    image: mcr.microsoft.com/presidio-analyzer:latest
+    ports: ["5002:3000"]
+  gateway:
+    build: .
+    command: sh -c "python -m scripts.load_seed && uvicorn gateway.main:app --host 0.0.0.0 --port 8000"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://docksaarthi:docksaarthi@postgres:5432/docksaarthi
+      REDIS_URL: redis://redis:6379/0
+    ports: ["8000:8000"]
+    depends_on: {postgres: {condition: service_healthy}, redis: {condition: service_started}}
+  scheduler:
+    build: .
+    command: python -m scripts.scheduler_loop     # 1-min sweep + contention tick (EventBridge locally)
+    env_file: .env
+    environment: {DATABASE_URL: "postgresql://docksaarthi:docksaarthi@postgres:5432/docksaarthi"}
+    depends_on: {gateway: {condition: service_started}}
+  web:
+    build: ./web
+    ports: ["3000:80"]
+    depends_on: {gateway: {condition: service_started}}
