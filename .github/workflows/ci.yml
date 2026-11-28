@@ -60,6 +60,7 @@ jobs:
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/docksaarthi
+      RESULTS_DIR: /tmp/ds-results
       LLM_FAKE: "1"
       PRESIDIO_ENABLED: "0"
       AUTH_MODE: local
@@ -74,6 +75,11 @@ jobs:
         run: python -m scripts.evidence
       - name: Every console/driver read path + a driver journey
         run: python -m scripts.pg_smoke
+      - name: Dummy-data system check (35-truck spike in 4 languages, edge cases, 50-way race on Postgres)
+        run: python -m scripts.live_check --db "$DATABASE_URL"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: live-check, path: "${{ env.RESULTS_DIR }}/live_check.json", if-no-files-found: ignore}
 
   terraform:
     runs-on: ubuntu-latest
