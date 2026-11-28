@@ -97,8 +97,6 @@ def run_audit(t, now: str) -> list[dict]:
             r = dict(r)
             post = chk.get("post")
             if post == "overrun":
-                fac = repo.facility(t, t.one("SELECT destination_facility_id f FROM shipments WHERE shipment_id = :s",
-                                             {"s": r["shipment_id"]})["f"])
                 # Only a real overrun is a defect: the unload itself is longer than the slot. A changeover that
                 # spills into the next slot is normal planning ("tight"), not an alert.
                 unload_end = add_minutes(r["slot_start_ts"], int(r["expected_unload_min"]))
