@@ -273,6 +273,21 @@ def c_tickets(c: dict = Depends(guard("GET /api/console/tickets"))):
     return service.tickets(db(), c)
 
 
+@app.get("/api/console/conversations")
+def c_conversations(c: dict = Depends(guard("GET /api/console/conversations"))):
+    return service.conversations(db(), c)
+
+
+@app.get("/api/console/conversations/{session_key}")
+def c_conversation(session_key: str, c: dict = Depends(guard("GET /api/console/conversations/{session_key}"))):
+    return service.conversation(db(), c, session_key)
+
+
+@app.get("/api/console/turns")
+def c_turns(c: dict = Depends(guard("GET /api/console/turns"))):
+    return service.turns(db(), c)
+
+
 @app.get("/api/console/tickets/{ticket_id}")
 def c_ticket(ticket_id: str, c: dict = Depends(guard("GET /api/console/tickets/{ticket_id}"))):
     return service.ticket(db(), c, ticket_id)

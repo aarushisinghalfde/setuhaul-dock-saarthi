@@ -47,6 +47,34 @@ jobs:
         working-directory: web
         run: (npm ci || npm install) && npm run build
 
+  postgres:
+    # The cloud runs on Postgres (Supabase); the unit tests run on SQLite. This job loads the seed into a real
+    # Postgres and calls every console/driver read path and a driver journey, so dialect bugs fail here, not on AWS.
+    runs-on: ubuntu-latest
+    services:
+      pg:
+        image: postgres:16
+        env: {POSTGRES_PASSWORD: postgres, POSTGRES_DB: docksaarthi}
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/docksaarthi
+      LLM_FAKE: "1"
+      PRESIDIO_ENABLED: "0"
+      AUTH_MODE: local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Seed + migrations on Postgres
+        run: python -m scripts.load_seed && python -m scripts.migrate
+      - name: Integrity evidence on Postgres
+        run: python -m scripts.evidence
+      - name: Every console/driver read path + a driver journey
+        run: python -m scripts.pg_smoke
+
   terraform:
     runs-on: ubuntu-latest
     steps:

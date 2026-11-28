@@ -15,33 +15,37 @@ ACTIONS = {"clarify": nodes.clarify, "offer": nodes.offer, "status": nodes.statu
 
 
 def run_turn(state: dict) -> dict:
-    from agent import models
+    from agent import models, turnlog
 
     trace = []
     state["t0"] = time.perf_counter()
     models.USAGE.clear()
+    with turnlog.turn_trace(state) as run:
+        traced = run is not None
 
-    def step(name, fn):
-        t0 = time.perf_counter()
-        out = fn(state)
-        trace.append({"node": name, "ms": round((time.perf_counter() - t0) * 1000, 1)})
-        return out
+        def step(name, fn):
+            t0 = time.perf_counter()
+            with turnlog.step_trace(name, traced):
+                out = fn(state)
+            trace.append({"node": name, "ms": round((time.perf_counter() - t0) * 1000, 1)})
+            return out
 
-    step("load_context", nodes.load_context)
-    step("guard_input", nodes.guard_input)
-    step("check_duplicate", nodes.check_duplicate)
-    if not state.get("duplicate"):
-        step("understand", nodes.understand)
-    else:
-        state["u"] = None
-    branch = nodes.route(state) if state.get("u") or state.get("duplicate") else "clarify"
-    state["branch"] = branch
-    step(branch, ACTIONS[branch])
-    step("respond", nodes.respond)
-    step("persist", nodes.persist)
-    state["trace"] = trace
-    state["llm_calls"] = list(models.USAGE)
-    state["turn_ms"] = round((time.perf_counter() - state["t0"]) * 1000, 1)
+        step("load_context", nodes.load_context)
+        step("guard_input", nodes.guard_input)
+        step("check_duplicate", nodes.check_duplicate)
+        if not state.get("duplicate"):
+            step("understand", nodes.understand)
+        else:
+            state["u"] = None
+        branch = nodes.route(state) if state.get("u") or state.get("duplicate") else "clarify"
+        state["branch"] = branch
+        step(branch, ACTIONS[branch])
+        step("respond", nodes.respond)
+        step("persist", nodes.persist)
+        state["trace"] = trace
+        state["llm_calls"] = list(models.USAGE)
+        state["turn_ms"] = round((time.perf_counter() - state["t0"]) * 1000, 1)
+        state["turn_id"] = turnlog.record(state, run)
     return state
 
 

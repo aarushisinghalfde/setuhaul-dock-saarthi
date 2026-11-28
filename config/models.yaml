@@ -7,3 +7,8 @@ judge:     {provider: bedrock, model: "in.anthropic.claude-haiku-4-5-20251001-v1
 turn_cap_s: 25          # API Gateway cuts at 30 s; understand <= 11 s, reword <= 4 s, rest is DB work
 reword_if_under_s: 12   # skip rewording when the turn is already slow
 prompt_version: v1
+
+# List prices in USD per million tokens (check the provider pages before quoting a client).
+prices_per_mtok:
+  "google/gemini-2.5-flash": {input: 0.30, output: 2.50}
+  "in.anthropic.claude-haiku-4-5-20251001-v1:0": {input: 1.00, output: 5.00}

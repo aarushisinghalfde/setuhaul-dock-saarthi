@@ -235,3 +235,15 @@ def test_rules_fallback_reads_references():
     assert rule_understand("option 3 please").offer_choice == 3
     u = rule_understand("make it 30 minutes later than that")
     assert u.relative_min == 30 and u.intent == "REPORT_DELAY"
+
+
+def test_every_turn_is_traced_with_steps_and_outcome(db, now):
+    turn(db, now, "DRV006", "SHP1006", "Traffic after Shahpura. Reaching around 11:20. Any slot after 12?")
+    rows = db.query("SELECT * FROM agent_turns WHERE session_key = 'DRV006:SHP1006'")
+    assert len(rows) == 1
+    import json
+
+    r = rows[0]
+    assert r["branch"] == "offer" and r["offer_count"] > 0 and r["understand_source"] == "rules"
+    assert [s["node"] for s in json.loads(r["steps"])][:3] == ["load_context", "guard_input", "check_duplicate"]
+    assert "Shahpura" in r["text_masked"] and r["turn_ms"] > 0

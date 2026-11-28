@@ -24,6 +24,9 @@ routes:
   "GET /api/console/fyi":                     {roles: [coordinator, shift_manager, admin], scope: facility}
   "POST /api/console/fyi/{flag_id}/ack":      {roles: [coordinator, shift_manager, admin], scope: facility}
   "GET /api/console/tickets":                 {roles: [coordinator, shift_manager, admin], scope: facility}
+  "GET /api/console/conversations":           {roles: [coordinator, shift_manager, admin], scope: facility}
+  "GET /api/console/conversations/{session_key}": {roles: [coordinator, shift_manager, admin], scope: facility}
+  "GET /api/console/turns":                   {roles: [coordinator, shift_manager, admin], scope: facility}
   "GET /api/console/tickets/{ticket_id}":     {roles: [coordinator, shift_manager, admin], scope: facility}
   "POST /api/console/tickets/{ticket_id}/take":     {roles: [coordinator, shift_manager, admin], scope: facility}
   "POST /api/console/tickets/{ticket_id}/close":    {roles: [coordinator, shift_manager, admin], scope: facility}

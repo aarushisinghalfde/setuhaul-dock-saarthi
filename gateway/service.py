@@ -533,3 +533,54 @@ def contention_tick(db: DB) -> dict:
 
     plan = allocate_batch(db, [Request(r["shipment_id"], r["at"]) for r in rows], now)
     return {"batched": len(rows), "plan": plan}
+
+
+# ------------------------------------------------------------------------------------------- conversations + traces
+def _turn_out(r: dict) -> dict:
+    out = dict(r)
+    for k in ("understood", "pii_found", "signals", "steps", "llm_calls"):
+        out[k] = json.loads(r[k]) if r.get(k) else ([] if k != "understood" else None)
+    return out
+
+
+def conversations(db: DB, c: dict, limit: int = 100) -> list[dict]:
+    """Every driver conversation in the caller's facilities, newest first, with its latest turn outcome."""
+    facs = _facs(db, c, None)
+    w, p = _in("s.destination_facility_id", facs)
+    rows = db.query(f"""SELECT cv.session_key, cv.driver_id, cv.shipment_id, cv.mode, cv.stage, cv.lang, cv.updated_at,
+                               s.destination_facility_id AS facility_id, s.priority_code,
+                               (SELECT COUNT(*) FROM agent_turns tn WHERE tn.session_key = cv.session_key) AS turns,
+                               (SELECT MAX(tn.tier) FROM agent_turns tn WHERE tn.session_key = cv.session_key) AS max_tier
+                        FROM conversations cv JOIN shipments s ON s.shipment_id = cv.shipment_id
+                        WHERE {w} ORDER BY cv.updated_at DESC LIMIT {int(limit)}""", p)
+    return rows
+
+
+def conversation(db: DB, c: dict, session_key: str) -> dict:
+    cv = db.query("""SELECT cv.*, s.destination_facility_id AS facility_id FROM conversations cv
+                     JOIN shipments s ON s.shipment_id = cv.shipment_id WHERE cv.session_key = :k""", {"k": session_key})
+    if not cv:
+        raise engine.EngineError("conversation not found")
+    _facs(db, c, cv[0]["facility_id"])  # scope check
+    msgs = db.query("SELECT * FROM conversation_messages WHERE session_key = :k ORDER BY at, message_id", {"k": session_key})
+    turns = db.query("SELECT * FROM agent_turns WHERE session_key = :k ORDER BY at, turn_id", {"k": session_key})
+    return {"conversation": {k: v for k, v in cv[0].items() if k != "state_json"},
+            "state": json.loads(cv[0]["state_json"] or "{}"),
+            "messages": [_msg(r, driver_view=False) for r in msgs], "turns": [_turn_out(t) for t in turns]}
+
+
+def turns(db: DB, c: dict, limit: int = 200) -> dict:
+    """Recent turns (all facilities in scope) with step timings, for the engineering view and latency stats."""
+    facs = _facs(db, c, None)
+    w, p = _in("facility_id", facs)
+    rows = [_turn_out(r) for r in db.query(f"SELECT * FROM agent_turns WHERE {w} ORDER BY at DESC, turn_id DESC "
+                                           f"LIMIT {int(limit)}", p)]
+    ms = sorted(r["turn_ms"] for r in rows if r.get("turn_ms") is not None)
+
+    def pct(q):
+        return ms[min(len(ms) - 1, int(q * len(ms)))] if ms else None
+
+    return {"turns": rows, "stats": {"n": len(rows), "p50_ms": pct(0.5), "p95_ms": pct(0.95),
+                                     "llm_share": round(sum(1 for r in rows if r["understand_source"] == "llm") / len(rows), 3)
+                                     if rows else None,
+                                     "cost_usd": round(sum(r["cost_usd"] or 0 for r in rows), 4)}}
