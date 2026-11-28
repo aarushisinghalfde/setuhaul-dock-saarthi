@@ -7,10 +7,11 @@ export default function Metrics() {
   const [m, setM] = useState<any>(null)
   const [q, setQ] = useState<any>(null)
   useEffect(() => {
-    get('/api/console/metrics').then(setM)
+    get('/api/console/metrics').then(setM).catch((e: any) => setM({ error: String(e?.message ?? e) }))
     get('/api/console/turns').then(r => setQ(r.stats)).catch(() => {})
   }, [])
   if (!m) return <p className="muted">Loading…</p>
+  if (m.error) return <p className="muted">Metrics could not load: {m.error}</p>
   const ms = m.measures ?? {}
   const rp = m.replay ?? {}
   const t1 = ms['1_time_to_usable_outcome'] ?? {}
@@ -18,6 +19,8 @@ export default function Metrics() {
   const kv = (o: any) => Object.entries(o ?? {}).sort((a: any, b: any) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(' · ') || '-'
   return (
     <div className="grid">
+      {Object.keys(m.section_errors ?? {}).length > 0 &&
+        <p className="small muted">Some sections could not load: {Object.entries(m.section_errors).map(([k, v]) => `${k} (${v})`).join('; ')}</p>}
       <h2 style={{ margin: 0 }}>Live operations</h2>
       <StatStrip>
         <Tile k="Conversations" v={ms.conversations ?? 0} />

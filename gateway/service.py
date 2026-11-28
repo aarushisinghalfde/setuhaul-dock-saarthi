@@ -10,7 +10,10 @@ from capacity import engine, repo
 from capacity.allocate import Request, replay
 from common.clock import Clock, add_minutes, minutes_between
 from common.db import DB
+from common.logs import get_logger
 from gateway.rbac import Forbidden, facility_filter
+
+log = get_logger(__name__)
 
 ACTIVE = repo.ACTIVE_APPT
 
@@ -606,7 +609,20 @@ def metrics(db: DB, c: dict) -> dict:
     race = read("race_50.json") or {}
     gates.append({"name": "50-way race winners", "target": "1", "value": race.get("winners"), "pass": race.get("winners") == 1})
     tiers_rows = db.query("SELECT tier, COUNT(*) n FROM escalation_tickets GROUP BY tier")
-    live = live_measures(db)
+    errors: dict[str, str] = {}
+
+    def safe(name, fn, default=None):
+        # One broken section must not blank the whole Metrics page: log it, show the rest.
+        try:
+            return fn()
+        except Exception as e:  # noqa: BLE001
+            log.exception("metrics section %s failed", name)
+            errors[name] = f"{type(e).__name__}: {e}"[:200]
+            return default
+
+    empty = {"3_conflicting_allocations": None, "1_time_to_usable_outcome": {"p95_ms": None},
+             "9_clarification_turns": {"max": None}, "5_no_slot_escalations_handled": {"tickets": 0, "with_handoff": 0}}
+    live = safe("live_measures", lambda: live_measures(db), empty)
     gates = [
         {"name": "Conflicting allocations (live DB)", "target": "0", "value": live["3_conflicting_allocations"],
          "pass": live["3_conflicting_allocations"] == 0},
@@ -618,7 +634,8 @@ def metrics(db: DB, c: dict) -> dict:
          "pass": live["5_no_slot_escalations_handled"]["tickets"] == live["5_no_slot_escalations_handled"]["with_handoff"]},
     ] + [dict(g, name=g["name"] + " (offline run)") for g in gates]
     return {"measures": live, "measures_offline": m, "gates": gates, "tiers": tiers_rows, "replay": scen.get("replay"),
-            "testing": testing(db), "ops": ops_breakdown(db),
+            "testing": safe("testing", lambda: testing(db)), "ops": safe("ops", lambda: ops_breakdown(db)),
+            "section_errors": errors,
             "models": {"langid": read("langid_eval.json"), "eta_slip": read("eta_slip_eval.json")},
             "evals": read("eval_report.json"), "links": {"langsmith": None}}
 
