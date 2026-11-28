@@ -167,7 +167,10 @@ def share_location(db: DB, c: dict, body: dict) -> dict:
 def _card(o: dict, lang: str) -> dict:
     out = {k: o[k] for k in ("offer_id", "dock_code", "start", "end", "slots", "reason", "tier", "needs_approval", "lane",
                              "expires_at", "approval_kind", "wait_min")}
-    out["title"] = i18n.render("option_line", lang, dock=o["dock_code"], start=o["start"][11:16], end=o["end"][11:16])
+    # The driver sees when unloading starts and ends; the dock block (possibly two slots) is for staff.
+    out["block_end"] = o["end"]
+    out["title"] = i18n.render("option_line", lang, dock=o["dock_code"], start=o["start"][11:16],
+                               end=(o.get("unload_end") or o["end"])[11:16])
     # Reasons in the driver's language (the engine's English reasons stay for staff): wait first, then what matters.
     parts = [i18n.render("reason_wait", lang, min=round(o.get("wait_min") or 0))] if o.get("wait_min") else \
         [i18n.render("reason_no_wait", lang)]
