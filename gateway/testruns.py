@@ -6,6 +6,8 @@ Columns: type,driver_id,shipment_id,facility_id,eta,priority,dock_type,unload_mi
   type=synthetic -> a new test truck at facility_id arriving at eta (HH:MM); {eta} in message is filled in
   action: book (tap first option + confirm, default) | hold (tap only, then release) | ask (message only)
   expect (optional): booked | approval | ticket | <agent branch, e.g. ack, clarify, status> | any
+  location (optional): a place key from config/places.yaml (e.g. vashi_toll) or "lat;lon": after the message the
+    truck shares that location once, the route ETA is computed, and the options shown after it are the ones used
 On Lambda the run continues in the background (async self-invoke, ~20 s per slice); locally in a thread.
 """
 from __future__ import annotations
@@ -22,7 +24,7 @@ from common.clock import add_minutes
 from common.db import DB
 
 COLS = ["type", "driver_id", "shipment_id", "facility_id", "eta", "priority", "dock_type", "unload_min", "message",
-        "action", "expect"]
+        "action", "expect", "location"]
 MAX_ROWS = 100
 SLICE_S = 20
 
@@ -60,6 +62,7 @@ def create(db: DB, c: dict, file_name: str, text: str, start: bool = True) -> di
     from gateway.service import now_of
 
     rows = parse(text)
+    _ensure_networks(db, rows)
     rid = f"TR-{uuid.uuid4().hex[:8]}"
     with db.tx() as t:
         t.run("""INSERT INTO test_runs (run_id, created_by, at, file_name, status, rows_total)
@@ -71,6 +74,34 @@ def create(db: DB, c: dict, file_name: str, text: str, start: bool = True) -> di
     if start:
         _continue(rid)
     return get(db, rid)
+
+
+def _ensure_networks(db: DB, rows: list[dict]) -> None:
+    """Synthetic rows may target the Mumbai or the 4-city test network: create it on first use."""
+    import random
+
+    from generator.generate import MUMBAI_FACILITIES, SYN_FACILITIES, add_network
+
+    want = {r["facility_id"] for r in rows if r["type"] == "synthetic"}
+    for fac_list in (MUMBAI_FACILITIES, SYN_FACILITIES):
+        if want & {f[0] for f in fac_list}:
+            add_network(db, random.Random(11), fill=0.35, facilities=fac_list)
+    known = {r["facility_id"] for r in db.query("SELECT facility_id FROM facilities")}
+    bad = sorted(want - known)
+    if bad:
+        raise BadFile(f"unknown facility_id {bad}")
+
+
+def place(loc: str) -> tuple[float, float, str]:
+    from common.config import load
+
+    if ";" in loc:
+        a, b = loc.split(";", 1)
+        return float(a), float(b), loc
+    p = load("places").get(loc)
+    if not p:
+        raise BadFile(f"unknown location {loc!r}: use a key from config/places.yaml or lat;lon")
+    return float(p["lat"]), float(p["lon"]), p["name"]
 
 
 def _continue(rid: str) -> None:
@@ -121,10 +152,23 @@ def _row(db: DB, rid: str, n: int, r: dict, now: str) -> dict:
     outcome, detail = res.get("branch"), (res.get("reply") or "")[:200]
     c = res.get("confidence")
     conf = f"confidence {c['score']} ({c['band']}: {'; '.join(r['why'] for r in c['reasons']) or 'no doubts'}) | " if c else ""
+    offers = res.get("offers") or []
+    if r.get("location") and offers and not res.get("ticket_id"):
+        from datetime import UTC, datetime
+
+        lat, lon, name = place(r["location"])
+        loc = service.share_location(db, c, {"status": "ok", "lat": lat, "lon": lon, "accuracy_m": 30,
+                                             "captured_at": datetime.now(UTC).isoformat()})
+        li = loc["location"]
+        detail = (f"from {name}: {li['distance_km']} km, route ETA {(li['route_eta'] or '')[11:16]} ({li['provider']}) | "
+                  + detail)
+        offers = loc["offers"]
+        if not offers:
+            outcome = "ticket"
     if res.get("ticket_id"):
         outcome = "ticket"
-    elif res.get("offers") and r["action"] in ("book", "hold"):
-        h = service.tap_hold(db, c, res["offers"][0]["offer_id"])
+    elif offers and r["action"] in ("book", "hold"):
+        h = service.tap_hold(db, c, offers[0]["offer_id"])
         if r["action"] == "hold":
             service.tap_release(db, c, h["hold"]["hold_id"])
             outcome = "held_and_released"

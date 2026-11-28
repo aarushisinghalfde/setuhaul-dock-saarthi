@@ -20,6 +20,12 @@ facilities:
   FAC-SYN-02: {lat: 25.2138, lon: 75.8648}   # Kota
   FAC-SYN-03: {lat: 30.9010, lon: 75.8573}   # Ludhiana
   FAC-SYN-04: {lat: 28.2090, lon: 76.8606}   # Bhiwadi
+  # Mumbai network (hypothetical docks at real logistics belts)
+  FAC-MUM-BHW: {lat: 19.2813, lon: 73.0483}  # Bhiwandi warehousing belt
+  FAC-MUM-JNP: {lat: 18.9497, lon: 72.9510}  # JNPT / Nhava Sheva CFS area
+  FAC-MUM-TLJ: {lat: 19.0640, lon: 73.1180}  # Taloja MIDC
+  FAC-MUM-AND: {lat: 19.1180, lon: 72.8710}  # Andheri MIDC
+  FAC-MUM-TRB: {lat: 19.0760, lon: 73.0170}  # Turbhe APMC, Navi Mumbai
 
 # Route ETA from a one-time location snapshot (capacity/route.py)
 location:

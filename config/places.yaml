@@ -1,0 +1,22 @@
+# Well-known places used as truck positions in test files, the live feed and demos (lat, lon). A test row or
+# a live-feed truck "shares its location" from one of these, and the system computes the truck route ETA from there.
+gateway_of_india:      {name: "Gateway of India, Colaba",          lat: 18.9220, lon: 72.8347}
+csmt:                  {name: "CSMT, Fort",                         lat: 18.9398, lon: 72.8355}
+atal_setu_sewri:       {name: "Atal Setu, Sewri end",               lat: 19.0001, lon: 72.8570}
+dadar_tt:              {name: "Dadar TT Circle",                    lat: 19.0178, lon: 72.8478}
+bandra_sea_link:       {name: "Bandra-Worli Sea Link, Bandra end",  lat: 19.0390, lon: 72.8180}
+airport_t2:            {name: "Mumbai Airport T2, Andheri",         lat: 19.0896, lon: 72.8656}
+powai_lake:            {name: "Powai Lake",                         lat: 19.1270, lon: 72.9050}
+mulund_check_naka:     {name: "Mulund Check Naka (toll)",           lat: 19.1726, lon: 72.9561}
+thane_viviana:         {name: "Thane, Viviana Mall",                lat: 19.2080, lon: 72.9720}
+ghodbunder_road:       {name: "Ghodbunder Road, Thane",             lat: 19.2565, lon: 72.9670}
+borivali_snp:          {name: "Sanjay Gandhi National Park, Borivali", lat: 19.2147, lon: 72.9106}
+kalyan:                {name: "Kalyan station",                     lat: 19.2437, lon: 73.1355}
+vashi_toll:            {name: "Vashi Toll Plaza",                   lat: 19.0636, lon: 73.0010}
+navi_mumbai_airport:   {name: "Navi Mumbai Airport, Ulwe",          lat: 18.9917, lon: 73.0697}
+panvel:                {name: "Panvel",                              lat: 18.9894, lon: 73.1175}
+kharghar:              {name: "Kharghar, Central Park",             lat: 19.0473, lon: 73.0699}
+khalapur_toll:         {name: "Mumbai-Pune Expressway, Khalapur toll", lat: 18.8389, lon: 73.2730}
+nashik_highway_padgha: {name: "Mumbai-Nashik Highway, Padgha",      lat: 19.3647, lon: 73.1740}
+virar:                 {name: "Virar",                               lat: 19.4559, lon: 72.8114}
+lonavala:              {name: "Lonavala",                            lat: 18.7546, lon: 73.4062}

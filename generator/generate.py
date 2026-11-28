@@ -34,12 +34,22 @@ def ts(h: int, m: int = 0) -> str:
     return f"{DAY}T{h:02d}:{m:02d}:00{TZ}"
 
 
-def add_network(db: DB, rng: random.Random, fill: float = 0.55) -> dict:
+MUMBAI_FACILITIES = [
+    ("FAC-MUM-BHW", "SetuHaul Bhiwandi Warehousing Hub", "Bhiwandi", "Maharashtra", 6),
+    ("FAC-MUM-JNP", "SetuHaul JNPT Nhava Sheva CFS", "Navi Mumbai", "Maharashtra", 6),
+    ("FAC-MUM-TLJ", "SetuHaul Taloja MIDC DC", "Navi Mumbai", "Maharashtra", 5),
+    ("FAC-MUM-AND", "SetuHaul Andheri MIDC Cross-Dock", "Mumbai", "Maharashtra", 4),
+    ("FAC-MUM-TRB", "SetuHaul Turbhe APMC Hub", "Navi Mumbai", "Maharashtra", 5),
+]  # hypothetical docks at real logistics belts; gate coordinates in config/facilities.yaml
+
+
+def add_network(db: DB, rng: random.Random, fill: float = 0.55, facilities=None) -> dict:
+    facilities = facilities or SYN_FACILITIES
     n_slots = n_appts = 0
     with db.tx() as t:
-        if t.one("SELECT 1 AS x FROM facilities WHERE facility_id = 'FAC-SYN-01'"):
+        if t.one("SELECT 1 AS x FROM facilities WHERE facility_id = :f", {"f": facilities[0][0]}):
             return {"skipped": True}
-        for fid, name, city, state, ndocks in SYN_FACILITIES:
+        for fid, name, city, state, ndocks in facilities:
             t.run("""INSERT INTO facilities (facility_id, facility_name, city, state, timezone, open_time, close_time,
                      checkin_grace_min, default_unload_min, active_flag)
                      VALUES (:f, :n, :c, :s, 'Asia/Kolkata', '06:00', '22:00', 30, 60, 1)""",
@@ -107,10 +117,10 @@ def _booked(t, rng, fid, did, kind, slot_id, h) -> int:
     return 1
 
 
-def add_spike(db: DB, rng: random.Random, n: int, now: str) -> list[dict]:
+def add_spike(db: DB, rng: random.Random, n: int, now: str, facilities=None) -> list[dict]:
     """n late trucks reporting within 30 minutes of `now`. Each already had a booking it will now miss."""
     reqs = []
-    facs = [f[0] for f in SYN_FACILITIES]
+    facs = [f[0] for f in (facilities or SYN_FACILITIES)]
     with db.tx() as t:
         for _ in range(n):
             fid = rng.choice(facs)

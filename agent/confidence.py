@@ -15,6 +15,12 @@ def score(st: dict) -> dict:
 
     u = st.get("u")
     conf = (st.get("eta_confidence") or getattr(u, "confidence", None) or "HIGH")
+    eta = (st.get("shipment") or {}).get("eta") or {}
+    if eta.get("route_eta") and eta.get("driver_eta"):
+        from common.clock import minutes_between
+
+        if abs(minutes_between(eta["driver_eta"], eta["route_eta"])) <= load("facilities")["location"]["agree_within_min"]:
+            conf = "HIGH"  # the truck's shared location confirms the driver's time: no ETA doubt left
     if conf == "MEDIUM":
         hit("eta_medium", "arrival time is approximate")
     elif conf == "LOW":
@@ -31,7 +37,6 @@ def score(st: dict) -> dict:
         hit("language_uncertain", f"language unclear ({ld.get('lang')} {ld['confidence']:.2f})")
     if st.get("eta_risk") is not None and st["eta_risk"] >= 0.5:
         hit("eta_slip_risk", f"high risk the ETA slips ({st['eta_risk']:.2f})")
-    eta = (st.get("shipment") or {}).get("eta") or {}
     if eta.get("route_eta") and eta.get("driver_eta"):
         from common.clock import minutes_between
 
