@@ -289,6 +289,12 @@ variable "github_repo" {
   default     = "aarushisinghalfde/setuhaul-dock-saarthi"
 }
 
+variable "github_repo_immutable" {
+  description = "Same repo with GitHub's immutable IDs, as it appears in the OIDC subject (seen in CloudTrail)."
+  type        = string
+  default     = "aarushisinghalfde@319837126/setuhaul-dock-saarthi@1474265098"
+}
+
 variable "create_github_oidc_provider" {
   description = "Set false if this AWS account already has the token.actions.githubusercontent.com OIDC provider."
   type        = bool

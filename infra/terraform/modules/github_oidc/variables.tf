@@ -1,6 +1,6 @@
-variable "github_repo" {
-  description = "owner/repo allowed to assume the role (main branch only)."
-  type        = string
+variable "github_repo_subjects" {
+  description = "Repo forms allowed in the OIDC subject (main branch only), e.g. owner@id/repo@id and owner/repo."
+  type        = list(string)
 }
 
 variable "role_name" {

@@ -39,7 +39,8 @@ data "aws_iam_policy_document" "trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:ref:refs/heads/main"]
+      # GitHub's subject now carries immutable IDs (owner@id/repo@id); the plain form is kept for older tokens.
+      values = [for r in var.github_repo_subjects : "repo:${r}:ref:refs/heads/main"]
     }
   }
 }

@@ -150,7 +150,7 @@ locals {
 module "github_oidc" {
   source = "./modules/github_oidc"
 
-  github_repo          = var.github_repo
+  github_repo_subjects = [var.github_repo_immutable, var.github_repo]
   role_name            = "${local.name}-github-ecr-push"
   repository_arn       = module.ecr.repository_arn
   create_oidc_provider = var.create_github_oidc_provider
