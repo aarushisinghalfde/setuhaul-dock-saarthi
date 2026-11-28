@@ -1,4 +1,4 @@
-# DockSaarthi main stack (ap-south-1). NOTHING HAS BEEN APPLIED.
+# DockSaarthi main stack (ap-south-1 or ap-southeast-2; region and account come from tfvars + backend config).
 #
 # Module wiring and why there is no dependency cycle:
 #   cognito (app client callback URLs) <- web (CloudFront domain)
@@ -45,12 +45,17 @@ locals {
   cognito_domain_url = "https://${var.cognito_domain_prefix}.auth.${var.region}.amazoncognito.com"
 
   # Bedrock Claude Haiku ARNs shared by the gateway and the agent runtime roles.
+  bedrock_profiles = var.bedrock_inference_profile_ids != null ? var.bedrock_inference_profile_ids : (
+    var.region == "ap-southeast-2"
+    ? ["au.anthropic.claude-haiku-4-5-20251001-v1:0", "global.anthropic.claude-haiku-4-5-20251001-v1:0", "apac.amazon.nova-micro-v1:0"]
+    : ["in.anthropic.claude-haiku-4-5-20251001-v1:0", "global.anthropic.claude-haiku-4-5-20251001-v1:0", "apac.amazon.nova-micro-v1:0"]
+  )
   bedrock_model_arns = concat(
     [for m in var.bedrock_foundation_model_ids : "arn:aws:bedrock:${var.region}::foundation-model/${m}"],
-    [for p in var.bedrock_inference_profile_ids : "arn:aws:bedrock:${var.region}:${local.account_id}:inference-profile/${p}"],
+    [for p in local.bedrock_profiles : "arn:aws:bedrock:${var.region}:${local.account_id}:inference-profile/${p}"],
     # Cross-region inference profiles route to the foundation model in other
     # regions, so the model ARN must be allowed with a region wildcard.
-    length(var.bedrock_inference_profile_ids) > 0 ? [for m in var.bedrock_foundation_model_ids : "arn:aws:bedrock:*::foundation-model/${m}"] : [],
+    [for m in concat(var.bedrock_foundation_model_ids, ["amazon.nova-micro-v1:0"]) : "arn:aws:bedrock:*::foundation-model/${m}"],
   )
 
   # SecureString parameters (placeholder values; real values via scripts/put_secrets.sh).

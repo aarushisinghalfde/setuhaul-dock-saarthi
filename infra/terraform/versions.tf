@@ -18,7 +18,7 @@ terraform {
   #   terraform init -backend-config=backend.hcl
   # (copy backend.hcl.example -> backend.hcl; bucket comes from the bootstrap output)
   backend "s3" {
-    region       = "ap-south-1"
+    region       = "ap-south-1" # overridden by `region` in the backend config file (backend.sunlit.hcl: ap-southeast-2)
     encrypt      = true
     use_lockfile = true
   }

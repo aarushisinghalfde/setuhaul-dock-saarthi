@@ -20,10 +20,11 @@ permissions:
 concurrency: {group: release-gateway, cancel-in-progress: false}
 
 env:
-  AWS_REGION: ap-south-1
+  # Target account/region come from repo variables (Settings -> Variables): AWS_ACCOUNT_ID, AWS_REGION.
+  AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
   ECR_REPOSITORY: docksaarthi-pilot-gateway
   FUNCTION_NAME: docksaarthi-pilot-gateway
-  ROLE_ARN: arn:aws:iam::665651551863:role/docksaarthi-pilot-github-ecr-push
+  ROLE_ARN: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID || '665651551863' }}:role/docksaarthi-pilot-github-ecr-push
 
 jobs:
   checks:
@@ -42,8 +43,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      AGENT_BUCKET: docksaarthi-pilot-agent-artifacts-665651551863
-      AGENT_ROLE: arn:aws:iam::665651551863:role/docksaarthi-pilot-agentcore-runtime
+      AGENT_BUCKET: docksaarthi-pilot-agent-artifacts-${{ vars.AWS_ACCOUNT_ID || '665651551863' }}
+      AGENT_ROLE: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID || '665651551863' }}:role/docksaarthi-pilot-agentcore-runtime
     outputs:
       deployed: ${{ steps.deploy.outcome == 'success' || steps.hash.outputs.unchanged == 'true' }}
     steps:

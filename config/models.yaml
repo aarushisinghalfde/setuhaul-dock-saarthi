@@ -19,6 +19,8 @@ catalogue:
   haiku_openrouter: {provider: openrouter, model: "anthropic/claude-haiku-4.5", timeout_s: 5, temperature: 0}
   haiku_in:     {provider: bedrock, model: "in.anthropic.claude-haiku-4-5-20251001-v1:0", timeout_s: 5, temperature: 0}
   haiku_global: {provider: bedrock, model: "global.anthropic.claude-haiku-4-5-20251001-v1:0", timeout_s: 5, temperature: 0}
+  haiku_au:     {provider: bedrock, model: "au.anthropic.claude-haiku-4-5-20251001-v1:0", timeout_s: 5, temperature: 0}
+  nova_micro:   {provider: bedrock, model: "apac.amazon.nova-micro-v1:0", timeout_s: 5, temperature: 0}
 # Backup is Haiku through OpenRouter: Bedrock rejects every call on this account (account-level
 # "Operation not allowed", 28 Nov; AWS Support case). Switch back to haiku_in with the llm_order flag once lifted.
 understand_order: [gemini_flash, haiku_openrouter]
@@ -29,3 +31,5 @@ prices_per_mtok:
   "in.anthropic.claude-haiku-4-5-20251001-v1:0": {input: 1.00, output: 5.00}
   "global.anthropic.claude-haiku-4-5-20251001-v1:0": {input: 1.00, output: 5.00}
   "anthropic/claude-haiku-4.5": {input: 1.00, output: 5.00}
+  "au.anthropic.claude-haiku-4-5-20251001-v1:0": {input: 1.10, output: 5.50}
+  "apac.amazon.nova-micro-v1:0": {input: 0.035, output: 0.14}

@@ -155,7 +155,7 @@ def main() -> int:
     s = sub.add_parser("setup")
     s.add_argument("--pool", required=True)
     s.add_argument("--trucks", type=int, default=30)
-    s.add_argument("--region", default="ap-south-1")
+    s.add_argument("--region", default=os.environ.get("AWS_REGION") or "ap-south-1")
     r = sub.add_parser("run")
     r.add_argument("--base", required=True)
     r.add_argument("--parallel", type=int, default=5)

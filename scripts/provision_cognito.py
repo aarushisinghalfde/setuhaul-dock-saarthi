@@ -44,7 +44,7 @@ def ensure_user(cip, pool: str, username: str, group: str) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--pool", required=True, help="Cognito user pool id (terraform output cognito_user_pool_id)")
-    ap.add_argument("--region", default="ap-south-1")
+    ap.add_argument("--region", default=__import__("os").environ.get("AWS_REGION") or "ap-south-1")
     a = ap.parse_args()
     cip = boto3.client("cognito-idp", region_name=a.region)
     db = DB()

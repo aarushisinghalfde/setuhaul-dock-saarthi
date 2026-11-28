@@ -55,3 +55,6 @@ tfplan
 
 # demo credentials (local only)
 DEMO-LOGINS.md
+
+backend.*.hcl
+.env.sunlit

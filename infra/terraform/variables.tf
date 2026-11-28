@@ -2,13 +2,13 @@
 # General
 # ---------------------------------------------------------------------------
 variable "region" {
-  description = "AWS region. The design fixes ap-south-1 (Mumbai) for data residency and AgentCore availability."
+  description = "AWS region: ap-south-1 (Mumbai) or ap-southeast-2 (Sydney, the verified account's project region)."
   type        = string
   default     = "ap-south-1"
 
   validation {
-    condition     = var.region == "ap-south-1"
-    error_message = "DockSaarthi is designed for ap-south-1 only (HLD §10, ADR-010)."
+    condition     = contains(["ap-south-1", "ap-southeast-2"], var.region)
+    error_message = "DockSaarthi runs in ap-south-1 or ap-southeast-2 (AgentCore + Bedrock available in both)."
   }
 }
 
@@ -59,7 +59,7 @@ variable "gateway_image_uri" {
 
   validation {
     condition     = var.gateway_image_uri == "" || can(regex("^[0-9]{12}\\.dkr\\.ecr\\.ap-south-1\\.amazonaws\\.com/.+[:@].+$", var.gateway_image_uri))
-    error_message = "gateway_image_uri must be empty or an ap-south-1 ECR image URI with a tag or digest."
+    error_message = "gateway_image_uri must be empty or an ECR image URI with a tag or digest."
   }
 }
 
@@ -126,11 +126,12 @@ variable "bedrock_foundation_model_ids" {
 }
 
 variable "bedrock_inference_profile_ids" {
-  description = "Optional cross-region inference profile IDs (e.g. an apac.* Haiku profile) if the chosen Haiku is not served in-region. When set, foundation-model ARNs are also allowed in all regions (needed for cross-region routing; note under DPDP)."
+  description = "Optional override of the cross-region inference profile IDs (e.g. an apac.* Haiku profile) if the chosen Haiku is not served in-region. When set, foundation-model ARNs are also allowed in all regions (needed for cross-region routing; note under DPDP)."
   type        = list(string)
   # in.* keeps inference in India (default route); global.* is allowed so the llm_order flag can select it after
   # the model comparison, without an infra change. It routes outside India: select it only knowingly (DPDP note).
-  default = ["in.anthropic.claude-haiku-4-5-20251001-v1:0", "global.anthropic.claude-haiku-4-5-20251001-v1:0"]
+  # null = by region: Mumbai in.* (India) + global.*; Sydney au.* (Australia) + global.*
+  default = null
 }
 
 variable "llm_primary" {

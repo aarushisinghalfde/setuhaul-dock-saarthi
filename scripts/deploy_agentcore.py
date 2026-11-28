@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "infra" / ".build" / "agent"
 NAME = "docksaarthi_agent"
-REGION = "ap-south-1"
+REGION = __import__("os").environ.get("AWS_REGION") or "ap-south-1"
 ARN_PARAM = "/docksaarthi/agentcore_runtime_arn"
 PINNED = ("scikit-learn", "numpy", "scipy", "joblib")  # must match the versions that pickled the models
 ENV = {
