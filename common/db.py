@@ -97,7 +97,9 @@ class Tx:
         # Postgres aborts the whole transaction on a failed statement, while SQLite only undoes that statement.
         # Callers catch IntegrityError and carry on (slot already taken -> SLOT_TAKEN / legacy conflict alert), so on
         # Postgres each write runs inside a savepoint: a caught error undoes just that statement, as on SQLite.
-        pg = self.kind == "postgres"
+        # Savepoint control statements from callers (allocator trial passes) must not be wrapped: releasing our
+        # own savepoint "w" would also release theirs, and their later ROLLBACK TO would fail on Postgres.
+        pg = self.kind == "postgres" and not sql.lstrip().upper().startswith(("SAVEPOINT", "ROLLBACK", "RELEASE"))
         if pg:
             self.conn.execute("SAVEPOINT w")
         try:

@@ -147,7 +147,7 @@ function Testing({ t }: { t: any }) {
               { h: 'Model answered', c: (r: any) => r.model_answered },
               { h: 'p50 / p95 ms', c: (r: any) => (r.model_ms_p50 ? `${r.model_ms_p50} / ${r.model_ms_p95}` : '-') },
               { h: 'Cost', c: (r: any) => `$${r.cost_usd ?? 0}` },
-              { h: 'Errors', c: (r: any) => (r.errors?.length ? r.errors.join('; ').slice(0, 80) : '-') }]} />
+              { h: 'Errors', c: (r: any) => (r.errors?.length ? r.errors.join('; ') : '-') }]} />
         </Card>
       </div>
       <div className="grid two">
@@ -230,12 +230,12 @@ function TestRuns() {
               · typical turn {open.summary.turn_ms_p50} ms</>}</p>
           <Table rows={open.rows} cols={[{ h: '#', c: (r: any) => r.row_no, num: true },
             { h: 'Truck', c: (r: any) => r.shipment_id ?? r.input.shipment_id ?? '-' },
-            { h: 'Message', c: (r: any) => r.input.message.replace('{eta}', r.input.eta).slice(0, 60) },
+            { h: 'Message', c: (r: any) => r.input.message.replace('{eta}', r.input.eta) },
             { h: 'Confidence', c: (r: any) => { const m = /^confidence (\d+) \((\w+)/.exec(r.detail ?? ''); return m
               ? <span className={`chip ${({ auto: 'ok', inform: 't1', approve: 't2', human: 't3' } as any)[m[2]]}`}>{m[1]} · {ROUTE[m[2]]}</span> : '-' } },
             { h: 'What happened', c: (r: any) => OUT(r.outcome) },
             { h: 'Expected', c: (r: any) => r.expected == null ? '-' : <span className="small muted">{r.expected}{r.passed === 0 ? ' (differs)' : ''}</span> },
-            { h: 'Why', c: (r: any) => <span className="small">{(r.detail ?? '').replace(/^confidence \d+ \(\w+: /, '').split(') | ')[0].slice(0, 90)}</span> }]} />
+            { h: 'Why', c: (r: any) => <span className="small">{(r.detail ?? '').replace(/^confidence \d+ \(\w+: /, '').split(') | ')[0]}</span> }]} />
         </>
       )}
     </Card>
