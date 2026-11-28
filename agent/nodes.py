@@ -1,0 +1,377 @@
+"""LangGraph nodes as plain functions over a state dict, so the same code runs in LangGraph (AgentCore) and in
+the offline runner used by tests and the scenario run. The LLM appears only in `understand` and (optionally) in
+`respond` rewording; routing, ETA recording, offers and escalation are code.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import unicodedata
+
+from agent import guards, i18n, langid, pii
+from agent.understand import Understanding, llm_understand, rule_understand
+from capacity import engine, repo, tiers
+from common.clock import add_minutes
+from common.logs import get_logger
+
+log = get_logger("agent")
+
+
+def _hm_to_ts(now: str, hm: str | None) -> str | None:
+    return repo.day_time(now, hm) if hm else None
+
+
+# ------------------------------------------------------------------------------------------- load_context
+def load_context(st: dict) -> dict:
+    db, now = st["db"], st["now"]
+    with db.tx() as t:
+        s = repo.shipment(t, st["shipment_id"])
+        fac = repo.facility(t, s["destination_facility_id"])
+        drv = t.one("SELECT d.driver_name, a.preferred_lang FROM drivers d LEFT JOIN driver_accounts a USING (driver_id) "
+                    "WHERE d.driver_id = :d", {"d": st["driver_id"]})
+        conv = t.one("SELECT * FROM conversations WHERE session_key = :k", {"k": st["session_key"]})
+        if conv is None:
+            t.run("""INSERT INTO conversations (session_key, driver_id, shipment_id, lang, updated_at)
+                     VALUES (:k, :d, :s, :l, :now)""",
+                  {"k": st["session_key"], "d": st["driver_id"], "s": st["shipment_id"],
+                   "l": (drv or {}).get("preferred_lang") or "en", "now": now})
+            conv = t.one("SELECT * FROM conversations WHERE session_key = :k", {"k": st["session_key"]})
+        kill = t.one("SELECT value FROM settings_flags WHERE name = 'killswitch'")
+        contradictory = [a for a in t.all("SELECT code, entities FROM data_alerts WHERE status = 'OPEN' AND code IN "
+                                          "('DRIVER_DOUBLE_TRIP','VEHICLE_DOUBLE_TRIP')")
+                         if st["shipment_id"] in json.loads(a["entities"])]
+    st.update(shipment=s, facility=fac, driver_name=(drv or {}).get("driver_name", ""), conv=conv,
+              lang=conv["lang"], state=json.loads(conv["state_json"] or "{}"),
+              killswitch=(kill or {}).get("value") == "on",
+              contradictory=[a["code"] for a in contradictory if a["code"] == "DRIVER_DOUBLE_TRIP"])
+    return st
+
+
+# ------------------------------------------------------------------------------------------- guard_input
+def guard_input(st: dict) -> dict:
+    text = st["text"]
+    lang, conf, method = langid.detect(text, fallback=st["lang"])
+    if method in ("script", "model") and conf >= 0.8:
+        st["lang"] = lang  # profile + script auto-switch
+    st["lang_detect"] = {"lang": lang, "confidence": conf, "method": method}
+    masked, mapping = pii.mask(text, known_names=[st["driver_name"]] if st["driver_name"] else [])
+    st["text_masked"], st["pii_found"] = masked, sorted({k.split("_")[0].strip("<") for k in mapping})
+    st["signals"] = set(tiers.lexicon_hits(text))
+    st["injection"] = guards.injection_suspected(text)
+    norm = unicodedata.normalize("NFKC", text).casefold().strip()
+    st["fingerprint"] = hashlib.sha256(f"{st['driver_id']}|{st['shipment_id']}|{norm}".encode()).hexdigest()
+    return st
+
+
+# ------------------------------------------------------------------------------------------- understand
+def understand(st: dict) -> dict:
+    ref_hour = int(st["now"][11:13])
+    u: Understanding
+    source = "rules"
+    if not st.get("force_rules"):
+        try:
+            ctx = {"now": st["now"][11:16], "current_slot": _slot_text(st["shipment"]),
+                   "facility": st["facility"]["facility_name"]}
+            u = llm_understand(st["text_masked"], ctx)
+            source = "llm"
+        except Exception as e:  # noqa: BLE001 - model down or fake mode: deterministic parser
+            log.info("understand fallback", extra={"reason": type(e).__name__})
+            u = rule_understand(st["text"], ref_hour)
+    else:
+        u = rule_understand(st["text"], ref_hour)
+    # merge with a pending clarification ("do you mean 11:15?" -> "yes")
+    pending = st["state"].get("pending_guess")
+    if pending and not u.eta_hhmm and _is_yes(st["text"]):
+        u.eta_hhmm, u.intent, u.confidence = pending, "REPORT_DELAY", "MEDIUM"
+    if u.safety_flag:
+        st["signals"].add("safety")  # escalate-only
+    st["u"], st["understand_source"] = u, source
+    return st
+
+
+def _is_yes(text: str) -> bool:
+    t = text.strip().casefold()
+    return t in {"yes", "y", "ok", "haan", "ha", "han", "ji", "haan ji", "हाँ", "हां", "ਹਾਂ", "sahi", "correct", "right"}
+
+
+def _slot_text(s: dict) -> str:
+    a = s["appointment"]
+    return f"Dock {a['dock_code']} {a['slot_start_ts'][11:16]}-{a['slot_end_ts'][11:16]}" if a else "none"
+
+
+# ------------------------------------------------------------------------------------------- route (code)
+def route(st: dict) -> str:
+    u, s = st["u"], st["shipment"]
+    if st.get("duplicate"):
+        return "duplicate"
+    hard = st["signals"] & {"safety", "penalty_or_compensation", "regulated_or_emergency_load"}
+    if hard:
+        st["escalate_reason"] = sorted(hard)[0] if "safety" not in hard else "safety"
+        return "escalate"
+    if s["current_status"] in repo.TERMINAL_SHIPMENT:
+        return "cancelled"
+    if st["killswitch"]:
+        st["escalate_reason"] = "killswitch"
+        return "escalate"
+    if u.intent == "REQUEST_HUMAN":
+        return "callback"
+    if u.intent == "ON_TIME":
+        return "ack"
+    if u.intent == "CHECK_STATUS":
+        return "status"
+    if u.intent == "POLICY_QUESTION":
+        return "policy"
+    if u.intent in ("REPORT_DELAY", "ASK_SLOT_OPTIONS", "EARLY_ARRIVAL", "CONFIRM"):
+        if st["contradictory"] and u.intent != "CONFIRM":
+            st["escalate_reason"] = "contradictory_data"
+            return "escalate"
+        if u.intent == "REPORT_DELAY" and not (u.eta_hhmm or u.eta_range_end_hhmm):
+            return "clarify"
+        if u.intent == "CONFIRM":
+            return "status"
+        return "offer"
+    return "clarify"
+
+
+# ------------------------------------------------------------------------------------------- action nodes
+def clarify(st: dict) -> dict:
+    u, s, now = st["u"], st["shipment"], st["now"]
+    n = int(st["conv"]["clarify_count"] or 0) + 1
+    st["clarify_count"] = n
+    if n > 2:
+        st["escalate_reason"] = "clarify_exhausted"
+        return escalate(st)
+    fac = st["facility"]["facility_name"]
+    if u.delay_min is not None:
+        base = s["appointment"]["slot_start_ts"] if s["appointment"] else s["original_eta_ts"]
+        guess = add_minutes(max(base, now) if base < now else base, u.delay_min)[11:16]
+        st["state"]["pending_guess"] = guess
+        return _reply(st, "ask_eta_anchor", guess=guess)
+    if u.intent == "REPORT_DELAY":
+        return _reply(st, "ask_eta", facility=fac)
+    return _reply(st, "fallback")
+
+
+def record_eta(st: dict) -> str | None:
+    """Writes the declared ETA (code, not the LLM). Confidence may be lowered by the ETA-slip model."""
+    u, now, db = st["u"], st["now"], st["db"]
+    hm = u.eta_range_end_hhmm or u.eta_hhmm
+    if not hm:
+        return None
+    eta = _hm_to_ts(now, hm)
+    if eta < now:  # "reaching 11:20" said at 11:25 -> already there or about to be
+        eta = now
+    conf = "MEDIUM" if u.eta_range_end_hhmm and u.confidence == "HIGH" else u.confidence
+    try:
+        from models.eta_slip import adjust_confidence, risk
+
+        p = risk(250, int(now[11:13]), conf, st["shipment"]["carrier_id"], u.reason)
+        st["eta_risk"] = round(p, 3)
+        conf = adjust_confidence(conf, p)
+    except Exception:  # noqa: BLE001 - the model is advisory only
+        st["eta_risk"] = None
+    with db.tx() as t:
+        t.run("""INSERT INTO eta_updates (eta_update_id, shipment_id, source_type, reported_by_driver_id, declared_eta_ts,
+                 confidence_code, delay_reason_code, note, created_at)
+                 VALUES (:id, :s, 'DRIVER_DECLARED', :d, :eta, :c, :r, :note, :now)""",
+              {"id": engine.new_id("ETA"), "s": st["shipment_id"], "d": st["driver_id"], "eta": eta, "c": conf,
+               "r": u.reason if u.reason in ("TRAFFIC", "BREAKDOWN", "WEATHER", "LATE_DEPARTURE", "LOADING_DELAY",
+                                             "ROUTE_ISSUE", "OTHER") else None,
+               "note": "DockSaarthi chat", "now": now})
+        t.run("UPDATE shipments SET latest_eta_ts = :eta, updated_at = :now WHERE shipment_id = :s",
+              {"eta": eta, "now": now, "s": st["shipment_id"]})
+        engine.audit(t, st["driver_id"], "driver", "eta_recorded", st["shipment_id"],
+                     after={"eta": eta, "confidence": conf, "risk": st.get("eta_risk")}, now=now)
+    st["state"].pop("pending_guess", None)
+    return eta
+
+
+def offer(st: dict) -> dict:
+    u, s, now = st["u"], st["shipment"], st["now"]
+    eta = record_eta(st) if u.intent == "REPORT_DELAY" else None
+    if u.intent == "ASK_SLOT_OPTIONS" and u.eta_hhmm:
+        eta = _hm_to_ts(now, u.eta_hhmm)  # ask-only: we do not overwrite their ETA
+    only_before = None
+    appt = s["appointment"]
+    if u.intent == "EARLY_ARRIVAL" and appt and appt["slot_start_ts"] > now:
+        only_before = appt["slot_start_ts"]
+    lf = _hm_to_ts(now, u.latest_finish_hhmm)
+    nb = _hm_to_ts(now, u.after_hhmm)
+    if u.intent == "ASK_SLOT_OPTIONS" and eta:
+        nb = max(nb or eta, eta)
+    res = engine.offer(st["db"], st["shipment_id"], st["session_key"], now, latest_finish=lf, not_before=nb,
+                       only_before=only_before)
+    st["offers"], st["offer_ctx"] = res["offers"], res["context"]
+    if not res["offers"]:
+        if only_before:
+            return _reply(st, "no_earlier", dock=appt["dock_code"], start=appt["slot_start_ts"][11:16],
+                          end=appt["slot_end_ts"][11:16])
+        st["escalate_reason"] = "no_feasible_option"
+        return escalate(st)
+    eta_txt = (eta or res["context"]["eta"]["at"])[11:16]
+    key = {"ASK_SLOT_OPTIONS": "options_ask_only", "EARLY_ARRIVAL": "options_early"}.get(u.intent, "options_intro")
+    st["stage"] = "OFFERED"
+    if u.intent == "EARLY_ARRIVAL" and not only_before and appt:
+        return _reply(st, "options_missed", start=appt["slot_start_ts"][11:16])
+    return _reply(st, key, eta=eta_txt)
+
+
+def status(st: dict) -> dict:
+    s = st["shipment"]
+    a = s["appointment"]
+    fac = st["facility"]["facility_name"]
+    if not a:
+        return _reply(st, "status_none", order=s["order_reference"], facility=fac)
+    return _reply(st, "status", order=s["order_reference"], facility=fac, dock=a["dock_code"],
+                  start=a["slot_start_ts"][11:16], end=a["slot_end_ts"][11:16], status=a["appointment_status"])
+
+
+def ack(st: dict) -> dict:
+    a = st["shipment"]["appointment"]
+    if not a:
+        return status(st)
+    return _reply(st, "ack_on_time", dock=a["dock_code"], start=a["slot_start_ts"][11:16], end=a["slot_end_ts"][11:16])
+
+
+def policy(st: dict) -> dict:
+    rules = st["facility"]["rules"]
+    return _reply(st, "policy_checkin", n=rules.get("CHECKIN_EARLY_LIMIT_MIN", 60),
+                  grace=rules.get("NO_SHOW_GRACE_MIN", st["facility"].get("checkin_grace_min", 30)))
+
+
+def cancelled(st: dict) -> dict:
+    return _reply(st, "cancelled", order=st["shipment"]["order_reference"])
+
+
+def callback(st: dict) -> dict:
+    tid = engine.open_ticket(st["db"], st["shipment_id"], "callback_request", _handoff(st), st["now"],
+                             driver_id=st["driver_id"], tier=0)
+    st["ticket_id"] = tid
+    row = st["db"].query("SELECT sla_due FROM escalation_tickets WHERE ticket_id = :t", {"t": tid})[0]
+    return _reply(st, "callback_ok", sla=row["sla_due"][11:16], ticket=tid)
+
+
+def escalate(st: dict) -> dict:
+    reason = st.get("escalate_reason") or "clarify_exhausted"
+    tid = engine.open_ticket(st["db"], st["shipment_id"], reason, _handoff(st), st["now"], driver_id=st["driver_id"])
+    st["ticket_id"], st["tier"], st["stage"] = tid, 3, "ESCALATED"
+    with st["db"].tx() as t:
+        t.run("UPDATE conversations SET mode = 'HUMAN' WHERE session_key = :k", {"k": st["session_key"]})
+    sla = st["db"].query("SELECT sla_due FROM escalation_tickets WHERE ticket_id = :t", {"t": tid})[0]["sla_due"][11:16]
+    key = {"safety": "escalated_safety", "no_feasible_option": "escalated_no_slot",
+           "killswitch": "killswitch"}.get(reason, "escalated_general")
+    return _reply(st, key, sla=sla)
+
+
+def duplicate(st: dict) -> dict:
+    prev = st["duplicate"]
+    st["offers"] = prev.get("offers", [])
+    return _reply(st, "duplicate", previous=prev.get("text", ""))
+
+
+def _handoff(st: dict) -> dict:
+    """Hand-off record for the coordinator: everything needed without re-asking the driver."""
+    u, s = st.get("u"), st["shipment"]
+    opts = st.get("offers") or []
+    if not opts and st.get("escalate_reason") in ("contradictory_data",):
+        try:  # show the coordinator what the engine would have offered
+            opts = engine.offer(st["db"], st["shipment_id"], st["session_key"] + ":handoff", st["now"])["offers"]
+        except Exception:  # noqa: BLE001
+            opts = []
+    return {"reason": st.get("escalate_reason"), "driver_text_masked": st.get("text_masked"),
+            "driver_lang": st.get("lang"), "understood": u.model_dump() if u else None,
+            "eta": s["eta"], "current_slot": _slot_text(s), "priority": s["priority_code"],
+            "load": {"kg": s["load_weight_kg"], "dock_type": s["required_dock_type"], "unload_min": s["expected_unload_min"]},
+            "options": [{k: o[k] for k in ("dock_code", "start", "end", "tier", "approval_kind")} for o in opts],
+            "rejected_docks": (st.get("offer_ctx") or {}).get("rejected_docks"),
+            "signals": sorted(st.get("signals", set())), "contradictory": st.get("contradictory")}
+
+
+# ------------------------------------------------------------------------------------------- respond
+def _reply(st: dict, key: str, **facts) -> dict:
+    st["reply_key"], st["reply_facts"] = key, facts
+    return st
+
+
+def respond(st: dict) -> dict:
+    """Render the template in the driver's language; optionally let the LLM reword it, keeping it only if every
+    time, dock and number is unchanged. Also renders the English version for staff."""
+    key, facts, lang = st["reply_key"], st["reply_facts"], st["lang"]
+    text = i18n.render(key, lang, **facts)
+    st["reply_en"] = i18n.render(key, "en", **facts)
+    st["reply_source"] = "template"
+    if not st.get("force_rules"):
+        try:
+            from agent import models
+            from agent.understand import _prompt
+
+            cand = models.text(_prompt("respond") + f"\n\nLanguage: {lang}\nReply:\n{text}").strip()
+            if cand and guards.same_facts(text, cand):
+                text, st["reply_source"] = cand, "llm-reworded"
+        except Exception:  # noqa: BLE001 - template is always a safe answer
+            pass
+    st["reply_text"] = text
+    return st
+
+
+# ------------------------------------------------------------------------------------------- persistence
+def driver_text_en(st: dict) -> str | None:
+    """English for staff. LLM translation online; offline we give a structured gloss, clearly labelled."""
+    if st["lang"] == "en":
+        return st["text_masked"]
+    try:
+        from agent import models
+        from agent.understand import _prompt
+
+        return models.text(_prompt("translate").replace("{target}", "English") + f"\n<<<{st['text_masked']}>>>")
+    except Exception:  # noqa: BLE001
+        u = st.get("u")
+        if not u:
+            return None
+        bits = [u.intent.replace("_", " ").lower()]
+        if u.eta_hhmm:
+            bits.append(f"ETA {u.eta_hhmm} ({u.confidence})")
+        if u.delay_min:
+            bits.append(f"delay {u.delay_min} min")
+        if u.reason:
+            bits.append(u.reason.lower())
+        if u.latest_finish_hhmm:
+            bits.append(f"must leave by {u.latest_finish_hhmm}")
+        return "[auto-summary, not a translation] " + "; ".join(bits)
+
+
+def persist(st: dict) -> dict:
+    db, now = st["db"], st["now"]
+    with db.tx() as t:
+        if not st.get("duplicate"):
+            t.run("""INSERT INTO conversation_messages (message_id, session_key, sender, text_masked, text_raw, text_en,
+                     lang, payload, at) VALUES (:id, :k, 'driver', :m, :raw, :en, :l, :p, :now)""",
+                  {"id": engine.new_id("MSG"), "k": st["session_key"], "m": st["text_masked"], "raw": st["text"],
+                   "en": driver_text_en(st), "l": st["lang_detect"]["lang"],
+                   "p": json.dumps({"pii": st["pii_found"], "fingerprint": st["fingerprint"]}), "now": now})
+            t.run("INSERT INTO processed_messages (fingerprint, external_id, reply_ref, seen_at) VALUES (:f, :e, :r, :now)",
+                  {"f": st["fingerprint"], "e": st.get("external_id"),
+                   "r": json.dumps({"text": st["reply_text"], "offers": st.get("offers", [])}), "now": now})
+        t.run("""INSERT INTO conversation_messages (message_id, session_key, sender, text_masked, text_raw, text_en, lang,
+                 payload, at) VALUES (:id, :k, 'agent', :m, NULL, :en, :l, :p, :now)""",
+              {"id": engine.new_id("MSG"), "k": st["session_key"], "m": st["reply_text"], "en": st["reply_en"],
+               "l": st["lang"], "p": json.dumps({"offers": st.get("offers", []), "key": st["reply_key"],
+                                                  "ticket_id": st.get("ticket_id")}), "now": now})
+        clar = st.get("clarify_count", 0 if st["reply_key"] not in ("ask_eta", "ask_eta_anchor", "fallback")
+                      else st["conv"]["clarify_count"])
+        if st["reply_key"] in ("options_intro", "options_ask_only", "options_early", "status", "ack_on_time"):
+            clar = 0
+        t.run("""UPDATE conversations SET lang = :l, stage = :stage, clarify_count = :c, state_json = :sj,
+                 version = version + 1, updated_at = :now WHERE session_key = :k""",
+              {"l": st["lang"], "stage": st.get("stage", st["conv"]["stage"]), "c": clar,
+               "sj": json.dumps(st["state"]), "now": now, "k": st["session_key"]})
+    return st
+
+
+def check_duplicate(st: dict) -> dict:
+    """THR009: the same message retried within 10 minutes gets the first reply, not a second booking flow."""
+    row = st["db"].query("SELECT reply_ref, seen_at FROM processed_messages WHERE fingerprint = :f", {"f": st["fingerprint"]})
+    if row and row[0]["seen_at"] >= add_minutes(st["now"], -10):
+        st["duplicate"] = json.loads(row[0]["reply_ref"] or "{}")
+        st["signals"].add("duplicate_absorbed")
+    return st

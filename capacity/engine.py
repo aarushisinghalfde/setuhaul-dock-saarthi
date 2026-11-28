@@ -130,7 +130,7 @@ def sweep(db: DB, now: str) -> dict:
 
 # --------------------------------------------------------------------------------------------- offers
 def offer(db: DB, shipment_id: str, session_key: str, now: str, latest_finish: str | None = None,
-          k: int | None = None) -> dict:
+          k: int | None = None, not_before: str | None = None, only_before: str | None = None) -> dict:
     """Search, rank and store up to 3 opaque offers for this session; older offers are superseded.
     Returns {offers:[...], tier, signals, context}. No slot is held by an offer."""
     with db.tx() as t:
@@ -139,6 +139,10 @@ def offer(db: DB, shipment_id: str, session_key: str, now: str, latest_finish: s
         if s["current_status"] in repo.TERMINAL_SHIPMENT:
             raise EngineError("shipment is not active", status=s["current_status"])
         options, ctx = feasibility.find_options(t, shipment_id, now, latest_finish, s=s)
+        if not_before:  # "any slot after 12?"
+            options = [o for o in options if o.start >= not_before]
+        if only_before:  # early arrival: only slots earlier than the current booking
+            options = [o for o in options if o.start < only_before]
         picked = ranking.rank(options, ctx["long_load"], k)
         t.run("UPDATE offers SET superseded = 1 WHERE session_key = :k AND superseded = 0", {"k": session_key})
         fac = repo.facility(t, s["destination_facility_id"])
@@ -249,10 +253,24 @@ def confirm(db: DB, hold_id: str, session_key: str | None, now: str, actor: str 
         if h["status"] != "HELD" or h["expires_at"] <= now:
             raise HoldExpired("this hold has expired; please pick an option again")
         o = t.one("SELECT * FROM offers WHERE offer_id = :o", {"o": h["offer_id"]}) if h["offer_id"] else None
-        approval_kind = o["approval_kind"] if o else None
-        if approval_kind and not skip_approval:
-            return _request_approval(t, h, o, now, actor)
-        return _book(t, h, o, now, actor, booking_source)
+        # LOOP 15: the world may change between hold and confirm (breakdown, maintenance, manual block)
+        tail = json.loads(o["reason"])["tail_end"] if o else h["end_ts"]
+        hit = t.one("""SELECT dock_event_id, event_type FROM dock_status_events WHERE dock_id = :d
+                       AND event_type IN ('BREAKDOWN','MAINTENANCE','MANUAL_BLOCK')
+                       AND event_start_ts < :tail AND COALESCE(event_end_ts, '9999') > :start""",
+                    {"d": h["dock_id"], "tail": tail, "start": h["start_ts"]})
+        if hit:
+            t.run("UPDATE holds SET status = 'RELEASED' WHERE hold_id = :h", {"h": hold_id})
+            _release_claims(t, "HOLD", hold_id)
+            audit(t, "system", "system", "hold_invalidated", hold_id, reason=f"{hit['event_type']} {hit['dock_event_id']}",
+                  now=now)
+            invalid = hit  # commit the release first, then tell the caller
+        else:
+            approval_kind = o["approval_kind"] if o else None
+            if approval_kind and not skip_approval:
+                return _request_approval(t, h, o, now, actor)
+            return _book(t, h, o, now, actor, booking_source)
+    raise SlotTaken(f"dock became unavailable ({invalid['event_type'].lower()})", event=invalid["dock_event_id"])
 
 
 def _request_approval(t, h: dict, o: dict, now: str, actor: str) -> dict:
@@ -464,7 +482,7 @@ def _swap(t, appt_a: str, appt_b: str, actor: str, role: str, now: str) -> dict:
 
 # --------------------------------------------------------------------------------------------- escalation
 def escalate(t, shipment_id: str | None, reason_code: str, handoff: dict, now: str, driver_id: str | None = None,
-             priority: str = "NORMAL") -> str:
+             priority: str = "NORMAL", tier: int = 3) -> str:
     """Tier 3: a ticket with a hand-off record (ETA, constraints, options tried, rules hit). One open ticket per
     shipment+reason, so retries do not create duplicates."""
     existing = t.one("SELECT ticket_id FROM escalation_tickets WHERE shipment_id IS :s AND reason_code = :r "
@@ -483,11 +501,13 @@ def escalate(t, shipment_id: str | None, reason_code: str, handoff: dict, now: s
                 priority = "HIGH"
     if reason_code in ("safety", "regulated_or_emergency_load"):
         priority = "URGENT"
+    if tier < 3:
+        priority = "LOW"  # a driver's "Request a call" below tier 3 is a low-priority callback
     tid = new_id("TKT")
-    sla = add_minutes(now, 5 if priority == "URGENT" else 15 if priority == "HIGH" else 30)
+    sla = add_minutes(now, {"URGENT": 5, "HIGH": 15, "NORMAL": 30}.get(priority, 60))
     t.run("""INSERT INTO escalation_tickets (ticket_id, tier, reason_code, facility_id, shipment_id, driver_id, priority,
-             status, handoff, created_at, sla_due) VALUES (:t, 3, :r, :f, :s, :d, :p, 'OPEN', :h, :now, :sla)""",
-          {"t": tid, "r": reason_code, "f": fac_id, "s": shipment_id, "d": drv, "p": priority,
+             status, handoff, created_at, sla_due) VALUES (:t, :tier, :r, :f, :s, :d, :p, :st, :h, :now, :sla)""",
+          {"t": tid, "tier": tier, "st": "OPEN" if tier == 3 else "CALLBACK", "r": reason_code, "f": fac_id, "s": shipment_id, "d": drv, "p": priority,
            "h": json.dumps(handoff, default=str), "now": now, "sla": sla})
     audit(t, "system", "system", "ticket_opened", tid, after={"reason": reason_code, "priority": priority}, now=now)
     push_event(t, session_for(t, shipment_id) if shipment_id else None, "ESCALATED",
@@ -498,3 +518,44 @@ def escalate(t, shipment_id: str | None, reason_code: str, handoff: dict, now: s
 def open_ticket(db: DB, shipment_id: str | None, reason_code: str, handoff: dict, now: str, **kw) -> str:
     with db.tx() as t:
         return escalate(t, shipment_id, reason_code, handoff, now, **kw)
+
+
+# --------------------------------------------------------------------------------------------- dock events (LOOP 15)
+def apply_dock_event(db: DB, dock_id: str, event_type: str, start: str, end: str | None, reason: str, now: str,
+                     actor: str = "ops") -> dict:
+    """Record a breakdown/maintenance/block and re-plan every live booking it hits: the driver gets SLOT_AT_RISK with
+    fresh offers, the coordinator an FYI. The old booking stays visible (at risk) until the driver rebooks."""
+    eid = new_id("DEVT")
+    with db.tx() as t:
+        t.run("""INSERT INTO dock_status_events (dock_event_id, dock_id, event_type, event_start_ts, event_end_ts, reason,
+                 created_at) VALUES (:e, :d, :k, :s, :x, :r, :now)""",
+              {"e": eid, "d": dock_id, "k": event_type, "s": start, "x": end, "r": reason, "now": now})
+        audit(t, actor, "staff", "dock_event", eid, after={"dock": dock_id, "type": event_type, "start": start, "end": end},
+              now=now)
+        hit = t.all(f"""SELECT DISTINCT a.appointment_id, a.shipment_id, s.destination_facility_id AS fac
+                        FROM slot_claims c JOIN appointments a ON c.holder_kind = 'APPOINTMENT' AND c.holder_id = a.appointment_id
+                        JOIN appointment_slots sl ON sl.slot_id = c.slot_id JOIN shipments s ON s.shipment_id = a.shipment_id
+                        WHERE c.active = 1 AND sl.dock_id = :d AND a.is_current = 1
+                          AND a.appointment_status IN {repo.ACTIVE_APPT!r}
+                          AND c.block_start < :x AND c.tail_end > :s""",
+                    {"d": dock_id, "s": start, "x": end or "9999"})
+        for h in hit:
+            t.run("""INSERT INTO fyi_flags (flag_id, facility_id, shipment_id, reason, detail, created_at)
+                     VALUES (:f, :fac, :s, 'dock_event_replan', :d, :now)""",
+                  {"f": new_id("FYI"), "fac": h["fac"], "s": h["shipment_id"],
+                   "d": json.dumps({"event": eid, "appointment_id": h["appointment_id"]}), "now": now})
+    affected = []
+    for h in hit:
+        sk = None
+        with db.tx() as t:
+            sk = session_for(t, h["shipment_id"])
+        if not sk:
+            continue
+        res = offer(db, h["shipment_id"], sk, now)
+        with db.tx() as t:
+            push_event(t, sk, "SLOT_AT_RISK", {"event": eid, "event_type": event_type, "appointment_id": h["appointment_id"],
+                                                "offers": res["offers"]}, now)
+        if not res["offers"]:
+            open_ticket(db, h["shipment_id"], "no_feasible_option", {"after_dock_event": eid}, now)
+        affected.append({"shipment_id": h["shipment_id"], "offers": len(res["offers"])})
+    return {"dock_event_id": eid, "affected": affected}

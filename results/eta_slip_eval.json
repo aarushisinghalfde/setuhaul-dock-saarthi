@@ -1,0 +1,14 @@
+{
+  "n_train": 2250,
+  "n_test": 750,
+  "slip_rate": 0.561,
+  "auc_model": 0.726,
+  "auc_confidence_only": 0.593,
+  "brier_model": 0.2093,
+  "brier_confidence_only": 0.2396,
+  "threshold": 0.6,
+  "flag_rate": 0.463,
+  "precision_at_threshold": 0.746,
+  "recall_at_threshold": 0.617,
+  "data": "synthetic (seeded); not evidence about real SetuHaul drivers"
+}

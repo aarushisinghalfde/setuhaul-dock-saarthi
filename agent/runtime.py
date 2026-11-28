@@ -1,0 +1,45 @@
+"""Agent entry points.
+
+- `handle_message(...)`: in-process call used by the gateway locally and by tests/scenarios.
+- AgentCore: `app` (BedrockAgentCoreApp) with `@app.entrypoint`, deployed by scripts/deploy_agent.sh (class zip
+  pattern, Python 3.12). The gateway invokes it with the verified driver/trip from the JWT; the payload never
+  carries IDs chosen by the model. Unverified here: bedrock_agentcore SDK is not installed in this sandbox.
+"""
+from __future__ import annotations
+
+from agent.graph import run_turn
+from common.clock import Clock
+from common.db import DB
+
+
+def handle_message(db: DB, driver_id: str, shipment_id: str, text: str, now: str | None = None,
+                   force_rules: bool = False, external_id: str | None = None) -> dict:
+    now = now or Clock(db).now()
+    st = run_turn({"db": db, "driver_id": driver_id, "shipment_id": shipment_id, "text": text, "now": now,
+                   "session_key": f"{driver_id}:{shipment_id}", "force_rules": force_rules,
+                   "external_id": external_id})
+    return {
+        "reply": st["reply_text"], "reply_en": st["reply_en"], "lang": st["lang"], "reply_key": st["reply_key"],
+        "offers": st.get("offers", []), "branch": st["branch"], "tier": st.get("tier", 0),
+        "ticket_id": st.get("ticket_id"), "understood": st["u"].model_dump() if st.get("u") else None,
+        "understand_source": st.get("understand_source"), "reply_source": st.get("reply_source"),
+        "lang_detect": st.get("lang_detect"), "pii_found": st.get("pii_found"), "trace": st.get("trace"),
+        "signals": sorted(st.get("signals", set())), "eta_risk": st.get("eta_risk"),
+    }
+
+
+try:  # AgentCore Runtime wrapper (only present in the deployed image)
+    from bedrock_agentcore.runtime import BedrockAgentCoreApp  # type: ignore[import-not-found]
+
+    app = BedrockAgentCoreApp()
+
+    @app.entrypoint
+    def invoke(payload: dict, context=None) -> dict:
+        # driver_id / shipment_id come from the gateway's verified JWT claims, never from user text
+        return handle_message(DB(), payload["driver_id"], payload["shipment_id"], payload["text"],
+                              external_id=payload.get("message_id"))
+
+    if __name__ == "__main__":
+        app.run()
+except ImportError:  # local / tests
+    app = None

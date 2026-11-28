@@ -1,0 +1,117 @@
+{
+  "measures": {
+    "1_time_to_usable_outcome": {
+      "p50_ms": 8.2,
+      "p95_ms": 9.5,
+      "turns_per_case_max": 3,
+      "note": "offline rules mode; LLM latency measured separately in the live run"
+    },
+    "2_share_resolved_without_takeover": 0.88,
+    "3_conflicting_allocations": 0,
+    "4_options_later_found_infeasible": {
+      "count": 2,
+      "offers_shown": 31,
+      "note": "contention loss + breakdown after hold; each was re-offered"
+    },
+    "5_no_slot_escalations_handled": {
+      "tickets": 1,
+      "with_handoff": 1
+    },
+    "6_driver_waiting_min": {
+      "avg": 48.3,
+      "max": 90.0,
+      "per_shipment": {
+        "SHP1006": 90.0,
+        "SHP1017": 30.0,
+        "SHP1011": 15.0,
+        "SHP1012": 50.0,
+        "SHP1014": 55.0,
+        "SHP1013": 50.0
+      }
+    },
+    "7_slot_utilisation_jaipur_11_16": 0.478,
+    "8_priority_policy_violations": {
+      "count": 0,
+      "cases": []
+    },
+    "9_clarification_turns": {
+      "max": 1,
+      "median": 0
+    },
+    "detention_risk_over_120_min": 0,
+    "tier3_tickets": [
+      {
+        "shipment": "SHP1015",
+        "reason": "no_feasible_option",
+        "priority": "HIGH"
+      }
+    ],
+    "integrity_checks": {
+      "two active claims on one slot": 0,
+      "two current active bookings for one shipment": 0,
+      "two active bookings on one slot": 0,
+      "DockSaarthi booking without an active claim": 0,
+      "active claim held by an expired/released hold": 0,
+      "DockSaarthi booking made onto an already-known blocked dock window": 0,
+      "DockSaarthi booking over the dock's weight limit": 0
+    },
+    "at_risk_replan_offered": [
+      {
+        "appointment_id": "APT-DFD967D4D4",
+        "shipment_id": "SHP1012",
+        "dock_event_id": "DEVT-3C79B889B0"
+      },
+      {
+        "appointment_id": "APT1005",
+        "shipment_id": "SHP1005",
+        "dock_event_id": "DEVT001"
+      },
+      {
+        "appointment_id": "APT1015A",
+        "shipment_id": "SHP1015",
+        "dock_event_id": "DEVT002"
+      }
+    ]
+  },
+  "replay": {
+    "fcfs": {
+      "requests": 6,
+      "served": 6,
+      "unserved": 0,
+      "unserved_high_priority": 0,
+      "avg_wait_min": 84.2,
+      "max_wait_min": 200.0,
+      "priority_weighted_wait": 1200.0,
+      "needs_approval": 1,
+      "lane_used_by_normal": 1,
+      "idle_dock_min": 70.0,
+      "critical_wait_min": 145.0
+    },
+    "greedy": {
+      "requests": 6,
+      "served": 6,
+      "unserved": 0,
+      "unserved_high_priority": 0,
+      "avg_wait_min": 65.8,
+      "max_wait_min": 200.0,
+      "priority_weighted_wait": 820.0,
+      "needs_approval": 1,
+      "lane_used_by_normal": 0,
+      "idle_dock_min": 40.0,
+      "critical_wait_min": 55.0
+    },
+    "cpsat": {
+      "requests": 6,
+      "served": 6,
+      "unserved": 0,
+      "unserved_high_priority": 0,
+      "avg_wait_min": 65.8,
+      "max_wait_min": 200.0,
+      "priority_weighted_wait": 820.0,
+      "needs_approval": 1,
+      "lane_used_by_normal": 0,
+      "idle_dock_min": 40.0,
+      "critical_wait_min": 55.0
+    }
+  }
+}

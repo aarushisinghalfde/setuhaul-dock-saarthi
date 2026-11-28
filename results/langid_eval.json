@@ -1,0 +1,7 @@
+{
+  "heldout_template_accuracy_mean": 0.9528,
+  "heldout_template_accuracy_min": 0.912,
+  "latin_en_vs_hinglish_accuracy_mean": 0.9113,
+  "n": 864,
+  "splits": 5
+}

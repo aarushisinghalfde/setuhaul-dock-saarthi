@@ -272,3 +272,13 @@ def test_evidence_queries_clean_after_bookings(db, now):
         h = engine.hold(db, o["offer_id"], f"sess-{sid}", now)
         engine.confirm(db, h["hold_id"], f"sess-{sid}", now)
     assert {k: v for k, v in evidence.run(db).items() if v} == {}
+
+
+def test_confirm_rechecks_dock_events(db, now):
+    o = offers_for(db, "SHP1006", now)["offers"][0]
+    h = engine.hold(db, o["offer_id"], "sess-SHP1006", now)
+    db.executescript(f"""INSERT INTO dock_status_events (dock_event_id, dock_id, event_type, event_start_ts, event_end_ts,
+        reason, created_at) VALUES ('DEVTX', '{o["dock_id"]}', 'BREAKDOWN', '{now}', NULL, 'leveller', '{now}')""")
+    with pytest.raises(engine.SlotTaken, match="unavailable"):
+        engine.confirm(db, h["hold_id"], "sess-SHP1006", now)
+    assert not db.query("SELECT 1 FROM slot_claims WHERE holder_id = :h AND active = 1", {"h": h["hold_id"]})
