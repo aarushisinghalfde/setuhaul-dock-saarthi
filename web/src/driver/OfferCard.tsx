@@ -13,7 +13,7 @@ export function OfferCard({ o, lang, hold, pendingUntil, disabled, onHold, onCon
         <span className="title">{o.title ?? `Dock ${o.dock_code}, ${hhmm(o.start)}–${hhmm(o.end)}`}</span>
         <span className="spacer" />
         {o.lane && <span className="chip t1">{t(lang, 'lane')}</span>}
-        {o.needs_approval && <span className="chip t2">{o.note ?? 'approval'}</span>}
+        {(o.needs_approval || o.buffer_min != null) && <span className={`chip ${o.needs_approval ? 't2' : 't1'}`}>{o.note ?? 'approval'}</span>}
       </div>
       <span className="small muted">{o.reason}</span>
       {!hold ? (

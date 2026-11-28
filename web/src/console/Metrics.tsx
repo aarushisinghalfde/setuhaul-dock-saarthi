@@ -1,42 +1,58 @@
 // Metrics: the brief's 9 measures, pass/fail gates, scheduling-tool replay, our own models. Engineering (admin).
 import { useEffect, useState } from 'react'
 import { ApiError, get, post } from '../lib/api'
-import { Bars, Card, ErrorNote, Note, StatStrip, Table, Tile } from '../ui/kit'
+import { Card, ErrorNote, Note, StatStrip, Table, Tile } from '../ui/kit'
 
 export default function Metrics() {
   const [m, setM] = useState<any>(null)
-  useEffect(() => { get('/api/console/metrics').then(setM) }, [])
+  const [q, setQ] = useState<any>(null)
+  useEffect(() => {
+    get('/api/console/metrics').then(setM)
+    get('/api/console/turns').then(r => setQ(r.stats)).catch(() => {})
+  }, [])
   if (!m) return <p className="muted">Loading…</p>
   const ms = m.measures ?? {}
   const rp = m.replay ?? {}
+  const t1 = ms['1_time_to_usable_outcome'] ?? {}
+  const qa = q?.quality ?? {}
+  const kv = (o: any) => Object.entries(o ?? {}).sort((a: any, b: any) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(' · ') || '-'
   return (
     <div className="grid">
-      <Testing t={m.testing} />
+      <h2 style={{ margin: 0 }}>Live operations</h2>
       <StatStrip>
-        <Tile k="Conflicting allocations" v={ms['3_conflicting_allocations']} />
-        <Tile k="Resolved without takeover" v={`${Math.round((ms['2_share_resolved_without_takeover'] ?? 0) * 100)}%`} />
-        <Tile k="Avg driver wait (min)" v={ms['6_driver_waiting_min']?.avg} />
-        <Tile k="Priority violations" v={ms['8_priority_policy_violations']?.count} />
-        <Tile k="Max clarifications" v={ms['9_clarification_turns']?.max} />
-        <Tile k="Options later infeasible" v={ms['4_options_later_found_infeasible']?.count} />
+        <Tile k="Conversations" v={ms.conversations ?? 0} />
+        <Tile k="Handled without a coordinator" v={ms['2_share_resolved_without_takeover'] == null ? '-' : `${Math.round(ms['2_share_resolved_without_takeover'] * 100)}%`} />
+        <Tile k="Avg wait after booking (min)" v={ms['6_driver_waiting_min']?.avg ?? '-'} />
+        <Tile k="Turn time p95" v={t1.p95_ms != null ? `${(t1.p95_ms / 1000).toFixed(1)} s` : '-'} />
+        <Tile k="Cost per conversation" v={ms.cost_usd_per_conversation != null ? `$${ms.cost_usd_per_conversation}` : '-'} />
       </StatStrip>
       <div className="grid two">
-        <Card title="Gates">
-          <Table rows={m.gates} cols={[{ h: 'Gate', c: (g: any) => g.name }, { h: 'Target', c: (g: any) => g.target },
+        <Card title="Targets (live database + offline reference)">
+          <Table rows={m.gates} cols={[{ h: 'Measure', c: (g: any) => g.name }, { h: 'Target', c: (g: any) => g.target },
             { h: 'Value', c: (g: any) => typeof g.value === 'object' ? JSON.stringify(g.value) : String(g.value ?? '-') },
             { h: '', c: (g: any) => <span className={`chip ${g.pass ? 'ok' : 'bad'}`}>{g.pass ? 'pass' : 'fail'}</span> }]} />
         </Card>
-        <Card title="Scheduling tool: replay on the seed contention">
+        <Card title="Agent quality (recent turns)">
+          <Table rows={[
+            { k: 'Languages', v: kv(qa.languages) },
+            { k: 'Understood by', v: kv(qa.understood_by) },
+            { k: 'Outcome', v: kv(qa.branches) },
+            { k: 'Tiers', v: kv(qa.tiers) },
+            { k: 'Model errors', v: kv(qa.model_errors) },
+            { k: 'Injection attempts flagged', v: qa.injection_flagged ?? '-' },
+            { k: 'Turns with personal data masked', v: qa.pii_masked_turns ?? '-' },
+          ]} cols={[{ h: '', c: (r: any) => r.k }, { h: '', c: (r: any) => r.v }]} />
+        </Card>
+      </div>
+      <h2 style={{ margin: '.5rem 0 0' }}>Testing and evaluation</h2>
+      <Testing t={m.testing} />
+      <div className="grid two">
+        <Card title="Scheduling policy: replay on the seed contention">
           <Table rows={Object.entries(rp)} cols={[{ h: 'Policy', c: ([k]: any) => k },
             { h: 'Served', c: ([, v]: any) => `${v.served}/${v.requests}`, num: true },
             { h: 'Critical wait', c: ([, v]: any) => v.critical_wait_min, num: true },
             { h: 'Priority-weighted wait', c: ([, v]: any) => v.priority_weighted_wait, num: true },
             { h: 'Idle dock min', c: ([, v]: any) => v.idle_dock_min, num: true }]} />
-        </Card>
-      </div>
-      <div className="grid two">
-        <Card title="Driver waiting after rescheduling (min)">
-          <Bars rows={Object.entries(ms['6_driver_waiting_min']?.per_shipment ?? {}).map(([k, v]) => ({ label: k, value: Number(v) }))} />
         </Card>
         <Card title="Our models">
           <Table rows={[
@@ -93,13 +109,6 @@ function Testing({ t }: { t: any }) {
   const js = L.judge?.summary
   return (
     <>
-      <StatStrip>
-        <Tile k="Automated tests" v={score(L.tests)} />
-        <Tile k="Live end-to-end checks" v={score(L.e2e)} />
-        <Tile k="Golden set" v={score(L.golden_set)} />
-        <Tile k="System check gates" v={score(L.live_check)} />
-        <Tile k="Judge: replies scoring 8+" v={score(L.judge)} />
-      </StatStrip>
       <div className="grid two">
         <Card title="Latest runs" right={<span className="small muted">published runs, newest first</span>}>
           <Table rows={['tests', 'e2e', 'live_feed', 'golden_set', 'model_comparison', 'judge', 'live_check'].filter(k => L[k]).map(k => L[k])}

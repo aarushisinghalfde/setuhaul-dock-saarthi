@@ -12,7 +12,7 @@ export interface Trip {
 export interface Offer {
   offer_id: string; dock_code: string; start: string; end: string; slots: number; reason: string; tier: Tier
   needs_approval: boolean; lane: boolean; expires_at: string; title?: string; note?: string; approval_kind?: string | null
-  wait_min?: number
+  wait_min?: number; buffer_min?: number; block_end?: string; reason_en?: string; reason_detail?: string
 }
 export interface Hold { hold_id: string; offer_id: string; dock_code: string; start: string; end: string; expires_at: string; needs_approval?: boolean }
 export interface Message { id?: string; sender: 'driver' | 'agent' | 'staff' | 'system'; text: string; text_en?: string | null

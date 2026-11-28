@@ -6,9 +6,10 @@ import { Band, ErrorNote, Tabs } from '../ui/kit'
 import ControlRoom from './ControlRoom'
 import Metrics, { Engineering } from './Metrics'
 import Tickets from './Tickets'
+import Conversations from './Conversations'
 import { Alerts, Approvals, FyiFeed } from './Work'
 
-type Tab = 'control' | 'approvals' | 'fyi' | 'tickets' | 'alerts' | 'metrics' | 'eng'
+type Tab = 'control' | 'approvals' | 'fyi' | 'tickets' | 'conversations' | 'alerts' | 'metrics' | 'eng'
 
 export default function ConsoleApp() {
   const [me, setMe] = useState<Me | null>(null)
@@ -79,6 +80,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
     { id: 'approvals', label: 'Approvals', count: counts.approvals },
     { id: 'fyi', label: 'FYI', count: counts.fyi },
     { id: 'tickets', label: 'Tickets', count: counts.tickets },
+    { id: 'conversations', label: 'Conversations' },
     { id: 'alerts', label: 'Data alerts', count: counts.alerts },
     { id: 'metrics', label: 'Metrics' },
   ]
@@ -99,6 +101,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
         {tab === 'approvals' && <Approvals role={me.role} />}
         {tab === 'fyi' && <FyiFeed />}
         {tab === 'tickets' && <Tickets />}
+        {tab === 'conversations' && <Conversations />}
         {tab === 'alerts' && <Alerts />}
         {tab === 'metrics' && <Metrics />}
         {tab === 'eng' && me.role === 'admin' && <Engineering />}

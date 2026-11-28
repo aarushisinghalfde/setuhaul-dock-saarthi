@@ -177,7 +177,8 @@ def _card(o: dict, lang: str) -> dict:
     parts += [i18n.render(f"reason_{f}", lang) for f in o.get("flags", []) if f"reason_{f}" in i18n.table("en")]
     if o.get("approval_kind") and f"reason_{o['approval_kind']}" in i18n.table("en"):
         parts.append(i18n.render(f"reason_{o['approval_kind']}", lang))
-    out["reason_en"], out["reason"] = o["reason"], " · ".join(parts)
+    # Driver sees only the wait (short); the full reasons are for staff (console trail shows reason_en per option).
+    out["reason_en"], out["reason"], out["reason_detail"] = o["reason"], parts[0], " · ".join(parts)
     if o["needs_approval"]:
         out["note"] = i18n.render("needs_approval_note", lang)
     return out
@@ -813,4 +814,26 @@ def turns(db: DB, c: dict, limit: int = 200) -> dict:
     return {"turns": rows, "stats": {"n": len(rows), "p50_ms": pct(0.5), "p95_ms": pct(0.95),
                                      "llm_share": round(sum(1 for r in rows if r["understand_source"] == "llm") / len(rows), 3)
                                      if rows else None,
-                                     "cost_usd": round(sum(r["cost_usd"] or 0 for r in rows), 4)}}
+                                     "cost_usd": round(sum(r["cost_usd"] or 0 for r in rows), 4),
+                                     "quality": _quality(rows)}}
+
+
+def _quality(rows: list[dict]) -> dict:
+    """What the agent saw and how it coped: languages, who understood (model vs rules), model failures, guards."""
+    def count(key):
+        out: dict[str, int] = {}
+        for r in rows:
+            v = r.get(key) or "-"
+            out[v] = out.get(v, 0) + 1
+        return out
+
+    errors: dict[str, int] = {}
+    for r in rows:
+        for call in r.get("llm_calls") or []:
+            if not call.get("ok"):
+                k = (call.get("error") or "error").split(":")[0]
+                errors[k] = errors.get(k, 0) + 1
+    return {"languages": count("lang"), "understood_by": count("understand_source"), "branches": count("branch"),
+            "tiers": {f"T{k}": v for k, v in count("tier").items()}, "model_errors": errors,
+            "injection_flagged": sum(1 for r in rows if r.get("injection")),
+            "pii_masked_turns": sum(1 for r in rows if r.get("pii_found"))}
