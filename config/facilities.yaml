@@ -16,16 +16,11 @@ defaults:
 facilities:
   FAC-JAI-01: {lane_dock_id: DOCK-JAI-D4, lat: 26.7810, lon: 75.8270}     # Jaipur, Sitapura industrial area
   FAC-GGN-01: {changeover_min: 10, gate_to_dock_min: 7, lat: 28.4089, lon: 76.9400}   # Gurugram, Sector 37 / NH-48
-  FAC-SYN-01: {lat: 26.4499, lon: 74.6399}   # Ajmer (synthetic network)
-  FAC-SYN-02: {lat: 25.2138, lon: 75.8648}   # Kota
-  FAC-SYN-03: {lat: 30.9010, lon: 75.8573}   # Ludhiana
-  FAC-SYN-04: {lat: 28.2090, lon: 76.8606}   # Bhiwadi
-  # Mumbai network (hypothetical docks at real logistics belts)
-  FAC-MUM-BHW: {lat: 19.2813, lon: 73.0483}  # Bhiwandi warehousing belt
-  FAC-MUM-JNP: {lat: 18.9497, lon: 72.9510}  # JNPT / Nhava Sheva CFS area
-  FAC-MUM-TLJ: {lat: 19.0640, lon: 73.1180}  # Taloja MIDC
-  FAC-MUM-AND: {lat: 19.1180, lon: 72.8710}  # Andheri MIDC
-  FAC-MUM-TRB: {lat: 19.0760, lon: 73.0170}  # Turbhe APMC, Navi Mumbai
+  # The 4 synthetic facilities (case study: 6 facilities / 32 docks with the snapshot's 2 / 9), Mumbai region
+  FAC-SYN-01: {lat: 19.2813, lon: 73.0483}   # Bhiwandi warehousing belt (6 docks)
+  FAC-SYN-02: {lat: 18.9497, lon: 72.9510}   # JNPT / Nhava Sheva CFS area (5 docks)
+  FAC-SYN-03: {lat: 19.0640, lon: 73.1180}   # Taloja MIDC (6 docks)
+  FAC-SYN-04: {lat: 19.0760, lon: 73.0170}   # Turbhe APMC, Navi Mumbai (6 docks)
 
 # Route ETA from a one-time location snapshot (capacity/route.py)
 location:

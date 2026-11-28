@@ -20,10 +20,10 @@ from common.db import DB
 from common.settings import ROOT
 
 SYN_FACILITIES = [
-    ("FAC-SYN-01", "SetuHaul Ajmer Hub", "Ajmer", "Rajasthan", 6),
-    ("FAC-SYN-02", "SetuHaul Kota Cross-Dock", "Kota", "Rajasthan", 5),
-    ("FAC-SYN-03", "SetuHaul Ludhiana DC", "Ludhiana", "Punjab", 6),
-    ("FAC-SYN-04", "SetuHaul Bhiwadi Hub", "Bhiwadi", "Rajasthan", 6),
+    ("FAC-SYN-01", "SetuHaul Bhiwandi Warehousing Hub", "Bhiwandi", "Maharashtra", 6),
+    ("FAC-SYN-02", "SetuHaul JNPT Nhava Sheva CFS", "Navi Mumbai", "Maharashtra", 5),
+    ("FAC-SYN-03", "SetuHaul Taloja MIDC DC", "Navi Mumbai", "Maharashtra", 6),
+    ("FAC-SYN-04", "SetuHaul Turbhe APMC Hub", "Navi Mumbai", "Maharashtra", 6),
 ]  # 23 docks + the snapshot's 9 = 32
 DOCK_MIX = ["STANDARD", "STANDARD", "STANDARD", "STANDARD", "REEFER", "HEAVY"]
 DAY = "2026-08-04"
@@ -34,13 +34,10 @@ def ts(h: int, m: int = 0) -> str:
     return f"{DAY}T{h:02d}:{m:02d}:00{TZ}"
 
 
-MUMBAI_FACILITIES = [
-    ("FAC-MUM-BHW", "SetuHaul Bhiwandi Warehousing Hub", "Bhiwandi", "Maharashtra", 6),
-    ("FAC-MUM-JNP", "SetuHaul JNPT Nhava Sheva CFS", "Navi Mumbai", "Maharashtra", 6),
-    ("FAC-MUM-TLJ", "SetuHaul Taloja MIDC DC", "Navi Mumbai", "Maharashtra", 5),
-    ("FAC-MUM-AND", "SetuHaul Andheri MIDC Cross-Dock", "Mumbai", "Maharashtra", 4),
-    ("FAC-MUM-TRB", "SetuHaul Turbhe APMC Hub", "Navi Mumbai", "Maharashtra", 5),
-]  # hypothetical docks at real logistics belts; gate coordinates in config/facilities.yaml
+# Case study scale (brief p.1): 6 facilities / 32 docks. The snapshot has 2 facilities / 9 docks (Jaipur 6, Gurugram 3);
+# the synthetic network adds the other 4 facilities / 23 docks, placed at real Mumbai-region logistics belts
+# (hypothetical SetuHaul sites; gate coordinates in config/facilities.yaml).
+MUMBAI_FACILITIES = SYN_FACILITIES
 
 
 def add_network(db: DB, rng: random.Random, fill: float = 0.55, facilities=None) -> dict:
@@ -48,6 +45,9 @@ def add_network(db: DB, rng: random.Random, fill: float = 0.55, facilities=None)
     n_slots = n_appts = 0
     with db.tx() as t:
         if t.one("SELECT 1 AS x FROM facilities WHERE facility_id = :f", {"f": facilities[0][0]}):
+            for fid, name, city, state, _ in facilities:  # an older network keeps its docks but gets today's names
+                t.run("UPDATE facilities SET facility_name = :n, city = :c, state = :s WHERE facility_id = :f",
+                      {"n": name, "c": city, "s": state, "f": fid})
             return {"skipped": True}
         for fid, name, city, state, ndocks in facilities:
             t.run("""INSERT INTO facilities (facility_id, facility_name, city, state, timezone, open_time, close_time,
