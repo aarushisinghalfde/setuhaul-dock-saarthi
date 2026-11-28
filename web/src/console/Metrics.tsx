@@ -134,16 +134,19 @@ function Testing({ t }: { t: any }) {
   const lc = L.live_check?.summary ?? {}
   const cmp = L.model_comparison?.summary?.table ?? []
   const js = L.judge?.summary
+  const latest = ['tests', 'e2e', 'live_feed', 'portal_test', 'golden_set', 'model_comparison', 'judge', 'live_check'].filter(k => L[k]).map(k => L[k])
+  const days = [['Normal day', lc.normal_day], ['Stress day', lc.spike]].filter(([, d]) => d)
+  const edges = lc.edges ?? []
   return (
     <>
       <div className="grid two">
-        <Card title="Latest runs" right={<span className="small muted">published runs, newest first</span>}>
-          <Table rows={['tests', 'e2e', 'live_feed', 'golden_set', 'model_comparison', 'judge', 'live_check'].filter(k => L[k]).map(k => L[k])}
+        {latest.length > 0 && <Card title="Latest runs" right={<span className="small muted">published runs, newest first</span>}>
+          <Table rows={latest}
             cols={[{ h: 'Run', c: (r: any) => r.kind.replace('_', ' ') }, { h: 'Variant', c: (r: any) => r.label },
               { h: 'Result', c: (r: any) => <span className={`chip ${ok(r)}`}>{score(r)}</span> },
               { h: 'Version', c: (r: any) => <code>{r.version ?? '-'}</code> }, { h: 'When', c: (r: any) => when(r.at) }]} />
-        </Card>
-        <Card title="Model comparison (same test messages, one model at a time)">
+        </Card>}
+        {cmp.length > 0 && <Card title="Model comparison (same test messages, one model at a time)">
           <Table rows={cmp} empty="Run python -m evals.run --compare gemini_flash,haiku_openrouter"
             cols={[{ h: 'Model', c: (r: any) => r.model }, { h: 'Pass', c: (r: any) => r.pass },
               { h: 'Core / hard', c: (r: any) => Object.entries(r.by_set ?? {}).map(([k, v]) => `${k} ${v}`).join(' · ') },
@@ -151,11 +154,11 @@ function Testing({ t }: { t: any }) {
               { h: 'p50 / p95 ms', c: (r: any) => (r.model_ms_p50 ? `${r.model_ms_p50} / ${r.model_ms_p95}` : '-') },
               { h: 'Cost', c: (r: any) => `$${r.cost_usd ?? 0}` },
               { h: 'Errors', c: (r: any) => (r.errors?.length ? r.errors.join('; ') : '-') }]} />
-        </Card>
+        </Card>}
       </div>
       <div className="grid two">
-        <Card title="System check on dummy data (normal day / stress day)">
-          <Table rows={[['Normal day', lc.normal_day], ['Stress day', lc.spike]].filter(([, d]) => d)}
+        {days.length > 0 && <Card title="System check on dummy data (normal day / stress day)">
+          <Table rows={days}
             cols={[{ h: '', c: ([n]: any) => n }, { h: 'Late trucks', c: ([, d]: any) => d.trucks, num: true },
               { h: 'No coordinator', c: ([, d]: any) => `${Math.round((d.handled_without_coordinator ?? 0) * 100)}%`, num: true },
               { h: 'One-tap approval', c: ([, d]: any) => `${Math.round((d.handled_with_one_tap_approval ?? 0) * 100)}%`, num: true },
@@ -163,15 +166,15 @@ function Testing({ t }: { t: any }) {
               { h: 'Language', c: ([, d]: any) => d.language_detected_correctly }]} />
           <Table rows={lc.gates ?? []} cols={[{ h: 'Gate', c: (g: any) => g.gate },
             { h: '', c: (g: any) => <span className={`chip ${g.pass ? 'ok' : 'bad'}`}>{g.pass ? 'pass' : 'fail'}</span> }]} />
-        </Card>
-        <Card title="Edge cases and reply quality">
-          <Table rows={lc.edges ?? []} empty="Run python -m scripts.live_check"
+        </Card>}
+        {(edges.length > 0 || js) && <Card title="Edge cases and reply quality">
+          {edges.length > 0 && <Table rows={edges}
             cols={[{ h: 'Edge case', c: (e: any) => e.case },
-              { h: '', c: (e: any) => <span className={`chip ${e.pass ? 'ok' : 'bad'}`}>{e.pass ? 'pass' : 'fail'}</span> }]} />
+              { h: '', c: (e: any) => <span className={`chip ${e.pass ? 'ok' : 'bad'}`}>{e.pass ? 'pass' : 'fail'}</span> }]} />}
           {js && <p className="small">AI judge (Claude Haiku grading the replies, 1-10): accuracy <b>{js.avg_accuracy}</b>, no
             over-promising <b>{js.avg_no_overpromise}</b>, clarity <b>{js.avg_clarity}</b>; {js.pass_all_three_ge_8}/{js.judged} replies
             score 8+ on all three.</p>}
-        </Card>
+        </Card>}
       </div>
       <Card title="Run history">
         <Table rows={t.history ?? []} cols={[{ h: 'When', c: (r: any) => when(r.at) }, { h: 'Run', c: (r: any) => r.kind.replace('_', ' ') },

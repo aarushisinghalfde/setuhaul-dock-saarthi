@@ -1,0 +1,17 @@
+type,driver_id,shipment_id,facility_id,eta,priority,dock_type,unload_min,message,action,expect,location
+synthetic,,,FAC-SYN-01,11:00,NORMAL,STANDARD,45,"Nashik highway pe hoon, {eta} tak Bhiwandi",book,booked,nashik_highway_padgha
+synthetic,,,FAC-SYN-01,10:40,NORMAL,STANDARD,45,"Reaching Bhiwandi by {eta}, I'm at Khalapur toll",book,any,khalapur_toll
+synthetic,,,FAC-SYN-01,13:30,NORMAL,STANDARD,45,"Ghodbunder road pe hoon, {eta} tak aaunga, khana kha raha hoon",book,booked,ghodbunder_road
+synthetic,,,FAC-SYN-01,11:15,HIGH,STANDARD,60,Stuck at Thane Viviana signal. Reaching {eta},book,booked,thane_viviana
+synthetic,,,FAC-SYN-02,11:30,NORMAL,STANDARD,45,"Gateway of India se nikla, {eta} tak JNPT",book,any,gateway_of_india
+synthetic,,,FAC-SYN-02,11:00,CRITICAL,STANDARD,60,"Atal Setu par hoon, {eta} tak pahunch jaunga",book,booked,atal_setu_sewri
+synthetic,,,FAC-SYN-02,11:45,HIGH,STANDARD,60,At Navi Mumbai airport Ulwe. ETA {eta},book,booked,navi_mumbai_airport
+synthetic,,,FAC-SYN-03,11:00,NORMAL,STANDARD,45,"मैं कल्याण में हूँ, {eta} तक तलोजा पहुँचूँगा",book,booked,kalyan
+synthetic,,,FAC-SYN-03,12:00,HIGH,STANDARD,60,"Airport T2 se aa raha hoon, {eta} Taloja",book,booked,airport_t2
+synthetic,,,FAC-SYN-03,11:20,NORMAL,STANDARD,45,Kharghar Central Park ke paas. {eta} tak,book,booked,kharghar
+synthetic,,,FAC-SYN-04,10:45,NORMAL,STANDARD,45,"At Vashi toll, reaching Turbhe {eta}",book,booked,vashi_toll
+synthetic,,,FAC-SYN-04,11:30,NORMAL,STANDARD,45,"Powai lake ke paas traffic, {eta} Turbhe",book,booked,powai_lake
+synthetic,,,FAC-SYN-04,12:00,LOW,STANDARD,45,"Dadar TT se nikal raha hoon, {eta} tak",book,booked,dadar_tt
+synthetic,,,FAC-SYN-04,11:00,NORMAL,STANDARD,45,Bandra sea link par hoon. ETA {eta},hold,any,bandra_sea_link
+synthetic,,,FAC-SYN-01,11:10,NORMAL,STANDARD,45,"Custom point near Kalher, reaching {eta}",book,booked,19.2440;73.0170
+synthetic,,,FAC-SYN-03,10:50,NORMAL,STANDARD,45,"Panvel pe hoon, {eta} Taloja",book,booked,18.9894;73.1175
