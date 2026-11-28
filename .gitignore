@@ -52,3 +52,6 @@ infra/.build/
 tfplan
 **/tfplan
 **/.build/
+
+# demo credentials (local only)
+DEMO-LOGINS.md
