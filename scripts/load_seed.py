@@ -45,11 +45,30 @@ def verify_password(pw: str, stored: str | None) -> bool:
     return secrets.compare_digest(hash_password(pw, bytes.fromhex(salt)).split("$")[2], dk)
 
 
+_FK = re.compile(r"^\s*FOREIGN KEY\s*\(([^)]+)\)\s*REFERENCES\s+(\w+)\s*\(([^)]+)\)([^,\n]*),?\s*$", re.M)
+
+
 def _pg_dialect(sql: str) -> str:
-    """The snapshot is SQLite SQL; these edits make it load on Postgres (verified only on SQLite here)."""
+    """The snapshot is a SQLite .dump: tables are created alphabetically with their foreign keys inline and INSERTs
+    interleaved, so on Postgres a table can reference one that does not exist yet. Create every table without its
+    FOREIGN KEY clauses, load the rows, then add the foreign keys at the end (Postgres validates them then)."""
     sql = sql.replace("BEGIN TRANSACTION;", "BEGIN;")
     sql = re.sub(r"PRAGMA[^;]*;", "", sql)
-    return sql
+    fks: list[str] = []
+
+    def strip(block: re.Match) -> str:
+        table, body = block.group(1), block.group(2)
+        for n, m in enumerate(_FK.finditer(body), 1):
+            fks.append(f"ALTER TABLE {table} ADD CONSTRAINT fk_{table}_{n} FOREIGN KEY ({m.group(1)}) "
+                       f"REFERENCES {m.group(2)} ({m.group(3)}){m.group(4).rstrip()};")
+        body = _FK.sub("", body)
+        body = re.sub(r",\s*\Z", "\n", body.rstrip()) + "\n"   # no trailing comma before ")"
+        return f"CREATE TABLE {table} ({body});"
+
+    sql = re.sub(r"CREATE TABLE (\w+) \((.*?)\n\);", strip, sql, flags=re.S)
+    tail = "\n".join(fks) + "\n"
+    i = sql.rfind("COMMIT;")
+    return sql[:i] + tail + sql[i:] if i >= 0 else sql + tail
 
 
 def build(db: DB, reset: bool = False, now: str | None = None) -> dict:
