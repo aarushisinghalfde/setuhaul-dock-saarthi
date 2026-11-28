@@ -57,7 +57,6 @@ jobs:
     # The cloud runs on Postgres (Supabase); the unit tests run on SQLite. This job loads the seed into a real
     # Postgres and calls every console/driver read path and a driver journey, so dialect bugs fail here, not on AWS.
     runs-on: ubuntu-latest
-    continue-on-error: true  # TEMP (28 Nov, user-approved): unblock Sydney release; revert after fixing
     services:
       pg:
         image: postgres:16

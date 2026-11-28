@@ -1,77 +1,120 @@
-# DockSaarthi: SetuHaul driver-exception and dock-rescheduling service
+# DockSaarthi: dock rescheduling for late drivers (SetuHaul Logistics)
 
-FDE Academy Mini Project 2 (SetuHaul Logistics). A driver who is running late chats with DockSaarthi in English,
-Hindi, Hinglish or Punjabi and gets a dock slot that is never promised to two trucks. The LLM only understands
-and words replies; a deterministic engine decides feasibility, holds and bookings; people handle what the brief
-reserves for people (safety, penalties, no-slot cases, contradictory data).
+FDE Academy, Mini Project 2. A driver who is running late tells DockSaarthi in English, Hindi, Hinglish or
+Punjabi. DockSaarthi re-plans the ETA and offers dock slots that fit, then books the one the driver taps.
+**No slot is ever promised to two trucks.** Cases the brief reserves for people go to a coordinator with a
+hand-off record: safety, penalties, no feasible slot, and contradictory data.
 
-> **Status (28 Nov 2026):** runs locally (offline, one command) and live on AWS ap-south-1 (Lambda + API Gateway +
-> Cognito + AgentCore, Supabase Postgres). Every push to `main` is tested, built and deployed (`infra/README.md`).
+> The LLM only **understands** the message and **words** the reply. A deterministic engine (rules, ranking,
+> CP-SAT for batches) decides feasibility, holds and bookings. Code decides the escalation tier; the model can
+> only escalate further, never de-escalate.
 
-## Run it locally (for reviewers)
+## Links
+| What | Where |
+|---|---|
+| Architecture (start here) | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| The brief's 13 decisions, with evidence | [docs/02-decision-register.md](docs/02-decision-register.md) |
+| Problem definition + data audit | [docs/discovery/01-discovery-report.md](docs/discovery/01-discovery-report.md) · [docs/requirements/PRD.md](docs/requirements/PRD.md) |
+| Design detail | [HLD](docs/architecture/HLD.md) · [LLD](docs/architecture/LLD.md) · [ADRs](docs/architecture/ADRs.md) · [API contract](docs/architecture/API-CONTRACT.md) · [UI spec](docs/architecture/UI-SPEC.md) |
+| Conversation flows (LOOPs) | [docs/loops/](docs/loops/) |
+| Evaluation plan and results | [docs/engineering/eval-plan.md](docs/engineering/eval-plan.md) · [results/](results/) |
+| What is built and verified | [docs/PROGRESS.md](docs/PROGRESS.md) · [docs/BUILD-REPORT.md](docs/BUILD-REPORT.md) |
+| Design reviews (CTO, staff engineer, security) | [docs/reviews/](docs/reviews/) |
+| Cloud deployment | [infra/README.md](infra/README.md) |
 
-**Option A: Docker, one command, no keys, no AWS** (Docker Desktop):
+## What runs where
+| Piece | Local (`docker compose`) | Cloud (AWS, ap-southeast-2) |
+|---|---|---|
+| Driver app + operations console (React) | nginx on :3000 | served by the gateway Lambda |
+| Gateway: API, auth, RBAC, agent | FastAPI on :8000 | Lambda (container) behind API Gateway HTTP API |
+| Agent (understand → offer → reply) | in-process | in-process (AgentCore runtime prepared, `AGENT_MODE=agentcore`) |
+| Database | Postgres 16 (or SQLite) | Supabase Postgres |
+| Sign-in | local token issuer | Cognito (driver ID + trip code; staff password) |
+| Hold expiry + contention batching | `scheduler` container (1 min) | EventBridge Scheduler |
+| LLM | offline stand-in (`LLM_FAKE=1`) or OpenRouter | OpenRouter Gemini 2.5 Flash, backup Claude Haiku |
+| Logs, traces | stdout | CloudWatch (JSON, request IDs, alarms) + LangSmith |
+
+## Run it yourself (reviewers)
+You need **either** Docker Desktop **or** Python 3.12 + Node 20. No AWS account and no API keys are needed.
+
+### Option A: Docker, one command
 ```bash
+git clone https://github.com/aarushisinghalfde/setuhaul-dock-saarthi.git
+cd setuhaul-dock-saarthi
 docker compose up --build
 ```
-Open **http://localhost:3000/driver** (driver chat) and **http://localhost:3000/console** (staff console).
-`docker compose logs gateway` prints the demo logins: each driver ID with its booking code, and the staff accounts
-(`neha`, `rohit`, `anita`, `admin`; password `change-me-staff`). Every start reloads fresh demo data.
-The model is a deterministic offline stand-in (`LLM_FAKE=1`); to use the real one, copy `.env.example` to `.env`
-and set `LLM_FAKE=0` and `OPENROUTER_API_KEY`.
+- Open **http://localhost:3000/driver** (driver chat) and **http://localhost:3000/console** (staff console).
+- `docker compose logs gateway` prints the demo logins: each driver ID with its booking code, plus the staff
+  accounts `neha` (coordinator), `rohit`, `anita` (shift manager) and `admin`, all with password `change-me-staff`.
+- Every start reloads the 4 Aug 2026 SetuHaul snapshot. The scenario clock is pinned at 10:15 IST.
 
-**Option B: Python + Node, no Docker** (Python 3.12, Node 20):
+### Option B: Python + Node
 ```bash
-python -m venv .venv && . .venv/bin/activate        # Windows: .venv\Scripts\activate
+python -m venv .venv
+. .venv/bin/activate                     # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
-python -m scripts.load_seed                          # SQLite demo DB + prints the demo logins
-uvicorn gateway.main:app --reload                    # API on :8000 (docs at /api/docs)
-cd web && npm install && npm run dev                 # UI on :5173 (/driver, /console)
+cp .env.example .env                     # Windows: copy .env.example .env  (defaults are offline)
+python -m scripts.load_seed              # SQLite demo DB; prints the demo logins
+uvicorn gateway.main:app --reload        # API on :8000 (OpenAPI docs at /api/docs)
+# second terminal
+cd web && npm install && npm run dev     # UI on :5173  (/driver, /console)
 ```
-`cd web && npm run dev:mock` shows the UI with recorded engine output and no backend at all.
 
-**See the evidence** (each writes to `results/`):
+### Use the real model (optional)
+In `.env`, set `LLM_FAKE=0` and `OPENROUTER_API_KEY=<your key>`, then restart. The model order lives in
+`config/models.yaml`, and staff can switch it at runtime under console → Engineering.
+
+### Try the demo flow
+1. **Driver:** sign in as `DRV006` with its booking code and send *"Traffic after Shahpura, reaching around 11:20"*.
+   You get up to 3 slot cards. Tap **Hold**, then **Confirm**.
+2. **Driver:** sign in as `DRV015` and report a delay. No feasible slot exists, so a tier-3 ticket with a
+   hand-off is raised.
+3. **Console:** sign in as `neha`.
+   - Control room: the dock Gantt.
+   - Tickets: **Take** (the agent goes silent), reply in English (the driver receives it translated), **Close**.
+   - Conversations: the full trace per turn (what was understood, confidence, options with reasons, timings).
+   - Metrics: the brief's 9 measures plus test history.
+4. **Console → Metrics → Engineering → Test runs:** upload `evals/samples/portal_test_full.csv`. Every row goes
+   through the real pipeline and is graded.
+
+## Evidence (each command writes to `results/`)
 ```bash
-pytest -q                          # 145 tests incl. a 50-way race on one slot + negative control
-python -m scripts.live_check       # dummy-data system check: normal day + stress day, 4 languages, edge cases
-python -m scenarios.run            # the brief's must-show scenarios 1-7 + transcript
-python -m evals.run                # golden set in 4 languages
-python -m scripts.evidence         # integrity queries (must all be empty)
-python -m scripts.replay           # FCFS vs greedy vs CP-SAT allocator comparison
+pytest -q                          # unit + integration, incl. a 50-way race on one slot + a negative control
+python -m scripts.evidence         # integrity queries over the data: every one must return no rows
+python -m scripts.live_check       # dummy-data system check: normal + spike day, 4 languages, edge cases, race
+python -m scenarios.run            # the brief's must-show scenarios 1-7 (ends in an escalation) + transcript
+python -m scripts.replay           # allocator comparison: FCFS vs greedy vs CP-SAT
+python -m evals.run                # golden set (4 languages); add --compare to compare models (needs a key)
 ```
-To show any of these runs on the console's **Metrics → Testing** section, set `PUBLISH_DATABASE_URL` to the
-console's database first (PowerShell: `$env:PUBLISH_DATABASE_URL = <DATABASE_URL from .env.cloud>`). Each run is
-stored with its time and code version in `eval_runs`; without the variable nothing is published.
+To show a run on the console's Metrics → Testing panel, set `PUBLISH_DATABASE_URL` to that console's database.
 
-## What is where
+## Layout
 | Path | What |
 |---|---|
-| `capacity/` | Engine: feasibility, ranking, holds/claims/confirm/swap, tiers, data audit, allocator (greedy + repair, CP-SAT) |
-| `agent/` | LangGraph nodes (pure functions + offline runner), rule parser + LLM understand, i18n templates, PII, language ID |
-| `gateway/` | Auth (booking code + OTP, Cognito triggers), deny-by-default RBAC, service layer, FastAPI app, Lambda entry |
-| `models/` | Our own models: language ID (char n-gram LR), ETA-slip risk (LR) |
-| `scenarios/`, `evals/`, `scripts/` | Scenario run, golden-set evals, seed loader, evidence, replay, mock-fixture export |
-| `web/` | React driver app + operations console (demo mode + Playwright E2E) |
-| `infra/` | Terraform (ap-south-1) + dry-run deploy scripts. **Not applied.** |
-| `docs/` | Discovery, decisions, HLD/LLD, ADRs, LOOPs, reviews, PRD, plans |
+| `capacity/` | The engine: feasibility, ranking, holds/claims/confirm/swap, exception tiers, data audit, allocator, route ETA |
+| `agent/` | LangGraph-style nodes, rule parser + LLM understanding, decision confidence, i18n templates, PII masking, language ID |
+| `gateway/` | FastAPI app, auth (trip code, Cognito triggers), deny-by-default RBAC, service layer, test-run uploader, Lambda entry |
+| `common/` | DB access (SQLite/Postgres), clock, config, structured logs, secrets |
+| `config/` | YAML policy: facilities, scoring weights, exception tiers, confidence bands, RBAC, models, safety words |
+| `db/migrations/` | Postgres/SQLite schema additions on top of the client snapshot |
+| `data/` | The SetuHaul snapshot (SQLite) and the schema docs supplied with the brief |
+| `models/` | Our small models: language ID (char n-gram), ETA-slip risk (logistic regression) |
+| `scenarios/`, `evals/`, `scripts/`, `tests/` | Scenario run, golden sets and judges, operational scripts, pytest suite |
+| `web/` | React + Vite: mobile driver app and operations console |
+| `infra/` | Terraform (AWS), deploy scripts, Lambda Dockerfile |
+| `docs/` | Architecture, decisions, requirements, LOOP flows, reviews, progress |
 
-## Verification status (honest)
-| Part | Status |
-|---|---|
-| Capacity engine, race proof, allocator, data audit, agent (rules mode), i18n, PII, language ID, auth, RBAC | **Verified**: 145 pytest on Windows + CI |
-| Postgres path: seed, migrations, every console/driver read path, dummy-data check, 50-way race | **Verified** in CI on Postgres 16 |
-| AWS: Lambda gateway + web, API Gateway, Cognito sign-in (driver + staff), console, CI/CD | **Live** (28 Nov) |
-| AgentCore runtime, live LLM quality (Gemini vs Haiku), load test | **In progress** (see docs/PROGRESS.md) |
-| `docker compose up` after the 28 Nov simplification (no Redis/Presidio containers) | Written; run it once before the demo |
+## Release and operate
+Every push to `main` runs `.github/workflows/release.yml`:
+1. checks: pytest, Postgres smoke + system check, web build, Terraform validate, secret scan;
+2. build and push the gateway image;
+3. run the DB migrations;
+4. roll the Lambda;
+5. run a smoke test.
+
+Risky changes ship behind runtime flags (`/api/admin/flags`). Infrastructure changes are made from a laptop with
+`terraform plan`, a review, then `apply`. See [infra/README.md](infra/README.md).
 
 ## Library versions
-Tested in the build sandbox (28 Nov 2026): Python 3.13 · numpy 2.5.3 · scikit-learn 1.9.1 · pydantic 2.13.5 ·
-PyJWT 2.15.0 · PyYAML 6.0.3 · pytest 9.1.1 · React 19.2 · Playwright 1.63 · esbuild 0.28.
-`requirements.txt` holds lower bounds for the rest (FastAPI, LangChain, LangGraph, OR-Tools, Presidio, spaCy, psycopg).
-**Pin them on first install:** `pip install pip-tools && pip-compile -o requirements.lock requirements.txt`, then commit
-`requirements.lock` and `web/package-lock.json`.
-
-## Where to start reading
-[docs/00-HANDOFF.md](docs/00-HANDOFF.md) (context) · [docs/PROGRESS.md](docs/PROGRESS.md) (what is built) ·
-[docs/architecture/HLD.md](docs/architecture/HLD.md) / [LLD.md](docs/architecture/LLD.md) ·
-[docs/02-decision-register.md](docs/02-decision-register.md) (the brief's 13 decisions) · [infra/README.md](infra/README.md)
+Python 3.12 (CI) / 3.13 · FastAPI · LangGraph · OR-Tools · Presidio + spaCy `en_core_web_sm` · scikit-learn 1.9 ·
+psycopg 3.2 · React 19 · Vite. Exact lower bounds are in `requirements.txt` and `web/package.json`.

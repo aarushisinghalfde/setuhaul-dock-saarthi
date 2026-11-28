@@ -58,3 +58,13 @@ DEMO-LOGINS.md
 
 backend.*.hcl
 .env.sunlit
+
+# Local working files (handoff, planning drafts, course notes, bundles): kept on disk, not submitted
+_local/
+CLAUDE.md
+.pytest_tmp/
+.vscode/
+*.bundle
+var/
+results/live_check.json
+results/model_comparison.json

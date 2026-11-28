@@ -1,63 +1,42 @@
-# DockSaarthi infrastructure (ap-south-1)
+# DockSaarthi infrastructure (AWS, Terraform)
 
-> **Nothing here has been applied.** No AWS resource exists yet. Every script is dry-run by default, and
-> `apply.sh` only runs a reviewed plan after you type a confirmation phrase.
+The live pilot runs in **ap-southeast-2 (Sydney)**. Any region with Lambda, API Gateway and Cognito works.
 
-## What maps to what
-| Architecture piece (HLD) | Terraform / script |
+## Modules
+| Module | Creates |
 |---|---|
-| State: S3 bucket, versioned, encrypted, native lock file | `terraform/bootstrap/` (apply once), `backend.hcl` |
-| Driver + staff identity: Cognito user pool, groups `driver/coordinator/shift_manager/admin`, SPA client (PKCE, no secret), CUSTOM_AUTH triggers, staff SMS MFA | `modules/cognito` (+ `scripts/package_cognito_triggers.sh`) |
-| SPA: private S3 + CloudFront (OAC), SPA rewrite function, security headers/CSP, `/api/*` to the API with a secret origin header | `modules/web`, `scripts/deploy_web.sh` |
-| Gateway: Lambda container (FastAPI + Mangum, Presidio), HTTP API, JWT authorizer, `/internal/*` with AWS_IAM, throttling, access logs | `modules/api`, `modules/ecr`, `docker/Dockerfile.lambda`, `scripts/build_push_gateway.sh` |
-| Warmers (5 min), hold sweeper + contention tick (1 min) | `modules/scheduler` (EventBridge Scheduler) |
-| Logs (14 days), metric filters (audit events, slot taken, escalations, refused logins), alarms, SNS email | `modules/observability` |
-| Secrets as SSM SecureString (placeholders in Terraform; values via script, never printed) | `modules/ssm`, `scripts/put_secrets.sh`, `common/secrets.py` |
-| Agent: AgentCore Runtime role + artifact bucket; runtime created by script (class zip pattern, ADR-006) | `modules/agentcore`, `scripts/deploy_agent.sh` |
-| Cost guard: monthly budget, alerts at USD 5/10/20 | `modules/budgets` |
+| `terraform/bootstrap/` | S3 state bucket (versioned, encrypted, native lock file). Apply once |
+| `modules/ecr` | Gateway image repository + lifecycle policy |
+| `modules/api` | Gateway Lambda (container), API Gateway HTTP API + routes, IAM, log group |
+| `modules/cognito` | User pool, groups (driver / coordinator / shift_manager / admin), SPA client, CUSTOM_AUTH trigger Lambdas |
+| `modules/ssm` | SecureString parameters (placeholders; real values via `scripts/put_secrets.*`, never printed) |
+| `modules/scheduler` | EventBridge Scheduler: warmers, 1-min hold sweeper and contention tick |
+| `modules/observability` | Metric filters, error-rate alarm, SNS alarm topic |
+| `modules/budgets` | Monthly budget with alerts |
+| `modules/github_oidc` | GitHub Actions OIDC role (ECR push, Lambda update, migrations): no AWS keys in GitHub |
+| `modules/agentcore` | AgentCore runtime role + artifact bucket (runtime deployed by `scripts/deploy_agentcore.py`) |
+| `modules/web` | Optional private S3 + CloudFront for the SPA (off; the gateway serves the SPA) |
 
-Neon Postgres, Upstash Redis, LangSmith and OpenRouter are external accounts; their URLs/keys go into SSM.
+## Deploy to your own AWS account
+Prerequisites: AWS CLI v2, Terraform ≥ 1.6, Docker, a Postgres database (e.g. Supabase), an OpenRouter key.
+```bash
+# 1. State bucket (once)
+terraform -chdir=infra/terraform/bootstrap init && terraform -chdir=infra/terraform/bootstrap apply
+# 2. Config: copy the examples and fill in your account, region and bucket
+cp infra/terraform/backend.hcl.example infra/terraform/backend.hcl
+cp infra/terraform/terraform.tfvars.example infra/terraform/terraform.tfvars
+# 3. Database: schema + seed
+DATABASE_URL=<postgres url> python -m scripts.load_seed && DATABASE_URL=<postgres url> python -m scripts.migrate
+# 4. Registry + CI role first, so GitHub can push the image
+cd infra/terraform && terraform init -backend-config=backend.hcl
+terraform apply -target=module.ecr -target=module.github_oidc
+#    In GitHub, set the repo Variables AWS_ACCOUNT_ID and AWS_REGION, then push to main (CI builds the image)
+# 5. Everything else, then the secrets (Terraform first, then put_secrets)
+terraform plan -out=tfplan && terraform apply tfplan
+../scripts/put_secrets.sh --execute            # Windows: ..\scripts\put_secrets.ps1 -EnvFile ..\..\.env -Region <region>
+# 6. Demo users
+python -m scripts.provision_cognito --pool <cognito_user_pool_id> --region <region>
+```
+Open the `spa_url` output, under `/driver` and `/console`.
 
-## Order of operations (only after you approve deploying)
-1. `aws configure` (your account, ap-south-1). Bedrock model access for Claude Haiku in ap-south-1.
-2. `terraform -chdir=infra/terraform/bootstrap init && terraform -chdir=infra/terraform/bootstrap apply` (state bucket).
-3. Copy `backend.hcl.example` → `backend.hcl`, `terraform.tfvars.example` → `terraform.tfvars`; fill real values locally.
-4. `infra/scripts/build_push_gateway.sh --execute` → put the printed `gateway_image_uri` in `terraform.tfvars`.
-5. `infra/scripts/plan.sh` → **review the plan**. Nothing is created.
-6. `infra/scripts/apply.sh` → type `apply docksaarthi`. Creates resources.
-7. `infra/scripts/put_secrets.sh --execute` (from your local `.env`), then load the seed into Neon:
-   `DATABASE_URL=… python -m scripts.load_seed`.
-8. `infra/scripts/deploy_agent.sh --execute` → set `agentcore_runtime_arn`, re-plan, apply.
-9. `infra/scripts/deploy_web.sh --execute`. Create staff users in Cognito (admin-create only; no self sign-up).
-10. Turn on schedules (`schedules_enabled = true`) when you want warmers and the sweeper running.
-
-**Rollback:** re-apply the previous image tag (`gateway_image_uri`) or `deploy_agent.sh` with the previous commit.
-**Kill switch:** `/api/admin/killswitch` or SSM `/docksaarthi/killswitch = on` (tickets-only mode).
-**Teardown after grading:** `infra/scripts/teardown.sh --execute --yes` (bootstrap bucket kept until last).
-
-## Cost (pilot, expected)
-Mostly free tier: Lambda, API Gateway, CloudFront, S3, Cognito (low MAU), EventBridge Scheduler, CloudWatch (14-day logs).
-Paid but small: AgentCore Runtime (per-second compute while a turn runs), Bedrock Haiku tokens, ECR storage,
-SNS SMS (a few rupees per OTP; India needs DLT registration for production). OpenRouter capped at USD 5.
-The budget alerts at USD 5/10/20 by email.
-
-## Verification status (sandbox, 28 Nov 2026)
-- Written, **not validated**: no `terraform` binary in the sandbox. CI runs `terraform init -backend=false` + `validate`
-  (fmt is a warning). Run `terraform -chdir=infra/terraform init -backend=false && terraform validate` locally first.
-- Scripts: `bash -n` syntax-checked; dry-runs exercised; nothing executed against AWS.
-- **Uncertain, check before apply:** AgentCore Runtime trust principal/conditions and the `bedrock-agentcore-control`
-  CLI flags (they changed during 2025-26); Bedrock Haiku availability/inference-profile IDs in ap-south-1;
-  Cognito SMS MFA sandbox limits.
-
-## Deploys (continuous deployment from main, decided 28 Nov 19:02)
-- **Infrastructure:** Terraform from the engineer's laptop only (`plan`, review, `apply`). CI runs `fmt`/`validate` but never applies.
-- **Every push to `main`** (`.github/workflows/release.yml`): runs the full CI as its gate, then
-  1. redeploys the agent to AgentCore if its code changed (content hash; otherwise kept);
-  2. builds the gateway image `:<short sha>` (web app inside), pushes it to ECR, applies the DB migrations (idempotent),
-     rolls the Lambda to it, smoke-tests a cold start.
-  `/api/health` reports the version. Deploys never overlap; a newer queued push replaces an older queued one.
-- **Version tags** (`.\scripts\release.ps1 v1.0.0`) do the same with a named image tag, for milestones.
-- **Feature branches / PRs** (`.github/workflows/ci.yml`): checks only, never touch AWS.
-- ECR keeps the newest images only (lifecycle policy), so per-push images don't grow storage cost.
-- AWS sign-in for GitHub is OIDC (`modules/github_oidc`): trusted only for this repo's `v*` tags and `main`, may push to the
-  gateway ECR repo and update/invoke the gateway Lambda only.
+**Teardown:** run `terraform destroy`, then empty and delete the state bucket.
