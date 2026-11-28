@@ -47,3 +47,8 @@ web/playwright-report/
 backend.hcl
 infra/.build/
 .terraform.lock.hcl.bak
+
+# terraform plan files and build outputs (a plan can contain variable values)
+tfplan
+**/tfplan
+**/.build/
