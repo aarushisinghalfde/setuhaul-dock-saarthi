@@ -25,6 +25,7 @@ def test_inprocess_without_arn(db, monkeypatch):
 
 def test_agentcore_payload_is_scoped_and_session_is_long_enough(db, monkeypatch):
     fake = FakeAgentCore()
+    monkeypatch.setenv("AGENT_MODE", "agentcore")
     monkeypatch.setenv("AGENTCORE_RUNTIME_ARN", "arn:aws:bedrock-agentcore:ap-south-1:123456789012:runtime/docksaarthi_agent-abc")
     monkeypatch.setattr(agent_client, "_client", lambda: fake)
     r = agent_client.run(db, "DRV006", "SHP1006", "Reaching 11:20", "2026-08-04T10:15:00+05:30", "m1")
@@ -37,6 +38,7 @@ def test_agentcore_payload_is_scoped_and_session_is_long_enough(db, monkeypatch)
 
 
 def test_agentcore_error_falls_back_in_process(db, monkeypatch):
+    monkeypatch.setenv("AGENT_MODE", "agentcore")
     monkeypatch.setenv("AGENTCORE_RUNTIME_ARN", "arn:aws:bedrock-agentcore:ap-south-1:123456789012:runtime/docksaarthi_agent-abc")
     monkeypatch.setattr(agent_client, "_client", lambda: FakeAgentCore(fail=True))
     r = agent_client.run(db, "DRV006", "SHP1006", "Reaching 11:20", "2026-08-04T10:15:00+05:30")
