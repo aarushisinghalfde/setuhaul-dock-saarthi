@@ -1,0 +1,9 @@
+type,driver_id,shipment_id,facility_id,eta,priority,dock_type,unload_min,message,action,expect
+existing,DRV006,SHP1006,,,,,,Traffic after Shahpura. Reaching around 11:20. Any slot after 12?,book,booked
+existing,DRV013,SHP1013,,,,,,I'm on time no change,book,ack
+existing,DRV015,SHP1015,,,,,,Evening traffic. ETA 6:30. Can the reefer unload tonight?,book,ticket
+synthetic,,,FAC-JAI-01,11:45,NORMAL,STANDARD,45,"jam me fasa hu, {eta} tak aaunga",book,booked
+synthetic,,,FAC-JAI-01,12:10,HIGH,STANDARD,60,टोल के पास जाम है {eta} तक पहुँचूँगा,book,any
+synthetic,,,FAC-JAI-01,20:40,LOW,STANDARD,45,Reaching at {eta} tonight,book,approval
+synthetic,,,FAC-JAI-01,12:30,NORMAL,REEFER,60,ਟਾਇਰ ਪੰਕਚਰ ਹੋ ਗਿਆ {eta} ਤੱਕ ਪਹੁੰਚਾਂਗਾ,book,any
+synthetic,,,FAC-JAI-01,11:50,CRITICAL,STANDARD,45,will be late,book,clarify

@@ -393,6 +393,33 @@ def a_set_flag(body: dict = Body(...), c: dict = Depends(guard("POST /api/admin/
     return service.set_flag(db(), c, str(body.get("name", "")), str(body.get("value", "")))
 
 
+@app.post("/api/admin/test-runs")
+def a_test_create(body: dict = Body(...), c: dict = Depends(guard("POST /api/admin/test-runs"))):
+    from gateway import testruns
+
+    try:
+        return testruns.create(db(), c, str(body.get("file_name") or "upload.csv"), str(body.get("csv") or ""))
+    except testruns.BadFile as e:
+        return problem(422, "BAD_FILE", str(e))
+
+
+@app.get("/api/admin/test-runs")
+def a_test_list(c: dict = Depends(guard("GET /api/admin/test-runs"))):
+    from gateway import testruns
+
+    return testruns.list_runs(db())
+
+
+@app.get("/api/admin/test-runs/{run_id}")
+def a_test_get(run_id: str, c: dict = Depends(guard("GET /api/admin/test-runs/{run_id}"))):
+    from gateway import testruns
+
+    try:
+        return testruns.get(db(), run_id)
+    except KeyError:
+        return problem(404, "NOT_FOUND", "no such test run")
+
+
 @app.post("/api/admin/scenario/{name}")
 def a_scenario(name: str, key: str | None = IK, c: dict = Depends(guard("POST /api/admin/scenario/{name}"))):
     return idempotent(f"scn:{key}", key, lambda: service.run_scenario(db(), c, name))
@@ -456,6 +483,10 @@ def _lambda_event(event, context):
         return engine.sweep(db(), service.now_of(db()))
     if job == "tick":
         return service.contention_tick(db())
+    if job == "test_run":
+        from gateway import testruns
+
+        return {"run_id": event["run_id"], "status": testruns.process(db(), event["run_id"])["status"]}
     from mangum import Mangum
 
     return Mangum(app, lifespan="off")(event, context)

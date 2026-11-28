@@ -21,6 +21,12 @@ data "aws_iam_policy_document" "lambda" {
     resources = [var.ssm_parameter_path_arn, "${var.ssm_parameter_path_arn}/*"]
   }
   statement {
+    # uploaded test runs continue in the background: the gateway invokes itself asynchronously (only itself)
+    sid       = "ContinueTestRuns"
+    actions   = ["lambda:InvokeFunction"]
+    resources = ["arn:aws:lambda:${var.region}:${var.account_id}:function:${var.function_name}"]
+  }
+  statement {
     sid       = "FlipKillSwitch"
     actions   = ["ssm:PutParameter"]
     resources = [var.killswitch_parameter_arn]

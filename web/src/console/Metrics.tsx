@@ -61,6 +61,7 @@ export function Engineering() {
         <p className="small muted">When on, every driver message goes to a coordinator; nothing is offered automatically.</p>
         <button className={kill ? 'primary' : 'danger'} onClick={() => post('/api/admin/killswitch', { on: !kill }).then(r => setKill(r.on))}>{kill ? 'Resume automation' : 'Pause automation'}</button>
       </Card>
+      <TestRuns />
       <Card title="Scenario runner (local/demo only)">
         <div className="row">
           {['delay_shp1006', 'no_slot_shp1015', 'breakdown_d3', 'advance_clock_5m', 'replay'].map(n => <button key={n} onClick={() => run(n)}>{n}</button>)}
@@ -142,5 +143,62 @@ function Testing({ t }: { t: any }) {
           { h: 'Version', c: (r: any) => <code>{r.version ?? '-'}</code> }]} />
       </Card>
     </>
+  )
+}
+
+// ---------------------------------------------------------------------------------------------- uploaded test runs
+const SAMPLE = `type,driver_id,shipment_id,facility_id,eta,priority,dock_type,unload_min,message,action,expect
+existing,DRV006,SHP1006,,,,,,Traffic after Shahpura. Reaching around 11:20. Any slot after 12?,book,booked
+synthetic,,,FAC-JAI-01,11:45,NORMAL,STANDARD,45,"jam me fasa hu, {eta} tak aaunga",book,booked
+synthetic,,,FAC-JAI-01,20:40,LOW,STANDARD,45,Reaching at {eta} tonight,book,approval
+`
+
+function TestRuns() {
+  const [runs, setRuns] = useState<any[]>([])
+  const [open, setOpen] = useState<any>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const load = () => get('/api/admin/test-runs').then(setRuns).catch(() => {})
+  useEffect(() => { load() }, [])
+  useEffect(() => {
+    if (!open || open.status === 'DONE') return
+    const t = setTimeout(() => get('/api/admin/test-runs/' + open.run_id).then(r => { setOpen(r); load() }), 2500)
+    return () => clearTimeout(t)
+  }, [open])
+  const upload = async (f: File) => {
+    setErr(null)
+    try { setOpen(await post('/api/admin/test-runs', { file_name: f.name, csv: await f.text() })); load() }
+    catch (e) { setErr((e as ApiError).detail) }
+  }
+  const sample = () => {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([SAMPLE], { type: 'text/csv' })); a.download = 'test-run-sample.csv'; a.click()
+  }
+  return (
+    <Card title="Test runs (upload a CSV; every row goes through the real system)"
+      right={<button onClick={sample}>Download sample CSV</button>}>
+      <p className="small muted">Columns: type (existing | synthetic), driver_id, shipment_id, facility_id, eta (HH:MM), priority,
+        dock_type, unload_min, message ({'{eta}'} is filled in), action (book | hold | ask), expect (booked | approval | ticket |
+        a branch such as ack or clarify | any). Up to 100 rows. Synthetic rows create test trucks in the live database.</p>
+      <input type="file" accept=".csv,text/csv" onChange={e => e.target.files?.[0] && upload(e.target.files[0])} />
+      <ErrorNote error={err} />
+      <Table rows={runs} empty="No test runs yet." onRow={(r: any) => get('/api/admin/test-runs/' + r.run_id).then(setOpen)}
+        cols={[{ h: 'Run', c: (r: any) => r.run_id }, { h: 'File', c: (r: any) => r.file_name },
+          { h: 'Status', c: (r: any) => <span className={`chip ${r.status === 'DONE' ? 'ok' : ''}`}>{r.status} {r.rows_done}/{r.rows_total}</span> },
+          { h: 'Expectations met', c: (r: any) => r.summary?.expectations_met ?? '-' },
+          { h: 'No coordinator', c: (r: any) => (r.summary ? `${Math.round(r.summary.no_coordinator * 100)}%` : '-') }]} />
+      {open && (
+        <>
+          <p className="small"><b>{open.run_id}</b> · {open.status} {open.rows_done}/{open.rows_total}
+            {open.summary && <> · outcomes {Object.entries(open.summary.outcomes).map(([k, v]) => `${k} ${v}`).join(', ')}
+              · typical turn {open.summary.turn_ms_p50} ms</>}</p>
+          <Table rows={open.rows} cols={[{ h: '#', c: (r: any) => r.row_no, num: true },
+            { h: 'Truck', c: (r: any) => r.shipment_id ?? r.input.shipment_id ?? '-' },
+            { h: 'Message', c: (r: any) => r.input.message.replace('{eta}', r.input.eta).slice(0, 60) },
+            { h: 'Outcome', c: (r: any) => r.outcome ?? '…' }, { h: 'Expected', c: (r: any) => r.expected ?? '-' },
+            { h: '', c: (r: any) => r.passed == null ? '' : <span className={`chip ${r.passed ? 'ok' : 'bad'}`}>{r.passed ? 'pass' : 'fail'}</span> },
+            { h: 'Detail', c: (r: any) => (r.detail ?? '').slice(0, 70) }]} />
+        </>
+      )}
+    </Card>
   )
 }
