@@ -301,3 +301,20 @@ Agent: `scripts/deploy_agent.sh` (zip → S3 → create/update runtime, Py 3.12)
 | Use | (1) planning buffer += f(p_miss) (e.g. p>0.6 → +15 min); (2) proactive "slot at risk" event to the driver (P1); (3) console shows risk badges |
 | Evaluation | Train/test split; AUC, calibration curve, confusion matrix at threshold; ablation (buffer with vs without the model in the replay: missed appointments and waiting) |
 | Guard | The model never books or blocks. It only adjusts a buffer within [0, 30] min and flags |
+
+## 16. As built (28 Nov 2026)
+The build follows this LLD with the deviations listed in `docs/PROGRESS.md` ("As-built deviations"). Key differences:
+- **§2 data model:** `appointments` is not altered. New tables (`db/migrations/001_docksaarthi.sql`): `holds`, `slot_claims`
+  (unique active claim per slot: the no-double-booking guarantee; `block_start`/`tail_end` record the real unload window),
+  `offers`, `approvals`, `escalation_tickets`, `fyi_flags`, `data_alerts`, `audit_log`, `idempotency`, `processed_messages`,
+  `conversations`, `conversation_messages` (masked text + English for staff), `driver_events`, `notifications`,
+  `trip_codes`, `driver_accounts`, `staff_accounts`, `facility_config`, `scenario_clock`, `settings_flags`; `002_auth.sql`.
+- **§3.1 feasibility:** part-way starts, overflow-only changeover, spill from the previous claim's tail, lane guard limited to
+  long loads that can use the lane dock, consignee-commitment window, `after`/`before` filters for "slot after 12" and early arrival.
+- **§3.3 allocator:** greedy + repair passes; CP-SAT behind a guarded import (2 s, greedy fallback); simulations run in a
+  rolled-back transaction with the real rules (`capacity/allocate.py`).
+- **§3.4 transactions:** confirm re-checks dock events (LOOP 15); `apply_dock_event` re-plans hit bookings (SLOT_AT_RISK + offers).
+- **§5 agent:** nodes are pure functions; `agent/graph.py` runs them offline or as a LangGraph StateGraph; the rule parser is the
+  offline/fallback `understand`; replies are i18n templates (27 keys × 4 languages) with optional LLM rewording behind a same-facts guard.
+- **§7 auth:** local HS256 (key ≥ 32 bytes) + Cognito CUSTOM_AUTH triggers incl. PreAuthentication trip gate; secrets via SSM names
+  resolved at cold start (`common/secrets.py`).
