@@ -1,0 +1,16 @@
+.git
+.env
+.env.*
+!.env.example
+.venv
+**/__pycache__
+*.bundle
+web/node_modules
+web/dist
+infra/.build
+infra/terraform/.terraform
+*.tfstate*
+*.tfvars
+backend.hcl
+results
+var
