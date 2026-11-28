@@ -53,7 +53,8 @@ The budget alerts at USD 5/10/20 by email.
 - **Infrastructure:** Terraform from the engineer's laptop only (`plan`, review, `apply`). CI runs `fmt`/`validate` but never applies.
 - **Every push to `main`** (`.github/workflows/release.yml`): runs the full CI as its gate, then
   1. redeploys the agent to AgentCore if its code changed (content hash; otherwise kept);
-  2. builds the gateway image `:<short sha>` (web app inside), pushes it to ECR, rolls the Lambda to it, smoke-tests a cold start.
+  2. builds the gateway image `:<short sha>` (web app inside), pushes it to ECR, applies the DB migrations (idempotent),
+     rolls the Lambda to it, smoke-tests a cold start.
   `/api/health` reports the version. Deploys never overlap; a newer queued push replaces an older queued one.
 - **Version tags** (`.\scripts\release.ps1 v1.0.0`) do the same with a named image tag, for milestones.
 - **Feature branches / PRs** (`.github/workflows/ci.yml`): checks only, never touch AWS.

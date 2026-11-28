@@ -106,6 +106,15 @@ jobs:
           fi
           echo "uri=$URI" >> "$GITHUB_OUTPUT"
 
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Database migrations (idempotent; before the new code goes live)
+        run: |
+          pip install --quiet "psycopg[binary]>=3.2"
+          DATABASE_URL=$(aws ssm get-parameter --name /docksaarthi/database_url --with-decryption --query Parameter.Value --output text)
+          echo "::add-mask::$DATABASE_URL"
+          DATABASE_URL="$DATABASE_URL" python -m scripts.migrate
+
       - name: Roll the Lambda to the release
         id: roll
         run: |

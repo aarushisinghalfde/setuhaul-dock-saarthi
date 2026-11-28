@@ -114,6 +114,12 @@ data "aws_iam_policy_document" "push" {
     }
   }
   statement {
+    # the deploy runs idempotent DB migrations before rolling the Lambda
+    sid       = "ReadDatabaseUrlForMigrations"
+    actions   = ["ssm:GetParameter"]
+    resources = ["arn:aws:ssm:${var.region}:${var.account_id}:parameter/docksaarthi/database_url"]
+  }
+  statement {
     sid       = "PublishAgentArn"
     actions   = ["ssm:PutParameter", "ssm:GetParameter"]
     resources = ["arn:aws:ssm:${var.region}:${var.account_id}:parameter${var.agent_arn_parameter}"]
