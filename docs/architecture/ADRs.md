@@ -84,3 +84,33 @@ Format: Context · Options · Decision · Justification · Trade-offs · Consequ
 
 ## ADR-013: Local-first development and clean git history
 - **Decision:** All slices pass local gates (docker-compose) before cloud. Conventional Commits, feature branches, squash merges, ask before push.
+
+---
+## Decisions taken during the build (28 Nov 2026)
+
+## ADR-015: Holds and slot claims in new tables; the brief's 18 tables stay untouched
+- **Context:** LLD §2 planned to ALTER `appointments` (HELD/EXPIRED statuses, hold columns). The seed's own unique index covers active appointment statuses.
+- **Decision:** `holds` (driver/system/staff, expiry) and `slot_claims` (unique active claim per slot, with `block_start`/`tail_end`) are separate. Only confirmed or pending bookings become `appointments` rows with existing statuses.
+- **Consequences:** minimal schema change; both unique indexes (ours and the seed's) protect against double booking; the race test and negative control prove it.
+
+## ADR-016: Part-way slot starts, overflow-only changeover, 30-min D4 buffer
+- **Context:** the user asked for minimum waiting; turnover measured at 8–13 min; seed SHP1009 overruns D4 to 12:25.
+- **Decision:** a truck may start inside a free slot (start = max(slot start, ETA + buffer + gate-to-dock, previous tail)); the unload may run ≤ 10 min past the block when the next slot is free (flagged *tight*); D4 gets a 30-min buffer slot 12:00–12:30, then 90-min lane slots.
+- **Trade-offs:** slots no longer start only on the hour; the console shows real starts (e.g. 12:10).
+
+## ADR-017: Greedy + repair is the default allocator (ADR-004 applied)
+- **Context:** plain priority-first greedy left SHP1012 (must leave by 13:30) unserved; FCFS served it.
+- **Decision:** after the priority pass, up to 3 repair passes move an unserved truck first and keep the plan only if strictly better (fewer unserved high-priority, then fewer unserved, then lower priority-weighted wait). CP-SAT stays optional until a replay shows a gain.
+- **Evidence:** `results/replay.json`: CRITICAL wait 55 → 0 min, priority-weighted wait −38% (seed); 33 vs 32 served and 0 vs 1 high-priority unserved (35-truck spike).
+
+## ADR-018: Plain CSS variables instead of Tailwind + shadcn
+- **Decision:** one stylesheet with the UI-SPEC tokens and a small TSX kit ported from PayNest.
+- **Justification:** fewer dependencies and build risk; identical look; dark mode via `prefers-color-scheme`.
+
+## ADR-019: Demo mode replays recorded engine output
+- **Decision:** `scripts/export_mock_fixtures.py` records real service-layer responses on a fresh seed; the SPA's demo mode (`VITE_MOCK=1`) replays them with a small state machine.
+- **Justification:** the UI can be shown and tested without a backend, and its data is never invented. Playwright runs against it.
+
+## ADR-020: Evidence files are written to `RESULTS_DIR`
+- **Decision:** tests write to a temp dir; only deliberate evidence runs update the tracked `results/`.
+- **Justification:** tests never dirty the repo; the committed evidence is one consistent snapshot.

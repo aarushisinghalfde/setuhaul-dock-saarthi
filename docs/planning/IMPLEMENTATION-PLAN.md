@@ -67,3 +67,23 @@ M0 → M1 → (M2, M3) → M4 → M5 → M6 → M7 → **local sign-off** → M8
 | PII leak via telemetry | L | H | Minimisation + masking + scanners, 0-leak gate | Planned |
 | Seed data defects confuse the agent | M | M | Data alerts + legacy flags + tier 3 for contradictions | Planned |
 | Free-tier limits (Neon/Upstash/LangSmith) | M | M | Pooled connections, sampling during load tests | Planned |
+
+## 6. Status (28 Nov 2026, ~09:45 IST)
+| M | Status | Tag | Notes |
+|---|---|---|---|
+| M0 Skeleton | ✅ | `m0` | CI is phase-aware (web/terraform jobs skip until present) |
+| M1 Capacity core | ✅ | `m1` | Race test + negative control green on SQLite |
+| M2 Allocator | ✅ (CP-SAT unverified) | `m2` | Greedy + repair default; replay on seed + 35-truck spike |
+| M3 Gateway + auth | ✅ service layer / ⚠ HTTP layer unverified | `m3` | FastAPI not installable in the build sandbox |
+| M4/M5 Agent + evals | ✅ offline / ⚠ live LLM unverified | `m4`, `m7` | Golden set v0 26/28 → v1 28/28; models trained and evaluated |
+| M6 Web | ✅ demo mode | `m6` | 8/8 Playwright; SPA Cognito sign-in not wired yet |
+| M7 Scenario run | ✅ | (in `m4`) | Measures in `results/scenario_run.json`; Locust spike not run |
+| M8 AWS | ⏸ prepared, **not applied** | `m8` | Waiting for the user's approval and accounts |
+| M9 Deliverables | ⏳ | — | Build report done; readout/deck need ROI figures |
+
+**Remaining (in order):** local run of the unverified layers → fixes → live LLM evals + model comparison → SPA Cognito sign-in →
+Postgres RLS → nudge job (silent driver) → deploy on approval → readout + deck → recorded demo.
+
+**Risk register update:** network/install risk → retired for the build (worked around), still open for the first local run;
+GitHub connector → user pushes from the bundle; new risk: *unverified layers fail on first run* (M, H) → mitigated by thin
+FastAPI routes over a tested service layer and by the offline agent runner.

@@ -78,3 +78,17 @@ Updated 27 Nov 2026 19:50 IST. Reference: `github.com/aarushisinghalfde/paynest`
 ## 6. UI decisions (27 Nov 19:31)
 1. **No mockups. Straight to code** (M6), following this spec.
 2. Header band **deep teal `#1F3B38`**.
+
+## 7. As built (28 Nov 2026)
+Verified in demo mode: esbuild bundle + **8/8 Playwright specs** in Chromium (driver flow on Pixel 5; console on desktop).
+| Spec item | As built |
+|---|---|
+| §1 reuse | No-router shell, Page/band + tabs, Card/Note, Tile/StatStrip, Panel drawer, Bars, Table, River (4 tiers), polling, Idempotency-Key, role tabs, feedback, scenario runner, kill switch |
+| I1 login | **Local login only** (driver ID + booking code → OTP or password; staff password + SMS code). `oidc-client-ts` is a dependency but the Cognito flow is **not wired yet** |
+| I2–I4 driver | Mobile-first, 44 px targets, fits 360 px; option cards with Hold → countdown ring → Confirm/Release; approval wait; slot-taken re-offer; language chips; Noto Sans + Devanagari + Gurmukhi |
+| I5 Gantt | Custom SVG: brief legend, D4 lane band, holds pulsing, legacy overrun conflicts hatched red, dock events, "now" line, click → details drawer |
+| I6–I10 | Approvals (reason required, role check), FYI, tickets with hand-off + English/original/language badge + machine-translation label, two-language reply preview with facts-match block, assisted booking (form → engine top 3 → explanation → book with override reason), data alerts, metrics + gates + replay + model results |
+| I11–I12 | Calm theme via CSS variables + dark mode; TypeScript, small files |
+| Not built yet | Waterfall of turn steps (engineering tab), sessionStorage thread cache (thread reloads from the server instead), Vitest component tests, ApiStatus pill |
+| Deviation | Plain CSS instead of Tailwind + shadcn (ADR-018) |
+| Demo mode | `npm run dev:mock` replays responses recorded from the real engine (ADR-019) |

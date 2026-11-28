@@ -49,3 +49,21 @@ Checked 27 Nov 2026 19:30 IST against the full brief text. ✅ = covered (where)
 
 ## Result
 22 of 30 brief points were already covered. **8 gaps (G1–G8) are now added to the plan** (PRD F25–F27, LOOP 15, tiers, eval-plan, ADR-004, LLD wording). None changes the architecture; they add flows, metrics and tests.
+
+## Deliverables → evidence after the build (28 Nov 2026)
+| Brief deliverable | Evidence | Status |
+|---|---|---|
+| 1 PDS + data audit (query per issue) | `capacity/alerts.py` (one SQL per defect), 38 alerts on the snapshot, console Data alerts tab | ✅ data audit · ⏳ PDS write-up |
+| 2 13 decisions with evidence | `docs/02-decision-register.md` evidence table | ✅ (5 rows flagged ⚠ with notes) |
+| 3 Prototype + library versions | Repo + `README.md` | ✅ local · lock files on first install |
+| 4 Scenario run 1–7, ends in escalation | `scenarios/run.py`, `results/scenario_run.json`, `results/scenario_transcript.md` | ✅ |
+| 5 No double booking | `tests/test_race.py` + negative control, `scripts/evidence.py` | ✅ |
+| 6 Client readout | — | ⏳ needs ROI figures |
+| Optional scheduling tool | `capacity/allocate.py`, `results/replay.json`, console Metrics | ✅ |
+| G1 stakeholder notifications | `notifications` outbox on every booking change | ✅ (delivery worker simulated) |
+| G2 ETA override / warehouse estimate | `service.eta_override`, precedence in `repo.latest_eta` | ✅ |
+| G3 world changes (LOOP 15) | `apply_dock_event`, confirm re-check, scenario item 5 | ✅ |
+| G5 scale proof | synthetic 6 facilities / 32 docks, spike replay | ✅ (API load test pending) |
+| G6 detention | `detention_risk_over_120_min` in the scenario measures | ✅ |
+| G7 customer commitments | tier-2 `CUSTOMER_COMMITMENT` (window 120/180 min) | ✅ |
+| G8 greedy first | greedy + repair default, CP-SAT optional | ✅ |

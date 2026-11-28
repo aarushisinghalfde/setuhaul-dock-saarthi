@@ -155,3 +155,23 @@ Each row gives the **answer**, the **reason** and the **evidence** the brief ask
   - It asserts exactly one winner and no active overlaps across the database.
   - A **negative control** (constraint removed) shows the double booking that would otherwise happen.
 - **Evidence:** ⏳ `results/race_test.txt`, both runs.
+
+---
+## Evidence status after the build (28 Nov 2026)
+✅ = evidence exists now (file / test / result). ⚠ = answer changed or partly built (see note). Numbers: `docs/BUILD-REPORT.md`.
+
+| # | Evidence now | Status / note |
+|---|---|---|
+| D1 Collect | `agent/understand.py` (ETA, delay, range, latest finish, after-time); `tests/test_agent.py::test_loop01_clarify_then_yes`; golden g02/g03/g08; `results/scenario_transcript.md` item 2 | ✅ Max 2 clarifications, then tier 3 (`test_two_failed_clarifications_escalate`) |
+| D2 Link | `gateway/auth.py` (driver ID + booking code → OTP; token carries driver + shipment); `tests/test_auth.py`; session key = driver:shipment | ⚠ The **booking code binds the trip at login**, so the two-trip chips (DRV004, DRV007) are no longer needed |
+| D3 ETA | `capacity/repo.py::latest_eta` (precedence ops override > gate-in > warehouse estimate > driver > plan), confidence buffer 0/15/30 min, `models/eta_slip.py` | ⚠ Delay-only: ask once with a guess ("do you mean ~12:00?"); a "yes" records it as MEDIUM. Seed ETA mislabels are detected (`ETA_SOURCE_MISLABELLED`) |
+| D4 Feasible | `capacity/feasibility.py`; `tests/test_capacity.py` (reefer → D5, heavy → D6, overweight excluded, breakdown window, overrun spill, latest finish, after-hours) | ✅ SHP1014 never on D1/D3; SHP1015 none (escalated); SHP1016 D6 only |
+| D5 Available | Offers hold nothing; `holds` + `slot_claims`; lazy expiry in every transaction + 1-min sweeper; `test_hold_expires_lazily_and_frees_slot` | ✅ |
+| D6 States | `capacity/engine.py` (offer → HELD 180 s → CONFIRMED; tier 2 → PENDING_APPROVAL 10 min; EXPIRED/RELEASED/REJECTED) | ⚠ PENDING_CONFIRMATION is used for third-party sites, but the warehouse-reply flow (30-min expiry) is not built |
+| D7 Order | `capacity/allocate.py`, `results/replay.json`, priority-violation check in `scenarios/run.py` | ⚠ Greedy + repair is the default (CP-SAT optional, no gain shown yet). Swap: `request_swap` + approval + atomic `_swap`, tested. Seed case: CRITICAL wait 55 → 0 min |
+| D8 Recalc | Contention tick (1 min), `apply_dock_event` re-plan, confirm re-checks dock events; replay with in-progress, early and late trucks | ⚠ Automatic re-plan on an ETA update crossing a slot start is not built (the driver's new ETA triggers fresh offers) |
+| D9 Stale/dupes | Offer ownership + supersede + expiry (`test_offer_ownership_and_supersede`); THR009 fingerprint dedupe (`test_loop07_retry_is_deduplicated`); Idempotency-Key on every write; double-tap confirm (`test_double_tap_confirm_books_once`); cancelled rows hold no claim | ✅ |
+| D10 No slot | `agent/nodes.py::escalate` + hand-off record; SHP1015 in the scenario; OM004 → `NOTIFICATION_NOT_DELIVERED` alert | ✅ Ticket includes ETA, constraints, rejected docks with reasons, options tried |
+| D11 Refusal | `slot_taken`, `no_earlier`, `escalated_no_slot`, `cancelled` templates in 4 languages; `test_slot_taken_returns_fresh_offers` | ✅ |
+| D12 Human | `config/exceptions.yaml`, `capacity/tiers.py`, safety lexicon (en/hi/hi-Latn/pa); tests for safety, penalty, regulated, contradictory data, no slot, approval timeout, kill switch | ⚠ "Driver silent after 2 nudges" is in the tier rules but the nudge job is not built |
+| D13 Proof | `tests/test_race.py`, `results/race_10.json`, `race_50.json`, `race_negative_control.json`, `scripts/evidence.py` | ✅ 1 winner of 10 and of 50; control double-books 10/10; 7 integrity queries empty |

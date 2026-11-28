@@ -6,7 +6,7 @@ Last updated: Fri 27 Nov 2026, 18:15 IST. **Deadline:** Sun 29 Nov 2026, 23:59 I
 | What | Link / path | Notes |
 |---|---|---|
 | **Project repo (GitHub, private)** | https://github.com/aarushisinghalfde/setuhaul-dock-saarthi | All development goes here. Clean history, Conventional Commits, ask before push |
-| **Local clone (user's PC)** | `C:\Users\AARUSHI\Workspace\setuhaul-dock-saarthi` | Docs bundle written 27 Nov; first commit pending (user) |
+| **Local clone (user's PC)** | `C:\Users\AARUSHI\Workspace\setuhaul-dock-saarthi` | Initial commit `8f02828` pushed 28 Nov 09:17 (user) |
 | Course transcripts (about 100 .txt) | `E:\FDE\Rec Trs` | `YYYY-MM-DD - Title.txt`; re-request folder access in each new chat |
 | Other course folders | `E:\FDE\{Agentic Core AWS Session, archive, assignment, Recording Transcripts, Recruitment Buddy, Sorted}` | Not yet read |
 | `C:\Users\AARUSHI\Workspace\paynest` / https://github.com/aarushisinghalfde/paynest | — | Different project; **use only as the UI reference** (`web/`: React+Vite, theme.jsx, Chat/Dashboard/Review/Console pages) per the user, 27 Nov 19:45 |
@@ -95,4 +95,14 @@ The same files live in the repo under `docs/` (blueprints, checklist and compari
 | Upstash (Redis) | Chat history, rate limits |
 | LangSmith | Tracing, evals |
 | OpenRouter | Gemini 2.5 Flash (USD 5 key cap) |
-| GitHub connector on claude.ai | **Not linked yet**: Settings → Connectors → GitHub, grant `setuhaul-dock-saarthi` |
+| GitHub connector on claude.ai | Was not linked during the build (28 Nov); code reaches the user's clone as a git bundle |
+
+## Build artifacts (28 Nov 2026)
+| What | Where |
+|---|---|
+| Build summary + numbers | `docs/BUILD-REPORT.md` (project: `claude/docksaarthi/BUILD-REPORT.md`) |
+| Phase commits | `main` on top of `8f02828`; tags `m0` scaffold · `m1` capacity · `m2` allocator · `m3` gateway · `m4` agent · `m6` web · `m7` evals · `m8` infra |
+| Git bundle for the user's clone | `C:\Users\AARUSHI\Workspace\fde python\docksaarthi-v3.bundle` (use the newest; older bundles can be deleted) |
+| Evidence | `results/`: `race_10.json`, `race_50.json`, `race_negative_control.json`, `scenario_run.json`, `scenario_transcript.md`, `replay.json`, `eval_report.json`, `eval_report_v0.json`, `langid_eval.json`, `eta_slip_eval.json` |
+| Demo data for the UI | `web/src/mock/fixtures.json` (recorded from the real engine) |
+| Infra (not applied) | `infra/README.md`, `infra/terraform/`, `infra/scripts/` (dry-run by default) |

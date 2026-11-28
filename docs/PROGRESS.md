@@ -1,6 +1,6 @@
 # Progress Tracker
 
-**Updated:** 28 Nov 2026 ~09:30 IST · **Deadline:** Sun 29 Nov 23:59 IST
+**Updated:** 28 Nov 2026 ~09:50 IST · **Deadline:** Sun 29 Nov 23:59 IST
 
 | Field | Status |
 |---|---|
@@ -10,6 +10,8 @@
 | **Written, not verified here** | FastAPI/Mangum layer, LangGraph wiring, live LLM calls, Presidio, CP-SAT, Postgres path, Cognito triggers, AgentCore wrapper, Terraform (no binaries/network in the build sandbox) |
 | **Blockers** | (1) Run `pip install` + `pytest` + `docker compose up` on your machine (first real run of the unverified layers); (2) AWS ap-south-1 account + Bedrock Haiku access, Neon, Upstash, LangSmith, OpenRouter keys; (3) ROI figures for the readout |
 | **Decisions required from you** | Approve deploying (plan → review → `apply.sh`); confirm the as-built deviations below |
+| **Report** | `docs/BUILD-REPORT.md`: what was built, the evidence for each deliverable, the 9 measures, what is unverified |
+| **Git** | Your initial commit `8f02828` (pushed 28 Nov 09:17) is the root; all phase commits sit on top of it, so pushing is a fast-forward. Bundle: `fde python/docksaarthi-v3.bundle` |
 | **Next action** | Push the phase bundle; run the local stack; fix anything the first real FastAPI/LangGraph run shows; then plan → apply on approval; readout deck |
 
 ## As-built deviations from the plan (need your OK)

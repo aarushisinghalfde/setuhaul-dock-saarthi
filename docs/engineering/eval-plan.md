@@ -83,3 +83,23 @@ Expected stories (to be confirmed by real runs, not invented):
 | 8 Prove | Evals L9 | Seeded fake PII set → masker P/R; scanners over LLM payloads, traces and logs → **0 leaks** gate |
 
 **DPDP note for the readout:** purpose limitation (rescheduling only), minimisation, retention limits, access controls, audit.
+
+## 6. Results so far (28 Nov 2026, offline; live-model layers pending)
+| Layer | Result | Gate |
+|---|---|---|
+| L1 Unit | 126 pytest tests green (capacity, agent, auth, RBAC, service, allocator, scenario, evals) | ✅ |
+| L2 API + RBAC | Route coverage test (every FastAPI route in `rbac.yaml` and vice versa), role matrix, facility scope, login gate, lockout | ✅ service layer · ⚠ HTTP layer not run |
+| L3 Race | 10 → 1 winner, 50 → 1 winner, 0 double claims; negative control 10/10 double-book (SQLite, `BEGIN IMMEDIATE`) | ✅ (Postgres run pending) |
+| L4 Scenario | Must-show 1–7, ends in SHP1015 escalation; 9 measures + detention recorded | ✅ |
+| L5 Golden set | **v0 26/28 → v1 28/28** (rules mode). Failures found: g22 bare hour after "reaching" not read as an ETA (input lens); g19 injection text content-routed to the policy answer (decision lens) | ✅ offline · ⏳ LLM mode |
+| L6 Online evals | Not run (needs LangSmith + deploy) | ⏳ |
+| L7 Model comparison | Harness ready (`--mode llm`, `evals/judge.py`); not run | ⏳ |
+| L8 ETA-slip | AUC 0.726 vs 0.593 baseline (synthetic) | ✅ ≥ 0.7 |
+| L9 PII | Recognizers tested on seeded cases; masked text stored and sent to the LLM; scanners over traces pending | ⚠ recall on a larger seeded set not measured |
+| L10 Load | Not run | ⏳ |
+| L11 Replay | Seed: CRITICAL wait 55 → 0, priority-weighted −38%; spike: 33 vs 32 served, 0 vs 1 high-priority unserved | ✅ (CP-SAT pending) |
+| L12 Scale | 6 facilities / 32 docks, 35-truck spike: greedy solve ≈ 40 ms total | ✅ |
+| L13 Language ID | 95.3% on held-out phrasings (min 91.2%); en vs Hinglish 91.1% | ✅ ≥ 0.95 mean |
+
+The failure journey (§4) has its first two real stories (g22, g19). The expected stories "scheduling on I'm on time" and "duplicate THR009"
+are prevented by design and covered by tests (`test_loop03_on_time_no_tool_writes`, `test_loop07_retry_is_deduplicated`).

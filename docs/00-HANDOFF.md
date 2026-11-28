@@ -274,8 +274,9 @@ All three share one occupancy check, so integrity holds.
 - **Built locally, phase by phase** (tags `m0`–`m8`, squash commits on `main`); see `docs/PROGRESS.md` for what is verified
   versus written-but-unverified, and the as-built deviations that need the user's OK.
 - **Not deployed.** The user's rule: build everything, stop before deploying resources. `infra/scripts/*` are dry-run by default.
-- **Transfer:** the repo is handed over as a git bundle (`fde python/docksaarthi.bundle`) with fetch/reset/push commands;
-  CI (phase-aware) runs on push.
+- **Transfer:** git bundle `fde python/docksaarthi-v3.bundle`, built on top of the user's pushed initial commit `8f02828`
+  (fetch → `merge --ff-only` → push; no force push). CI (phase-aware) runs on push.
+- **Report:** `docs/BUILD-REPORT.md` has the evidence per deliverable and the open items.
 - **Next:** (1) user pushes; (2) local run: `pip install -r requirements-dev.txt`, `pytest`, `docker compose up`, `npm run build`
   (first real run of FastAPI, LangGraph, Presidio, Postgres); (3) live LLM eval (`python -m evals.run --mode llm`, `evals/judge.py`);
   (4) on approval: bootstrap → plan → review → apply → secrets → agent → web; (5) readout deck with ROI figures.

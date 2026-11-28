@@ -171,3 +171,16 @@ LLM extracts details into an editable form → engine top 3 → LLM explains + d
 | Workflows | `../loops/` |
 | Closed decisions (O1–O15) + ML model | `LLD.md` §14–15 |
 | Presentation | Live on AWS + recorded backup; 10-slide deck; ROI from **user-supplied operations figures** + measured costs (`scripts/roi.py`) |
+
+## 12. As built (28 Nov 2026)
+Built and evaluated locally; nothing deployed. Status and numbers: `docs/BUILD-REPORT.md`. Differences from §4–§7:
+| Area | As built |
+|---|---|
+| Containers | As designed. The agent also has an **offline runner** over the same node functions (tests, scenario run, LLM-down fallback); the rule parser is the fallback for `understand` |
+| Data | Brief's 18 tables untouched; new `holds` + `slot_claims` (+ 18 support tables). Bookings use existing statuses |
+| Capacity | D4 = 30-min buffer 12:00–12:30, then 90-min lane slots 12:30–21:30. Part-way slot starts; changeover overflow-only (≤ 10 min past the block if the next slot is free); spill from the previous truck's tail |
+| Allocator | Greedy + transparent score + repair passes is the default; CP-SAT behind a guarded import, adopted only if a replay shows a gain |
+| §6.4 dock events | `apply_dock_event` re-plans hit bookings (SLOT_AT_RISK + fresh offers + FYI); confirm re-checks dock events |
+| §6.5 notifications | Outbox table `notifications` (carrier, consignee, warehouse) on every booking change |
+| §8 security | Booking code + OTP / password, lockout, active-trip gate on every call; RBAC route coverage test; CloudFront secret header checked by the gateway; secrets resolved from SSM at cold start. **Postgres RLS not yet written**; **SPA Cognito sign-in not yet wired** (local login only) |
+| §9 gates (offline) | Double bookings 0 · priority violations 0 · tier accuracy 7/7 · language 6/6 · faithful replies 28/28 · PII masked. Live-model gates (p95, cost, judge scores) not yet measured |
