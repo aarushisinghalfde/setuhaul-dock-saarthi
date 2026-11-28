@@ -30,7 +30,7 @@ CHECKS: dict[str, dict] = {
                    JOIN appointment_slots sl ON sl.slot_id = a.slot_id JOIN docks d ON d.dock_id = sl.dock_id
                    WHERE a.is_current = 1 AND a.appointment_status IN {ACTIVE!r}""",
         "entities": ("appointment_id",), "post": "overrun",
-        "detail": "{shipment_id} needs {expected_unload_min} min + changeover in a {slot_min}-min slot on {dock_code}"},
+        "detail": "{shipment_id} needs {expected_unload_min} min to unload in a {slot_min}-min slot on {dock_code}"},
     "STALE_CONFIRMED": {
         "severity": "HIGH", "action": "Treated as at risk: the driver is asked to rebook; the slot is not counted as safe.",
         "sql": f"""SELECT a.appointment_id, a.shipment_id, sl.slot_start_ts, d.dock_code
@@ -99,8 +99,10 @@ def run_audit(t, now: str) -> list[dict]:
             if post == "overrun":
                 fac = repo.facility(t, t.one("SELECT destination_facility_id f FROM shipments WHERE shipment_id = :s",
                                              {"s": r["shipment_id"]})["f"])
-                tail = add_minutes(r["slot_start_ts"], int(r["expected_unload_min"]) + int(fac["changeover_min"]))
-                if tail <= r["slot_end_ts"]:
+                # Only a real overrun is a defect: the unload itself is longer than the slot. A changeover that
+                # spills into the next slot is normal planning ("tight"), not an alert.
+                unload_end = add_minutes(r["slot_start_ts"], int(r["expected_unload_min"]))
+                if unload_end <= r["slot_end_ts"]:
                     continue
                 r["slot_min"] = int(_mins(r["slot_start_ts"], r["slot_end_ts"]))
             elif post == "stale":

@@ -78,6 +78,7 @@ def find_options(t, shipment_id: str, now: str, latest_finish: str | None = None
     unload0 = int(s["expected_unload_min"])
     long_load = unload0 > int(sc["long_load_min"])
     change = int(fac["changeover_min"])
+    overflow = int(fac.get("unload_overflow_min", 0))
     earliest = repo.planning_eta(s, sc["eta_confidence_buffer_min"], now, int(fac["gate_to_dock_min"]))
     open_ts, close_ts = repo.day_time(now, fac["open_time"]), repo.day_time(now, fac["close_time"])
     last_start = repo.day_time(now, fac["last_new_start"])
@@ -131,19 +132,19 @@ def find_options(t, shipment_id: str, now: str, latest_finish: str | None = None
             unload = unload0
             if any(e["event_type"] == "CAPACITY_REDUCTION" and _overlaps(start, add_minutes(start, unload),
                    e["event_start_ts"], e["event_end_ts"]) for e in dev):
-                unload += change
+                unload = int(round(unload * float(fac.get("reduced_capacity_factor", 1.25))))
                 flags.add("reduced_capacity")
             unload_end = add_minutes(start, unload)
             block = [first]
             j = i
 
-            # Changeover is overflow-only: the unload may run past the block by up to `changeover_min` when the
-            # next slot is free (flagged "tight"; that slot's next truck starts after our tail). Otherwise the
-            # block grows into consecutive slots.
+            # The unload must fit its block (up to `unload_overflow_min` past it, default 0); otherwise the block
+            # grows into consecutive slots. Only the changeover may spill into a free next slot (flagged "tight";
+            # that slot's next truck starts after our tail). The changeover is counted once, after the unload.
             while True:
                 end = block[-1]["slot_end_ts"]
                 nxt = _next_free(seq, j, block[-1]["slot_end_ts"], claims)
-                if unload_end <= end or (unload_end <= add_minutes(end, change) and nxt is not None):
+                if unload_end <= end or (overflow and unload_end <= add_minutes(end, overflow) and nxt is not None):
                     break
                 if nxt is None or len(block) >= MAX_SLOTS:
                     break
@@ -151,7 +152,7 @@ def find_options(t, shipment_id: str, now: str, latest_finish: str | None = None
                 j += 1
             end = block[-1]["slot_end_ts"]
             nxt = _next_free(seq, j, end, claims)
-            if unload_end > end and not (unload_end <= add_minutes(end, change) and nxt is not None):
+            if unload_end > end and not (overflow and unload_end <= add_minutes(end, overflow) and nxt is not None):
                 continue
             tail = add_minutes(unload_end, change)
             if tail > end:

@@ -72,6 +72,29 @@ def test_overrun_pushes_next_start(db, now):
     assert d2 and d2[0]["start"] == "2026-08-04T12:10:00+05:30"
 
 
+def test_changeover_counted_once_and_unload_must_fit(db, now):
+    # The 10-min changeover is added once, after the unload. The unload itself may not run past its block
+    # (unload_overflow_min = 0): a 70-min unload on 60-min slots takes two slots and ends inside them.
+    with db.tx() as t:
+        t.run("UPDATE shipments SET expected_unload_min = 70 WHERE shipment_id = 'SHP1012'")
+    with db.tx() as t:
+        options, _ = feasibility.find_options(t, "SHP1012", now, None)
+    assert options
+    for o in options:
+        unload = 70 if "reduced_capacity" not in o.flags else round(70 * 1.25)
+        assert o.unload_end == add_minutes(o.start, unload) and o.unload_end <= o.end, o
+        assert o.tail_end == add_minutes(o.unload_end, 10), o  # exactly one changeover
+        if o.dock_code in ("D1", "D2", "D3"):  # 60-min slots
+            assert len(o.slot_ids) >= 2, o
+
+
+def test_changeover_spill_is_not_an_overrun_alert(db):
+    # APT1004 is a 60-min unload in a 60-min slot: only the changeover spills, which is normal ("tight")
+    rows = db.query("SELECT entities FROM data_alerts WHERE code = 'SLOT_OVERRUN'")
+    flagged = {e for r in rows for e in json.loads(r["entities"])}
+    assert "APT1004" not in flagged and "APT1007" not in flagged
+
+
 def test_no_feasible_slot_escalates_tier3(db, now):
     res = offers_for(db, "SHP1015", now)  # reefer after D5 maintenance from 18:00
     assert res["offers"] == [] and res["tier"] == 3 and "no_feasible_option" in res["signals"]

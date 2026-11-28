@@ -1,7 +1,9 @@
 # Per-facility settings (LLD §2 facility_config). Changeover measured from facility_checkins:
 # dock-in -> unload start 3-5 min, unload end -> gate-out 8 min => 8-13 min turnover (docs/requirements/brief-conformance.md).
 defaults:
-  changeover_min: 10
+  changeover_min: 10           # after each unload, once; may spill into a free next slot ("tight", not an alert)
+  unload_overflow_min: 0       # how far the unload itself may run past its block before taking another slot
+  reduced_capacity_factor: 1.25  # CAPACITY_REDUCTION dock event: unload takes this much longer (proportional)
   gate_to_dock_min: 10
   driver_hold_s: 180
   system_hold_s: 600
