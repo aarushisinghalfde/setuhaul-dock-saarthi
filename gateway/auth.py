@@ -68,13 +68,15 @@ def _verify_cognito(token: str) -> dict:
     """Cognito ID/access token check against the pool's JWKS (unverified offline)."""
     import os
 
-    region, pool = os.environ["AWS_REGION"], os.environ["COGNITO_USER_POOL_ID"]
+    region = os.environ.get("COGNITO_REGION") or os.environ["AWS_REGION"]
+    pool = os.environ["COGNITO_USER_POOL_ID"]
+    client_id = os.environ.get("COGNITO_APP_CLIENT_ID") or os.environ["COGNITO_CLIENT_ID"]
     issuer = f"https://cognito-idp.{region}.amazonaws.com/{pool}"
     jwks = jwt.PyJWKClient(f"{issuer}/.well-known/jwks.json")
     key = jwks.get_signing_key_from_jwt(token).key
     c = jwt.decode(token, key, algorithms=["RS256"], issuer=issuer,
                    options={"verify_aud": False})  # access tokens carry client_id, not aud
-    if c.get("client_id", c.get("aud")) != os.environ["COGNITO_CLIENT_ID"]:
+    if c.get("client_id", c.get("aud")) != client_id:
         raise AuthError("Invalid session.")
     groups = c.get("cognito:groups", [])
     role = next((g for g in ("admin", "shift_manager", "coordinator", "driver") if g in groups), None)

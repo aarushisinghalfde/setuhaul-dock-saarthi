@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars (git-ignored). DUMMY values only. Secrets never go here:
+# cloudfront_origin_secret is passed as TF_VAR_cloudfront_origin_secret by scripts/plan.sh from your local .env.
+region                = "ap-south-1"
+project               = "docksaarthi"
+environment           = "pilot"
+alarm_email           = "you@example.com"
+budget_email          = "you@example.com"
+budget_limit_usd      = 20
+gateway_image_uri     = "123456789012.dkr.ecr.ap-south-1.amazonaws.com/docksaarthi-pilot-gateway:dummy"
+cognito_domain_prefix = "docksaarthi-pilot-dummy"
+schedules_enabled     = false

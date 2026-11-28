@@ -57,11 +57,24 @@ async def _forbidden(_, e: rbac.Forbidden):
     return problem(403, "FORBIDDEN_SCOPE", e.detail)
 
 
+def _origin_ok(req: Request) -> bool:
+    """In the cloud only CloudFront may call /api/* (it adds a secret header); /internal/* is IAM-authorized."""
+    import hmac
+    import os
+
+    header, secret = os.environ.get("ORIGIN_SECRET_HEADER"), os.environ.get("CLOUDFRONT_SECRET")
+    if not header or not secret or req.url.path.startswith("/internal/"):
+        return True
+    return hmac.compare_digest(req.headers.get(header, ""), secret)
+
+
 @app.middleware("http")
 async def _ctx(req: Request, call_next):
     rid = req.headers.get("x-request-id") or new_request_id()
     request_id.set(rid)
     t0 = time.perf_counter()
+    if not _origin_ok(req):
+        return problem(403, "FORBIDDEN", "Direct access is not allowed.")
     try:
         resp = await call_next(req)
     except Exception:  # noqa: BLE001 - never leak internals

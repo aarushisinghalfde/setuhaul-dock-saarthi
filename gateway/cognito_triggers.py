@@ -5,6 +5,8 @@ Flow: the SPA calls InitiateAuth(CUSTOM_AUTH, USERNAME=driver_id, booking_code i
  -> Create: check the booking code maps to this driver's ACTIVE trip, send an SMS OTP via SNS (or mark PASSWORD)
  -> Verify: compare the OTP (or the password hash) -> tokens
  -> PreTokenGeneration: add custom:driver_id and custom:shipment_id to the token claims.
+PreAuthentication (trip gate): a driver without an active trip is refused before any challenge is sent;
+staff (coordinator/shift_manager/admin groups) pass through.
 """
 from __future__ import annotations
 
@@ -12,7 +14,9 @@ import hashlib
 import secrets
 
 from common.db import DB
-from gateway.auth import ACTIVE_TRIP
+
+# kept here (not imported from gateway.auth) so the trigger zip stays small: only common/ + psycopg
+ACTIVE_TRIP = ("IN_TRANSIT", "ASSIGNED", "WAITING", "IN_DOCK", "ARRIVED", "AT_GATE")
 
 
 def define_auth_challenge(event, context):
@@ -63,4 +67,17 @@ def pre_token_generation(event, context):
         "custom:driver_id": attrs.get("custom:driver_id", event["userName"].upper()),
         "custom:shipment_id": attrs.get("custom:shipment_id", ""),
     }}
+    return event
+
+
+def pre_authentication(event, context):
+    attrs = event["request"].get("userAttributes", {})
+    if attrs.get("custom:role", "driver") != "driver":
+        return event
+    driver_id = attrs.get("custom:driver_id", event["userName"]).upper()
+    rows = DB().query("""SELECT 1 AS x FROM trip_codes tc JOIN shipments s USING (shipment_id)
+                         WHERE tc.driver_id = :d AND tc.revoked_at IS NULL AND s.current_status IN
+                         ('IN_TRANSIT','ASSIGNED','WAITING','IN_DOCK','ARRIVED','AT_GATE')""", {"d": driver_id})
+    if not rows:
+        raise Exception("No active trip for this driver.")  # Cognito turns this into a generic sign-in error
     return event

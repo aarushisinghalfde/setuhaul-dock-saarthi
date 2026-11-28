@@ -1,0 +1,4 @@
+# Copy to backend.hcl (git-ignored) and replace the dummy account id with the
+# value printed by `terraform -chdir=bootstrap output -raw state_bucket_name`.
+bucket = "docksaarthi-tfstate-123456789012-ap-south-1"
+key    = "docksaarthi/pilot/terraform.tfstate"

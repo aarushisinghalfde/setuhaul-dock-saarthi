@@ -31,6 +31,10 @@ def handle_message(db: DB, driver_id: str, shipment_id: str, text: str, now: str
 try:  # AgentCore Runtime wrapper (only present in the deployed image)
     from bedrock_agentcore.runtime import BedrockAgentCoreApp  # type: ignore[import-not-found]
 
+    from common.secrets import load_ssm_secrets
+
+    load_ssm_secrets()
+
     app = BedrockAgentCoreApp()
 
     @app.entrypoint

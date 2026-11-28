@@ -63,3 +63,27 @@ def test_facility_scope():
     with pytest.raises(rbac.Forbidden):
         rbac.authorize("GET /api/console/timeline", COORD_GGN, "FAC-JAI-01")
     rbac.authorize("GET /api/console/timeline", ADMIN, "FAC-JAI-01")
+
+
+def test_ssm_secret_loader_is_noop_locally(monkeypatch):
+    from common.secrets import load_ssm_secrets
+
+    for k in ("DATABASE_URL_SSM_PARAM", "OPENROUTER_API_KEY_SSM_PARAM", "REDIS_URL_SSM_PARAM",
+              "LANGSMITH_API_KEY_SSM_PARAM", "CLOUDFRONT_SECRET_SSM_PARAM"):
+        monkeypatch.delenv(k, raising=False)
+    assert load_ssm_secrets() == []
+
+
+def test_cognito_trigger_flow_without_aws():
+    from gateway import cognito_triggers as ct
+
+    ev = {"request": {"session": []}, "response": {}}
+    assert ct.define_auth_challenge(ev, None)["response"]["challengeName"] == "CUSTOM_CHALLENGE"
+    ev = {"request": {"session": [{"challengeResult": True}]}, "response": {}}
+    assert ct.define_auth_challenge(ev, None)["response"]["issueTokens"] is True
+    import hashlib
+
+    p = {"h": hashlib.sha256(b"s1" + b"123456").hexdigest(), "salt": "s1"}
+    ok = ct.verify_auth_challenge_response({"request": {"privateChallengeParameters": p, "challengeAnswer": "123456"},
+                                            "response": {}}, None)
+    assert ok["response"]["answerCorrect"] is True

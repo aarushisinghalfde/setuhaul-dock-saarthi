@@ -38,3 +38,12 @@ results/*.tmp
 # web test output
 web/test-results/
 web/playwright-report/
+
+# terraform local files (never commit state, vars or backend config)
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+backend.hcl
+infra/.build/
+.terraform.lock.hcl.bak
