@@ -2,6 +2,7 @@
 # roles: driver | coordinator | shift_manager | admin ; "public" = no token. scope: own_trip | facility | any
 routes:
   "GET /api/health":                          {roles: [public]}
+  "POST /api/auth/driver/signin":             {roles: [public]}
   "POST /api/auth/driver/start":              {roles: [public]}
   "POST /api/auth/driver/verify":             {roles: [public]}
   "POST /api/auth/staff/login":               {roles: [public]}

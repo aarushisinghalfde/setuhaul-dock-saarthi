@@ -24,7 +24,11 @@ function StaffLogin({ onIn }: { onIn: (m: Me) => void }) {
   const [err, setErr] = useState<string | null>(null)
   const login = async () => {
     setErr(null)
-    try { const r = await post('/api/auth/staff/login', { username: u, password: p }); setStep({ session: r.session, dev: r.dev_otp }) }
+    try {
+      const r = await post('/api/auth/staff/login', { username: u, password: p })
+      if (r.access_token) { setToken(r.access_token); onIn(await get<Me>('/api/me')); return }  // cloud pilot: no SMS step
+      setStep({ session: r.session, dev: r.dev_otp })
+    }
     catch (e) { setErr((e as ApiError).detail) }
   }
   const verify = async () => {

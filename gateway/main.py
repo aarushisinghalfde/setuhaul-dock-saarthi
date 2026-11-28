@@ -153,6 +153,11 @@ def health():
             "mode": {"auth": st.auth_mode, "llm_fake": st.llm_fake}}
 
 
+@app.post("/api/auth/driver/signin")
+def driver_signin(body: dict = Body(...), _: dict = Depends(guard("POST /api/auth/driver/signin"))):
+    return auth.driver_signin(db(), body.get("driver_id", ""), body.get("booking_code", ""), service.now_of(db()))
+
+
 @app.post("/api/auth/driver/start")
 def driver_start(body: dict = Body(...), _: dict = Depends(guard("POST /api/auth/driver/start"))):
     return auth.driver_start(db(), body.get("driver_id", ""), body.get("booking_code", ""), service.now_of(db()),
@@ -162,7 +167,7 @@ def driver_start(body: dict = Body(...), _: dict = Depends(guard("POST /api/auth
 @app.post("/api/auth/driver/verify")
 def driver_verify(body: dict = Body(...), _: dict = Depends(guard("POST /api/auth/driver/verify"))):
     return auth.driver_verify(db(), body.get("session", ""), service.now_of(db()), otp=body.get("otp"),
-                              password=body.get("password"))
+                              password=body.get("password"), trip_choice=body.get("shipment_id"))
 
 
 @app.post("/api/auth/staff/login")

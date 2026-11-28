@@ -1,17 +1,20 @@
-"""Cognito CUSTOM_AUTH Lambda triggers for driver sign-in (cloud). Unverified offline (needs a Cognito pool).
+"""Cognito CUSTOM_AUTH Lambda triggers (cloud).
 
-Flow: the SPA calls InitiateAuth(CUSTOM_AUTH, USERNAME=driver_id, booking_code in ClientMetadata)
- -> Define: issue CUSTOM_CHALLENGE (max 3 tries)
- -> Create: check the booking code maps to this driver's ACTIVE trip, send an SMS OTP via SNS (or mark PASSWORD)
- -> Verify: compare the OTP (or the password hash) -> tokens
- -> PreTokenGeneration: add custom:driver_id and custom:shipment_id to the token claims.
-PreAuthentication (trip gate): a driver without an active trip is refused before any challenge is sent;
-staff (coordinator/shift_manager/admin groups) pass through.
+All checks (trip gate, booking code, SMS OTP or password, lockout, audit) run in the gateway (gateway/auth.py), which is
+tested offline. When they pass, the gateway signs the person into Cognito with a single-use nonce
+(table cognito_handoffs, hash only, 120 s):
+ -> Define: issue one CUSTOM_CHALLENGE (fail after 3 tries)
+ -> Create: no SMS here; the challenge is the gateway's nonce
+ -> Verify: the nonce must be unused, unexpired and issued for this username; it is consumed
+ -> PreTokenGeneration (V2_0): the claims the gateway stored with the nonce (role, driver/trip or facilities) go into
+    the access and ID tokens.
+PreAuthentication: drivers (DRV...) must still have an active trip (defence in depth; the gateway checks first).
 """
 from __future__ import annotations
 
 import hashlib
-import secrets
+import json
+import time
 
 from common.secrets import load_ssm_secrets
 
@@ -21,6 +24,10 @@ from common.db import DB  # noqa: E402 - after secrets are in the environment
 
 # kept here (not imported from gateway.auth) so the trigger zip stays small: only common/ + psycopg
 ACTIVE_TRIP = ("IN_TRANSIT", "ASSIGNED", "WAITING", "IN_DOCK", "ARRIVED", "AT_GATE")
+
+
+def _h(x: str) -> str:
+    return hashlib.sha256(x.encode()).hexdigest()
 
 
 def define_auth_challenge(event, context):
@@ -35,53 +42,45 @@ def define_auth_challenge(event, context):
 
 
 def create_auth_challenge(event, context):
-    import boto3
-
-    driver_id = event["userName"].upper()
-    code = (event["request"].get("clientMetadata") or {}).get("booking_code", "").strip().upper()
-    db = DB()
-    trip = db.query("""SELECT tc.shipment_id, s.current_status FROM trip_codes tc JOIN shipments s USING (shipment_id)
-                       WHERE (tc.code = :c OR tc.order_reference = :c) AND tc.driver_id = :d AND tc.revoked_at IS NULL""",
-                    {"c": code, "d": driver_id})
-    ok = bool(trip) and trip[0]["current_status"] in ACTIVE_TRIP
-    otp = f"{secrets.randbelow(10**6):06d}"
-    if ok:
-        phone = event["request"]["userAttributes"].get("phone_number")
-        boto3.client("sns").publish(PhoneNumber=phone, Message=f"DockSaarthi code: {otp}. Valid 5 minutes.")
-    salt = secrets.token_hex(8)
-    event["response"].update(
-        publicChallengeParameters={"challenge": "OTP" if ok else "DENIED"},
-        privateChallengeParameters={"h": hashlib.sha256((salt + otp).encode()).hexdigest() if ok else "x", "salt": salt,
-                                    "shipment_id": trip[0]["shipment_id"] if ok else ""},
-        challengeMetadata="OTP")
+    event["response"].update(publicChallengeParameters={"challenge": "HANDOFF"}, privateChallengeParameters={},
+                             challengeMetadata="HANDOFF")
     return event
 
 
 def verify_auth_challenge_response(event, context):
-    p = event["request"]["privateChallengeParameters"]
-    ans = (event["request"].get("challengeAnswer") or "").strip()
-    event["response"]["answerCorrect"] = p.get("h") != "x" and secrets.compare_digest(
-        hashlib.sha256((p["salt"] + ans).encode()).hexdigest(), p["h"])
+    nonce = (event["request"].get("challengeAnswer") or "").strip()
+    user = event["userName"]
+    now = int(time.time())
+    ok = False
+    if nonce:
+        with DB().tx() as t:
+            ok = t.run("""UPDATE cognito_handoffs SET used_epoch = :now
+                          WHERE nonce_hash = :h AND LOWER(username) = LOWER(:u) AND used_epoch IS NULL
+                            AND expires_epoch >= :now""", {"now": now, "h": _h(nonce), "u": user}) == 1
+    event["response"]["answerCorrect"] = ok
     return event
 
 
 def pre_token_generation(event, context):
-    attrs = event["request"]["userAttributes"]
-    event["response"]["claimsOverrideDetails"] = {"claimsToAddOrOverride": {
-        "custom:driver_id": attrs.get("custom:driver_id", event["userName"].upper()),
-        "custom:shipment_id": attrs.get("custom:shipment_id", ""),
-    }}
+    """V2_0 event: put the claims the gateway stored with the (just consumed) nonce into both tokens."""
+    rows = DB().query("""SELECT claims FROM cognito_handoffs WHERE LOWER(username) = LOWER(:u) AND used_epoch >= :t
+                         ORDER BY used_epoch DESC LIMIT 1""", {"u": event["userName"], "t": int(time.time()) - 60})
+    claims = json.loads(rows[0]["claims"]) if rows else {}
+    claims = {k: str(v) for k, v in claims.items()}
+    event["response"]["claimsAndScopeOverrideDetails"] = {
+        "accessTokenGeneration": {"claimsToAddOrOverride": claims},
+        "idTokenGeneration": {"claimsToAddOrOverride": claims},
+    }
     return event
 
 
 def pre_authentication(event, context):
-    attrs = event["request"].get("userAttributes", {})
-    if attrs.get("custom:role", "driver") != "driver":
-        return event
-    driver_id = attrs.get("custom:driver_id", event["userName"]).upper()
-    rows = DB().query("""SELECT 1 AS x FROM trip_codes tc JOIN shipments s USING (shipment_id)
-                         WHERE tc.driver_id = :d AND tc.revoked_at IS NULL AND s.current_status IN
-                         ('IN_TRANSIT','ASSIGNED','WAITING','IN_DOCK','ARRIVED','AT_GATE')""", {"d": driver_id})
+    user = event["userName"].upper()
+    if not user.startswith("DRV"):
+        return event  # staff: the gateway has checked the password (and MFA when enabled)
+    rows = DB().query(f"""SELECT 1 AS x FROM trip_codes tc JOIN shipments s USING (shipment_id)
+                         WHERE tc.driver_id = :d AND tc.revoked_at IS NULL AND s.current_status IN {ACTIVE_TRIP!r}""",
+                      {"d": user})
     if not rows:
         raise Exception("No active trip for this driver.")  # Cognito turns this into a generic sign-in error
     return event

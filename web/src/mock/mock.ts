@@ -20,9 +20,16 @@ export async function mockFetch(method: string, path: string, body: any, _header
   const d = F.driver, c = F.console, a = F.assist
 
   // ---------------------------------------------------------------- auth
-  if (p === '/api/auth/driver/start') {
+  if (p === '/api/auth/driver/signin') {
     const code = String(body.booking_code ?? '').toUpperCase()
     if (body.driver_id !== d.driver_id || (code !== d.booking_code && code !== d.trip_before.order_reference))
+      return problem(401, 'UNAUTHORIZED', 'Sign-in failed. Check your driver ID and booking code.')
+    S.driverIn = true
+    return ok({ access_token: 'mock-driver', role: 'driver', driver_id: d.driver_id, trip_id: d.trip_before.trip_id, lang: 'en' })
+  }
+  if (p === '/api/auth/driver/start') {
+    const code = String(body.booking_code ?? '').toUpperCase()
+    if (body.driver_id !== d.driver_id || (code && code !== d.booking_code && code !== d.trip_before.order_reference))
       return problem(401, 'UNAUTHORIZED', 'Sign-in failed. Check your driver ID and booking code.')
     return ok({ challenge: body.method === 'PASSWORD' ? 'PASSWORD' : 'OTP', session: 'mock', masked_phone: d.masked_phone, dev_otp: body.method === 'PASSWORD' ? undefined : '123456' })
   }

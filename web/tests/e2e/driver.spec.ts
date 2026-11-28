@@ -11,9 +11,7 @@ test('driver reports delay, holds and confirms a slot', async ({ page }) => {
   await page.getByRole('button', { name: 'English' }).click()
   await page.getByLabel('Driver ID').fill(fx.driver.driver_id)
   await page.getByLabel(/Booking code/).fill(fx.driver.booking_code)
-  await page.getByRole('button', { name: 'Send code' }).click()
-  await page.getByLabel(/6-digit code/).fill('123456')
-  await page.getByRole('button', { name: 'Verify' }).click()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page.getByTestId('trip')).toContainText(fx.driver.trip_before.order_reference)
 
   await page.getByLabel('Type your message…').fill(fx.driver.message_text)
@@ -36,7 +34,7 @@ test('wrong booking code gets a generic error', async ({ page }) => {
   await page.goto('/driver')
   await page.getByLabel('Driver ID').fill(fx.driver.driver_id)
   await page.getByLabel(/Booking code/).fill('ZZZZZZ')
-  await page.getByRole('button', { name: 'Send code' }).click()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('Check your driver ID and booking code')
 })
 
@@ -45,4 +43,13 @@ test('driver app fits a 360px phone', async ({ page }) => {
   await page.goto('/driver')
   const w = await page.evaluate(() => document.documentElement.scrollWidth)
   expect(w).toBeLessThanOrEqual(360)
+})
+
+test('no booking code: SMS code sign-in', async ({ page }) => {
+  await page.goto('/driver')
+  await page.getByLabel('Driver ID').fill(fx.driver.driver_id)
+  await page.getByRole('button', { name: /No booking code/ }).click()
+  await page.getByLabel(/6-digit code/).fill('123456')
+  await page.getByRole('button', { name: 'Verify' }).click()
+  await expect(page.getByTestId('trip')).toContainText(fx.driver.trip_before.order_reference)
 })

@@ -34,5 +34,8 @@
  "ev_CONFIRMED": "Booking pakki",
  "ev_SLOT_AT_RISK": "Aapka slot khatre mein hai: neeche naye options",
  "ev_ESCALATED": "Coordinator sampark karenge",
- "ev_STAFF_MESSAGE": "Coordinator ka message"
+ "ev_STAFF_MESSAGE": "Coordinator ka message",
+ "sign_in": "Sign in karein",
+ "no_code": "Booking code nahi hai? SMS se code bhejein",
+ "choose_trip": "Aap kaunsi trip par hain?"
 }

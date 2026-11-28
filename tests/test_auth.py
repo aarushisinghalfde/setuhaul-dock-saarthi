@@ -74,3 +74,68 @@ def test_tampered_token_rejected():
     tok = auth.issue_token({"sub": "x", "role": "admin"})
     with pytest.raises(auth.AuthError):
         auth.verify_token(tok[:-3] + ("aaa" if not tok.endswith("aaa") else "bbb"))
+
+
+# --- 28 Nov: driver ID + booking code signs in directly; no booking code -> SMS OTP (dev_otp locally) -------------
+def test_driver_signin_with_booking_code(db, now):
+    r = auth.driver_signin(db, "drv006", code_for(db, "SHP1006").lower(), now)
+    assert r["trip_id"] == "SHP1006" and auth.verify_token(r["access_token"])["shipment_id"] == "SHP1006"
+
+
+def test_driver_signin_rejects_wrong_code_and_other_drivers_code(db, now):
+    with pytest.raises(auth.AuthError):
+        auth.driver_signin(db, "DRV006", "ZZZZZZ", now)
+    with pytest.raises(auth.AuthError):
+        auth.driver_signin(db, "DRV001", code_for(db, "SHP1006"), now)
+    with pytest.raises(auth.AuthError):
+        auth.driver_signin(db, "DRV006", "", now)
+
+
+def test_no_booking_code_gets_otp_for_the_active_trip(db, now):
+    st = auth.driver_start(db, "DRV006", "", now)
+    assert st["challenge"] == "OTP" and "trip_choices" not in st
+    tok = auth.driver_verify(db, st["session"], now, otp=st["dev_otp"])
+    assert tok["trip_id"] == "SHP1006"
+
+
+def test_no_booking_code_with_two_active_trips_must_choose(db, now):
+    trips = db.query("""SELECT tc.shipment_id FROM trip_codes tc JOIN shipments s USING (shipment_id)
+                        WHERE tc.driver_id = 'DRV007' AND tc.revoked_at IS NULL
+                          AND s.current_status IN ('IN_TRANSIT','ASSIGNED','WAITING','IN_DOCK','ARRIVED','AT_GATE')""")
+    if len(trips) < 2:
+        pytest.skip("seed no longer has a driver on two active trips")
+    st = auth.driver_start(db, "DRV007", "", now)
+    assert {c["shipment_id"] for c in st["trip_choices"]} == {t["shipment_id"] for t in trips}
+    with pytest.raises(auth.AuthError):
+        auth.driver_verify(db, st["session"], now, otp=st["dev_otp"])            # no choice made
+    st = auth.driver_start(db, "DRV007", "", now)
+    with pytest.raises(auth.AuthError):
+        auth.driver_verify(db, st["session"], now, otp=st["dev_otp"], trip_choice="SHP1006")  # not this driver's
+    st = auth.driver_start(db, "DRV007", "", now)
+    pick = trips[0]["shipment_id"]
+    assert auth.driver_verify(db, st["session"], now, otp=st["dev_otp"], trip_choice=pick)["trip_id"] == pick
+
+
+def test_cognito_triggers_accept_only_a_fresh_unused_nonce(db, monkeypatch):
+    import hashlib
+    import json
+    import time
+
+    from gateway import cognito_triggers as ct
+
+    nonce = "n0nce-for-test"
+    now = int(time.time())
+    db.query("SELECT 1")  # ensure the DB exists
+    with db.tx() as t:
+        t.run("""INSERT INTO cognito_handoffs (nonce_hash, username, claims, created_epoch, expires_epoch)
+                 VALUES (:h, 'DRV006', :c, :n, :e)""",
+              {"h": hashlib.sha256(nonce.encode()).hexdigest(), "c": json.dumps({"custom:driver_id": "DRV006"}),
+               "n": now, "e": now + 120})
+    ev = lambda ans, user="DRV006": {"userName": user, "request": {"challengeAnswer": ans}, "response": {}}  # noqa: E731
+    assert ct.verify_auth_challenge_response(ev("wrong"), None)["response"]["answerCorrect"] is False
+    assert ct.verify_auth_challenge_response(ev(nonce, "DRV001"), None)["response"]["answerCorrect"] is False
+    assert ct.verify_auth_challenge_response(ev(nonce), None)["response"]["answerCorrect"] is True
+    assert ct.verify_auth_challenge_response(ev(nonce), None)["response"]["answerCorrect"] is False  # single use
+    out = ct.pre_token_generation({"userName": "DRV006", "request": {}, "response": {}}, None)
+    claims = out["response"]["claimsAndScopeOverrideDetails"]["accessTokenGeneration"]["claimsToAddOrOverride"]
+    assert claims == {"custom:driver_id": "DRV006"}

@@ -21,28 +21,41 @@ export default function DriverApp() {
 function Login({ lang, setLang, onIn }: { lang: Lang; setLang: (l: Lang) => void; onIn: (t: Trip, l: Lang) => void }) {
   const [driverId, setDriverId] = useState('')
   const [code, setCode] = useState('')
-  const [step, setStep] = useState<{ session: string; phone: string; challenge: string; dev?: string } | null>(null)
+  const [step, setStep] = useState<{ session: string; phone: string; challenge: string; dev?: string; choices?: { shipment_id: string; destination: string }[] } | null>(null)
+  const [pick, setPick] = useState('')
   const [otp, setOtp] = useState('')
   const [pw, setPw] = useState('')
   const [usePw, setUsePw] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
+  const finish = async (r: any) => {
+    setToken(r.access_token)
+    const tr = await get<Trip>('/api/driver/trip')
+    onIn(tr, (r.lang as Lang) || lang)
+  }
+  // Normal: driver ID + booking code signs in directly (decided 28 Nov).
+  const signIn = async () => {
+    setErr(null); setBusy(true)
+    try { await finish(await post('/api/auth/driver/signin', { driver_id: driverId.trim(), booking_code: code.trim() })) }
+    catch (e) { setErr((e as ApiError).detail) } finally { setBusy(false) }
+  }
+  // No booking code: a one-time code by SMS to the phone on file (password as the fallback).
   const start = async (method: 'OTP' | 'PASSWORD') => {
     setErr(null); setBusy(true)
     try {
       const r = await post('/api/auth/driver/start', { driver_id: driverId.trim(), booking_code: code.trim(), method })
-      setStep({ session: r.session, phone: r.masked_phone, challenge: r.challenge, dev: r.dev_otp })
+      setStep({ session: r.session, phone: r.masked_phone, challenge: r.challenge, dev: r.dev_otp, choices: r.trip_choices })
+      setPick(r.trip_choices?.[0]?.shipment_id ?? '')
       setUsePw(method === 'PASSWORD')
     } catch (e) { setErr((e as ApiError).detail) } finally { setBusy(false) }
   }
   const verify = async () => {
     setErr(null); setBusy(true)
     try {
-      const r = await post('/api/auth/driver/verify', usePw ? { session: step!.session, password: pw } : { session: step!.session, otp })
-      setToken(r.access_token)
-      const tr = await get<Trip>('/api/driver/trip')
-      onIn(tr, (r.lang as Lang) || lang)
+      const choice = step?.choices ? { shipment_id: pick } : {}
+      await finish(await post('/api/auth/driver/verify',
+        usePw ? { session: step!.session, password: pw, ...choice } : { session: step!.session, otp, ...choice }))
     } catch (e) { setErr((e as ApiError).detail) } finally { setBusy(false) }
   }
 
@@ -56,7 +69,7 @@ function Login({ lang, setLang, onIn }: { lang: Lang; setLang: (l: Lang) => void
           </div>
           <h1 style={{ marginTop: '1rem' }}>{t(lang, 'login_title')}</h1>
           {!step ? (
-            <form onSubmit={e => { e.preventDefault(); start('OTP') }}>
+            <form onSubmit={e => { e.preventDefault(); signIn() }}>
               <label htmlFor="drv">{t(lang, 'driver_id')}</label>
               <input id="drv" value={driverId} autoComplete="username" inputMode="text" placeholder="DRV006"
                 onChange={e => setDriverId(e.target.value.toUpperCase())} />
@@ -64,12 +77,20 @@ function Login({ lang, setLang, onIn }: { lang: Lang; setLang: (l: Lang) => void
               <input id="code" value={code} autoComplete="one-time-code" placeholder="AB3K7Q" maxLength={16}
                 onChange={e => setCode(e.target.value.toUpperCase().replace(CODE_RX, ''))} />
               <div className="row" style={{ marginTop: '1rem' }}>
-                <button className="primary" type="submit" disabled={busy || !driverId || !code}>{t(lang, 'send_code')}</button>
-                <button type="button" className="ghost" disabled={busy || !driverId || !code} onClick={() => start('PASSWORD')}>{t(lang, 'use_password')}</button>
+                <button className="primary" type="submit" disabled={busy || !driverId || !code}>{t(lang, 'sign_in')}</button>
+              </div>
+              <div style={{ marginTop: '.6rem' }}>
+                <button type="button" className="ghost" disabled={busy || !driverId} onClick={() => { setCode(''); start('OTP') }}>{t(lang, 'no_code')}</button>
               </div>
             </form>
           ) : (
             <form onSubmit={e => { e.preventDefault(); verify() }}>
+              {step.choices && (<>
+                <label htmlFor="trip">{t(lang, 'choose_trip')}</label>
+                <select id="trip" value={pick} onChange={e => setPick(e.target.value)}>
+                  {step.choices.map(c => <option key={c.shipment_id} value={c.shipment_id}>{c.shipment_id} → {c.destination}</option>)}
+                </select>
+              </>)}
               {usePw ? (<>
                 <label htmlFor="pw">{t(lang, 'password')}</label>
                 <input id="pw" type="password" value={pw} autoComplete="current-password" onChange={e => setPw(e.target.value)} />

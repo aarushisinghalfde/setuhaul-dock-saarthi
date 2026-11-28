@@ -41,6 +41,19 @@ data "aws_iam_policy_document" "lambda" {
     resources = var.bedrock_model_arns
   }
   statement {
+    # Sign-in codes by SMS (driver without a booking code; staff MFA when STAFF_MFA=sms). Direct SMS publishing has no
+    # topic ARN, so the resource is "*"; the deny below blocks publishing to topics/endpoints.
+    sid       = "SignInSms"
+    actions   = ["sns:Publish"]
+    resources = ["*"]
+  }
+  statement {
+    sid       = "NoTopicPublish"
+    effect    = "Deny"
+    actions   = ["sns:Publish"]
+    resources = ["arn:aws:sns:*:*:*"]
+  }
+  statement {
     sid       = "Metrics"
     actions   = ["cloudwatch:PutMetricData"]
     resources = ["*"]
