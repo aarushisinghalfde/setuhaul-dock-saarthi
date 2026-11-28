@@ -1,5 +1,5 @@
 <#
-  Release the gateway (PayNest pattern): the version tag IS the approval.
+  Release the gateway: the version tag IS the approval.
 
   Usage (repo root, after committing and after `git push origin main`):
     .\scripts\release.ps1 v1.0.0

@@ -12,6 +12,8 @@ export default function Conversations({ tier }: { tier?: number | null }) {
   const [rows, setRows] = useState<any[]>([])
   const [stats, setStats] = useState<any>(null)
   const [open, setOpen] = useState<string | null>(null)
+  const [q, setQ] = useState('')
+  const match = (r: any) => !q.trim() || JSON.stringify(r).toLowerCase().includes(q.trim().toLowerCase())
   useEffect(() => {
     get('/api/console/conversations').then(setRows).catch(() => {})
     get('/api/console/turns').then(r => setStats(r.stats)).catch(() => {})
@@ -26,8 +28,8 @@ export default function Conversations({ tier }: { tier?: number | null }) {
           <Tile k="Model cost" v={`$${stats.cost_usd ?? 0}`} />
         </StatStrip>
       )}
-      <Card title={tier == null ? 'Driver conversations' : `Driver conversations · tier T${tier}`}>
-        <Table rows={tier == null ? rows : rows.filter(r => (r.max_tier ?? 0) === tier)} empty="No conversations yet." onRow={(r: any) => setOpen(r.session_key)}
+      <Card title={tier == null ? 'Driver conversations' : `Driver conversations · tier T${tier}`} right={<input className="search" placeholder="Search driver, trip, text…" value={q} onChange={e => setQ(e.target.value)} />}>
+        <Table rows={(tier == null ? rows : rows.filter(r => (r.max_tier ?? 0) === tier)).filter(match)} empty="No conversations yet." onRow={(r: any) => setOpen(r.session_key)}
           cols={[{ h: 'Driver', c: (r: any) => r.driver_id }, { h: 'Trip', c: (r: any) => r.shipment_id },
             { h: 'Facility', c: (r: any) => r.facility_id }, { h: 'Priority', c: (r: any) => r.priority_code },
             { h: 'Lang', c: (r: any) => <span className="chip lang">{r.lang}</span> },

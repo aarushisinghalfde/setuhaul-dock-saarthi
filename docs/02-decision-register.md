@@ -175,3 +175,13 @@ Each row gives the **answer**, the **reason** and the **evidence** the brief ask
 | D11 Refusal | `slot_taken`, `no_earlier`, `escalated_no_slot`, `cancelled` templates in 4 languages; `test_slot_taken_returns_fresh_offers` | ✅ |
 | D12 Human | `config/exceptions.yaml`, `capacity/tiers.py`, safety lexicon (en/hi/hi-Latn/pa); tests for safety, penalty, regulated, contradictory data, no slot, approval timeout, kill switch | ⚠ "Driver silent after 2 nudges" is in the tier rules but the nudge job is not built |
 | D13 Proof | `tests/test_race.py`, `results/race_10.json`, `race_50.json`, `race_negative_control.json`, `scripts/evidence.py` | ✅ 1 winner of 10 and of 50; control double-books 10/10; 7 integrity queries empty |
+
+## Policy note: specialised docks (D5 reefer, D6 heavy)
+- **Decision (as built):** a normal load is offered **standard docks only**. D5 and D6 are kept for the loads that need them (RULE003, RULE004). This matches the data guide (its availability query filters normal loads to `dock_type = 'STANDARD'`) and the seed bookings (D5 and D6 hold only reefer and heavy loads).
+- **Why:** specialised docks are the scarce resource. SHP1015 (reefer) already escalates because D5 is its only compatible dock. Lending D5 to a normal truck could turn the next reefer arrival into a no-slot case.
+- **Recommendation for the warehouse operator (not built):** lending idle specialised capacity to a normal load may be worth a pilot, for example only near-term, only when no matching load is pending, and with matching loads keeping priority. It is the **warehouse operator's decision** whether to switch such a rule on. If they do, it works like this:
+  - A lent specialised slot is shown as **"needs coordinator approval"**. Tapping it places a short system hold and asks the coordinator (tier 2) to approve, with a timeout (10 min).
+  - **Approved** → booked, and the driver is told.
+  - **Declined, or no answer before the timeout** → the hold is released, **nothing is booked**, and the driver is asked to **choose another slot** from fresh compatible options. The system never books the specialised slot by default, and never moves the driver to a slot they did not pick.
+  - A matching (reefer/heavy) load that later needs the dock keeps priority, through a coordinator-approved bump.
+  - **Until the operator switches the rule on**, normal loads see and book standard-dock slots only.

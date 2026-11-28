@@ -73,6 +73,7 @@ All six trucks were served under every rule.
   yet switched on.
 - **Model:** the live system uses Gemini 2.5 Flash through OpenRouter. The AWS Bedrock models are wired in the
   code but were blocked on our AWS accounts.
+- **Specialised docks** (D5 reefer, D6 heavy) are kept for the loads that need them, as your data guide and bookings do, so a normal truck may wait for a standard dock while D5 is idle. Lending idle specialised capacity is a decision for your warehouse team (see next steps). Until you approve it, no driver is ever put on a dock of a different load type.
 - **Driver waiting time** depends on real dock capacity. DockSaarthi finds the earliest feasible slot, but it
   cannot create capacity.
 
@@ -80,5 +81,6 @@ All six trucks were served under every rule.
 1. Two-week shadow run at Jaipur DC: coordinators see DockSaarthi's proposal next to their own decision.
 2. Connect live GPS or telematics where it exists, and a routing key for real truck ETAs.
 3. Fix the data issues at source (dock events closing slots, the confirmation email list).
-4. Go live for normal-priority loads first. Keep approvals for critical loads until the shadow run proves the
+4. Decide whether idle reefer/heavy capacity may be lent to normal loads (near-term only, no matching load pending, matching loads keep priority via a coordinator-approved bump). We would build it as a rule you switch on: each such booking needs a coordinator's approval within 10 minutes; if it is declined or not answered in time, nothing is booked and the driver is asked to pick another slot.
+5. Go live for normal-priority loads first. Keep approvals for critical loads until the shadow run proves the
    rules.

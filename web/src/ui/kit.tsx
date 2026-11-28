@@ -1,4 +1,4 @@
-// PayNest patterns (Page/Card/Note, Tile/StatStrip/Panel/Bars/Table), ported to TSX and restyled for DockSaarthi.
+// Small UI kit: Page/Card/Note, Tile/StatStrip/Panel/Bars/Table.
 import { ReactNode, useEffect } from 'react'
 
 export function Band({ children, sub }: { children?: ReactNode; sub?: ReactNode }) {

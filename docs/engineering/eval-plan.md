@@ -1,6 +1,6 @@
 # DockSaarthi: Evaluation and PII Plan (living)
 
-Updated 27 Nov 2026 19:20 IST. Course method: **evals start from real failures** (10-27). Gates are numeric (11-02). Everything is first evaluated **locally**; nothing moves on until the gates pass.
+Updated 27 Nov 2026 19:20 IST. Method: **evals start from real failures**, and gates are numeric. Everything is first evaluated **locally**; nothing moves on until the gates pass.
 
 ## 1. Layers (what proves what)
 | Layer | Tool | What it proves | When (slice) | Gate |

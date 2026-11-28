@@ -15,7 +15,7 @@ setuhaul-dock-saarthi/
 │  ├─ graph.py state.py nodes/{load_context,understand,route,clarify,offer,respond,escalate}.py
 │  ├─ tools.py models.py i18n.py guards.py runtime.py
 │  ├─ prompts/v1/{system.md,understand.md,respond.md,extract.md,explain.md}
-├─ web/                 # React + Vite + TS + Tailwind (+ shadcn): see UI-SPEC.md (PayNest patterns, improved)
+├─ web/                 # React + Vite + TS + Tailwind (+ shadcn)
 │  ├─ src/driver/ src/console/ src/auth/ src/i18n/{en,hi,hi-Latn,pa}.json
 ├─ db/migrations/       # 001_seed_import.sql … plain SQL, applied in order
 ├─ config/              # scoring.yaml exceptions.yaml rbac.yaml models.yaml facilities.yaml safety_lexicon.yaml
@@ -289,7 +289,7 @@ Agent: `scripts/deploy_agent.sh` (zip → S3 → create/update runtime, Py 3.12)
 | O12 | Telegram | Dropped (roadmap) |
 | O13 | Data retention | Chat 30 days; audit 1 year; logs 14 days |
 | O14 | Presentation | **Live on AWS + 4-min recorded backup**; 10-slide deck; "design for all" persona sections |
-| O15 | Teardown | After the grading date (to confirm with the mentor) |
+| O15 | Teardown | After the grading date |
 
 ## 15. ETA-slip risk model (bonus ML)
 | Item | Design |

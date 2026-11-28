@@ -375,7 +375,11 @@ def c_alert_ack(alert_id: str, key: str | None = IK, c: dict = Depends(guard("PO
 
 @app.get("/api/console/metrics")
 def c_metrics(c: dict = Depends(guard("GET /api/console/metrics"))):
-    return _json_safe(service.metrics(db(), c))
+    try:
+        return _json_safe(service.metrics(db(), c))
+    except Exception as e:  # noqa: BLE001 - show the reason on the page instead of a bare 500
+        log.exception("metrics failed")
+        return {"measures": {}, "gates": [], "tiers": [], "section_errors": {"metrics": f"{type(e).__name__}: {e}"[:300]}}
 
 
 def _json_safe(x):
@@ -459,7 +463,7 @@ def i_tick(c: dict = Depends(guard("POST /internal/contention-tick"))):
 
 
 # ------------------------------------------------------------------------------------------- web app (no CloudFront)
-# While CloudFront is unavailable (account verification), API Gateway is the single public entry, as in PayNest:
+# While CloudFront is unavailable (account verification), API Gateway is the single public entry:
 # the gateway also serves the built React app (web_dist/ in the image) with the headers CloudFront would add.
 _SPA = Path(__file__).resolve().parent.parent / "web_dist"
 _COGNITO_DOMAIN = os.environ.get("COGNITO_DOMAIN_URL", "")

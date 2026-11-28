@@ -1,4 +1,4 @@
-"""Our own language-ID model (mentor's suggestion): script check first, then a character n-gram classifier.
+"""Our own language-ID model: script check first, then a character n-gram classifier.
 
 Labels: en, hi (Devanagari), hi-Latn (Hinglish, romanised Hindi), pa (Gurmukhi; romanised Punjabi maps to hi-Latn
 replies, since drivers who type in Latin script read Hinglish). Training data: models/langid_corpus.py

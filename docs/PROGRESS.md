@@ -1,28 +1,44 @@
-# Progress Tracker
+# Progress tracker
 
-**Updated:** 28 Nov 2026 ~09:50 IST · **Deadline:** Sun 29 Nov 23:59 IST
+**Updated:** Sun 29 Nov 2026, 02:00 IST · **Deadline:** Sun 29 Nov 2026, 23:59 IST
 
+## Status
 | Field | Status |
 |---|---|
-| **Current phase** | Build complete locally (M0–M8-prep). **Stopped before any cloud deploy** (user rule). |
-| **Built (phase tags)** | `m0` scaffold · `m1` capacity engine + race proof · `m2` allocator + replay · `m3` gateway · `m4` agent, models, scenario run · `m6` web · `m7` evals · `m8` infra (not applied) |
-| **Verified here** | 126 pytest tests (race 1/10 and 1/50, negative control double-books); scenario run: 0 conflicts, 0 priority violations, 88% without takeover, ends in SHP1015 escalation; golden set 28/28 (v0 26/28); language ID 95.3% held-out; ETA-slip AUC 0.726 vs 0.593; web 8/8 Playwright in Chromium (demo mode) |
-| **Written, not verified here** | FastAPI/Mangum layer, LangGraph wiring, live LLM calls, Presidio, CP-SAT, Postgres path, Cognito triggers, AgentCore wrapper, Terraform (no binaries/network in the build sandbox) |
-| **Blockers** | (1) Run `pip install` + `pytest` + `docker compose up` on your machine (first real run of the unverified layers); (2) AWS ap-south-1 account + Bedrock Haiku access, Neon, Upstash, LangSmith, OpenRouter keys; (3) ROI figures for the readout |
-| **Decisions required from you** | Approve deploying (plan → review → `apply.sh`); confirm the as-built deviations below |
-| **Report** | `docs/BUILD-REPORT.md`: what was built, the evidence for each deliverable, the 9 measures, what is unverified |
-| **Git** | Your initial commit `8f02828` (pushed 28 Nov 09:17) is the root; all phase commits sit on top of it, so pushing is a fast-forward. Bundle: `fde python/docksaarthi-v3.bundle` |
-| **Next action** | Push the phase bundle; run the local stack; fix anything the first real FastAPI/LangGraph run shows; then plan → apply on approval; readout deck |
+| **Phase** | Built, deployed and live on AWS ap-southeast-2 (Sydney). Final testing and submission tidy-up |
+| **Live** | https://xvgvesw11e.execute-api.ap-southeast-2.amazonaws.com (`/driver`, `/console`, `/api/health`) |
+| **Release** | Every push to `main`: checks (pytest, Postgres smoke + system check, web build, Terraform validate, secret scan) → image → DB migrations → Lambda roll → smoke test |
+| **Data** | Supabase Postgres (Sydney), seeded with the 4 Aug 2026 snapshot plus the synthetic Mumbai sites (6 facilities / 32 docks) |
 
-## As-built deviations from the plan (need your OK)
+## Verified
+| Area | Evidence |
+|---|---|
+| Capacity integrity | 50-way race: 1 winner, 0 double claims (SQLite + Postgres, CI and live check); the negative control double-books without the index; integrity queries are empty |
+| Scenario run | Must-show 1–7, ends in the SHP1015 escalation; 0 conflicts, 0 priority-policy violations (`results/scenario_run.json`) |
+| System check (Postgres, CI) | Normal day + 35-truck spike in 4 languages: every truck gets an outcome (booked / approved / ticket); tier-3 tickets carry a hand-off; 8 edge cases pass; turn p95 ≤ 10 s |
+| Live agent (Sydney) | p50 / p95 turn time 2.7 s / 3.7 s; 96% understood by the model; about $0.0006 per turn |
+| Models | Gemini 2.5 Flash 27/28 on the golden set (p50 1.2 s); language ID 95.3% held-out; ETA-slip AUC 0.726 vs 0.593 baseline |
+| Console live | Control room Gantt, FYI, Approvals, Tickets (Take / reply with translation / Close), Conversations with per-turn trace, Data alerts |
+| Security | Cognito trip-bound driver sign-in, deny-by-default RBAC (CI route test), PII masked before the model, secrets in SSM, GitHub OIDC (no AWS keys) |
+
+## Open (in order)
+1. **Metrics tab:** returns 500 live; the same code works locally against the Sydney DB. Response made JSON-safe, per-section isolation added, and tracebacks now reach CloudWatch. Confirm from the next traceback.
+2. Live traffic + portal test runs: `scripts/live_feed.py`, CSV uploads (`evals/samples/portal_test_*.csv`), `scripts/e2e_live.py`.
+3. Model comparison incl. Claude Haiku via OpenRouter (`evals/run.py --compare`) + judge, published to Metrics.
+4. Optional: AgentCore runtime (`AGENTCORE_ENABLED=true`, `agent_mode=agentcore`; OpenRouter works from AgentCore); Geoapify key for real truck routes.
+5. Run `docker compose up --build` once on a clean machine (README Option A).
+6. Change the demo passwords; client readout; demo recording.
+
+## As-built deviations from the original plan
 | Plan | As built | Why |
 |---|---|---|
-| ALTER `appointments` (HELD/EXPIRED statuses, hold columns) | Brief's 18 tables untouched; new `holds` + `slot_claims` tables; bookings use existing statuses | Minimal schema change; the seed's own unique index keeps working; holds never pollute appointments |
-| D4 regrid: 90-min slots from 12:00 | 30-min buffer slot 12:00–12:30, then 90-min slots 12:30–21:30 | The seed's SHP1009 (75 min on D4 at 11:00) overruns to 12:25; the buffer absorbs it without wasting a lane slot |
-| Slot start ≥ planning ETA | A free slot can be entered part-way (start = max(slot start, ETA + buffer, previous truck's tail)) | Your "minimum to no waiting" rule; shown as "starts as soon as you reach the dock" |
-| Changeover 10 min | Overflow-only: the unload may run ≤ 10 min past the block if the next slot is free (flagged *tight*) | Matches the measured 8–13 min turnover without blocking whole slots |
-| Greedy baseline | Greedy + up to 3 transparent repair passes (move an unserved truck first, keep only strictly better plans) | Plain priority greedy left SHP1012 (must leave by 13:30) unserved; FCFS served it |
-| Customer commitment (tier 2) | Window = original slot start + 120 min (CRITICAL) / 180 min (HIGH), in `config/scoring.yaml` | The brief names commitments but gives no number |
-| Contradictory data | DRV007 on two trucks → tier 3 with the engine's options in the hand-off (assisted booking) | Brief p.9 reserves contradictory data for a person |
-| UI: Tailwind + shadcn | Plain CSS variables + small TSX kit | Fewer dependencies, lower build risk |
-| Priority-policy measure | Violation = a lower-priority truck took a block offered to a higher-priority one *while it had other options* | A naive "earlier start" check flagged a truck whose only feasible slot it was |
+| AWS ap-south-1 (Mumbai) | ap-southeast-2 (Sydney) | The account used is region-locked to Sydney by organisation policy |
+| Bedrock Claude Haiku | OpenRouter Gemini 2.5 Flash, backup Claude Haiku via OpenRouter | Bedrock model access was not available on the accounts; models are config-switchable |
+| Agent on AgentCore | Agent in-process in the gateway Lambda; AgentCore role, bucket and deploy script ready | Same code either way (`AGENT_MODE`); in-process keeps the demo reliable |
+| S3 + CloudFront for the web app | The gateway serves the web app through API Gateway | CloudFront awaited account verification; switchable with `enable_cloudfront` |
+| ALTER `appointments` | The brief's 18 tables are untouched; new `holds` + `slot_claims` tables | Minimal schema change; the seed's unique index keeps working |
+| Changeover overflow | 10 min once after the unload, no overflow; `SLOT_OVERRUN` only when the unload itself exceeds the slot | Simpler and matches the measured turnover |
+| Fixed 250 km ETA assumption | Driver-shared location → truck-route ETA (or a labelled estimate); plan on the later of route vs driver ETA | Realistic distances per driver |
+| Pass / fail on each case | Decision confidence 0–100 → auto / FYI / approval / human | Uncertain cases are routed to people, not failed |
+| Greedy baseline | Greedy + up to 3 transparent repair passes; CP-SAT for batches | Plain greedy left a deadline truck unserved |
+| UI: Tailwind + shadcn | Plain CSS variables + a small TSX kit | Fewer dependencies |

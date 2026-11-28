@@ -1,4 +1,4 @@
-// No router library: path matching, like PayNest's App.jsx. /driver (default) and /console.
+// No router library: path matching. /driver (default) and /console.
 import ConsoleApp from './console/ConsoleApp'
 import DriverApp from './driver/DriverApp'
 import { MOCK } from './lib/env'

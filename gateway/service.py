@@ -249,6 +249,11 @@ def tap_release(db: DB, c: dict, hold_id: str) -> dict:
 
 
 def callback(db: DB, c: dict, window: str | None = None) -> dict:
+    open_t = db.query("""SELECT ticket_id, sla_due FROM escalation_tickets WHERE shipment_id = :s AND driver_id = :d
+                         AND status IN ('OPEN', 'TAKEN') ORDER BY sla_due LIMIT 1""",
+                      {"s": c["shipment_id"], "d": c["driver_id"]})
+    if open_t:  # one promise per driver: never replace an earlier call-back time with a later one
+        return {"ticket_id": open_t[0]["ticket_id"], "sla_due": open_t[0]["sla_due"], "existing": True}
     tid = engine.open_ticket(db, c["shipment_id"], "callback_request", {"preferred_window": window}, now_of(db),
                              driver_id=c["driver_id"], tier=0)
     return {"ticket_id": tid}
@@ -641,7 +646,7 @@ def metrics(db: DB, c: dict) -> dict:
 
 
 def ops_breakdown(db: DB) -> dict:
-    """PayNest-style operating view: who decided (system vs people), model calls, slowest turns, escalations."""
+    """Operating view: who decided (system vs people), model calls, slowest turns, escalations."""
     from common.clock import minutes_between
 
     def med(xs):

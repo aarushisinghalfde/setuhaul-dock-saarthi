@@ -1,6 +1,6 @@
 # DockSaarthi web (driver app + operations console)
 
-React 19 + Vite + TypeScript. No router library (path matching like PayNest's `App.jsx`): `/driver` (default) and `/console`.
+React 19 + Vite + TypeScript. No router library (path matching): `/driver` (default) and `/console`.
 
 | Command | What it does |
 |---|---|
@@ -19,7 +19,7 @@ React 19 + Vite + TypeScript. No router library (path matching like PayNest's `A
 ## Design notes
 - Theme: deep teal header band `#1F3B38`, sage-teal accent `#3F8A84`, Noto Sans (+ Devanagari, Gurmukhi), Manrope headings,
   dark mode via `prefers-color-scheme`, 44 px targets, focus rings, reduced motion. Plain CSS variables (`src/styles.css`).
-- **Deviation from UI-SPEC:** no Tailwind/shadcn. Fewer dependencies and build risk; the PayNest components (Page, Card, Note,
+- **No Tailwind/shadcn:** Fewer dependencies and build risk; the small UI kit components (Page, Card, Note,
   Tile, StatStrip, Panel, Bars, Table, River, Trail) are ported to small TSX components in `src/ui/kit.tsx`.
 - The access token is kept in memory only; every POST sends an `Idempotency-Key`; errors are RFC 7807.
 - Server text is rendered as text (no `dangerouslySetInnerHTML`); chat bubbles use `dir="auto"` for mixed scripts.

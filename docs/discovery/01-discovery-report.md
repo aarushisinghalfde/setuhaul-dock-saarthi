@@ -21,10 +21,8 @@ Status: **DRAFT for approval.** No code has been written. · As of: Fri 27 Nov 2
 | Item | Finding |
 |---|---|
 | Project type | **Greenfield.** There's no repo yet, only the data package. |
-| Reusable code | **Kiosk reference repo** `github.com/sameerzz/kiosk-agent-core`, the class pattern: Cognito → `gradio_app.py` → `api.py` (sessions/history in Redis) → `agent.py` → `tools.py` (closures carry the verified `sub`) → `database.py`. Reusing it saves the most time and matches what is graded. |
 | This cloud workspace | Python 3.13, Node 22, git, docker. **Package installs are blocked** (network off): no boto3, Strands, AgentCore SDK, LangSmith, OR-Tools. It can write docs and run pure-Python logic and tests only. |
 | AgentCore runtime constraint | The post-read lists **Python 3.13 instead of 3.12** as a known deploy failure, so pin **3.12**. The zip limit is 250 MB. Inbound auth is IAM (backend) plus Cognito JWT (customer). |
-| AWS | Your class Cognito pool exists (eu-north-1, `kiosk-user-pool`). Credentials, region choice and budget are **unknown**. |
 | Unknowns | Where the code will be built and run (your laptop or this workspace with network on); LLM provider (class used OpenRouter); LangSmith key; solo or group. |
 
 **Critical unknown:** the build has to happen somewhere that can install packages and reach AWS. That is either your computer (connect a folder in the desktop app so I can work there) or this workspace with network access turned on.
@@ -69,7 +67,7 @@ Fewer coordinator touches per exception, zero conflicting promises, less driver 
 ### 1.5 Success metrics (defined before building)
 Each metric gets a metric card (numerator, denominator, source, window). Baselines are not invented: they are collected from the scripted scenario set, a "before" run without guardrails versus the final system.
 
-| # | Metric (from the brief's measures and course lenses) | Formula | Target | Lens |
+| # | Metric (from the brief's measures ) | Formula | Target | Lens |
 |---|---|---|---|---|
 | M1 | Conflicting or duplicate allocations | active bookings overlapping in time on one dock, ÷ booking attempts | **0** (integrity test) | Outcome |
 | M2 | Options later found infeasible | options failing re-check at confirm ÷ options confirmed | 0 shown-as-confirmed; failures handled gracefully | Decision |
@@ -98,27 +96,27 @@ Each metric gets a metric card (numerator, denominator, source, window). Baselin
 10. **Four live shipments have no booking.**
 
 **What the 2 unique indexes don't cover:** time overlap, compatibility and weight, dock events, hold expiry, stale ETAs, driver/vehicle conflicts, dedupe.
-**Approach (per Sameer):** don't spend time cleaning the data. Build guards that **detect and handle** these defects at runtime, and present 2–3 of them as "found → guarded".
+**Approach:** don't spend time cleaning the data. Build guards that **detect and handle** these defects at runtime, and present 2–3 of them as "found → guarded".
 
 ### 1.7 Assumption register
 | # | Assumption | Importance | Confidence | How to validate | If wrong |
 |---|---|---|---|---|---|
-| A1 | 5 coordinators are always available | Med | Confirmed by mentor | — | Escalation SLA changes |
-| A2 | Jaipur DC is SetuHaul-owned (auto-book); a third-party site needs email confirmation with a 30-minute expiry | High | Mentor suggestion | Your choice | Pending-confirmation flow changes |
+| A1 | 5 coordinators are always available | Med | Assumption | — | Escalation SLA changes |
+| A2 | Jaipur DC is SetuHaul-owned (auto-book); a third-party site needs email confirmation with a 30-minute expiry | High | Assumption | Your choice | Pending-confirmation flow changes |
 | A3 | Gate to dock is 10 minutes (config per facility) | Low | Low | Config value | Buffer math shifts |
 | A4 | Slot length is fixed at 60/90 minutes, but feasibility uses the real unload duration plus a 10-minute changeover | High | Med | Scenario replay | Overbooking spills |
 | A5 | Vague ETA: ask once; if still a range, plan on the late end plus a buffer based on confidence | High | Med | Scenario M7 | Missed slots or wasted capacity |
-| A6 | Driver silent: 2 nudges (10 minutes normally, 5 in a spike), then a ticket | Med | Mentor | — | Stuck threads |
+| A6 | Driver silent: 2 nudges (10 minutes normally, 5 in a spike), then a ticket | Med | Assumption | — | Stuck threads |
 | A7 | No live GPS (the brief); a GPS/FASTag ETA is a P2 idea | Med | High | — | — |
 | A8 | Scale: design for 6 facilities, 32 docks and 35 messages per 30 minutes; test on the snapshot plus synthetic spikes | Med | High | Load test | — |
-| A9 | Adding synthetic data is allowed; keep the schema changes minimal | Med | Mentor | — | — |
+| A9 | Adding synthetic data is allowed; keep the schema changes minimal | Med | Assumption | — | — |
 
 ### 1.8 Edge cases and intended answers
 | Case | Seed | Intended behaviour |
 |---|---|---|
 | Ask-only (no booking) | THR011 | Show options, hold nothing, say clearly that nothing is booked |
 | Missing facts | THR003, THR010 | Ask one targeted question; for THR010 the backend narrows it (DRV004 is already in the yard with SHP1004, so SHP1020 is likely) |
-| "I'm on time" | (mentor's bug) | Next-best-action = acknowledge, no tool call |
+| "I'm on time" | (common failure) | Next-best-action = acknowledge, no tool call |
 | Rules narrow the options | SHP1010/1015/1016 | Reefer only D5; >25,000 kg only D6; dock events applied |
 | Several trucks, few slots | SHP1006/1012/1013/1014 | 5-minute batch, scored; CRITICAL can win; a pending low-confidence hold can lose |
 | The world changes mid-chat | APT1008, THR009 | Re-check at confirm; the option vanished, so re-offer; deduplicate retried messages |
@@ -129,26 +127,6 @@ Each metric gets a metric card (numerator, denominator, source, window). Baselin
 | Late start after 21:00 | RULE005 | Needs human approval |
 | Confirmation failure | OM004 | Treat as unconfirmed; escalate |
 
-### 1.9 What the course expects (grading signals)
-- **Solution weighs more than problem.** Show the problem in about 2 minutes of a roughly 10-minute presentation.
-- **Must show:**
-  - authentication and authorization (no cross-customer leaks);
-  - idempotency;
-  - the right tool at the right time;
-  - **3–4 real failures** → observed in LangSmith → turned into an eval → turned into a guardrail, shown as a journey;
-  - eval rubrics with the reasoning behind them;
-  - an HLD with L1 and L2 diagrams;
-  - **a custom dashboard**.
-- **Scheduling must be deterministic** (rules, a heuristic or a solver). Letting the LLM pick slots gets "negative marks". A tiny ML model (for example, ETA-slip risk) is a bonus.
-- **Course vocabulary to reuse:**
-  - five lenses (input / trajectory / decision / dependency / outcome);
-  - the ideal path per scenario;
-  - judge vs code checks, online vs offline;
-  - metric cards;
-  - IAM for the backend and Cognito for the driver;
-  - the 7 hardening layers;
-  - cost per resolved case;
-  - a forced sequence (checkpoints in code) over prompt-only rules.
 
 ### 1.10 Where I'm pushing back on the checklist
 1. **RAG / RAGAS (faithfulness, recall, precision, MRR):** nothing in this problem needs retrieval. All facts are structured database rows; the brief says capacity is a structured decision. RAG hasn't been taught yet either. Adding it costs time and invents a problem. **Option:** a small, clearly justified "policy & SOP Q&A" retrieval (facility rules, driver FAQs) evaluated with RAGAS. That's the only honest place it fits. I'll ask you to decide.

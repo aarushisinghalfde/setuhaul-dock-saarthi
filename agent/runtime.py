@@ -1,8 +1,8 @@
 """Agent entry points.
 
 - `handle_message(...)`: in-process call used by the gateway locally and by tests/scenarios.
-- AgentCore: `app` (BedrockAgentCoreApp) with `@app.entrypoint`, deployed by scripts/deploy_agent.sh (class zip
-  pattern, Python 3.12). The gateway invokes it with the verified driver/trip from the JWT; the payload never
+- AgentCore: `app` (BedrockAgentCoreApp) with `@app.entrypoint`, deployed by scripts/deploy_agent.sh (zip package,
+  Python 3.12). The gateway invokes it with the verified driver/trip from the JWT; the payload never
   carries IDs chosen by the model. Unverified here: bedrock_agentcore SDK is not installed in this sandbox.
 """
 from __future__ import annotations
@@ -45,6 +45,10 @@ try:  # AgentCore Runtime wrapper (only present in the deployed image)
 
             return {"reply": "pong", "warm": warm_up(force=True)}
         # driver_id / shipment_id come from the gateway's verified JWT claims, never from user text
+        missing = [k for k in ("driver_id", "shipment_id", "text") if not payload.get(k)]
+        if missing:  # e.g. a console test with {"prompt": ...}: say what is expected instead of a bare 500
+            return {"error": "bad_request", "missing": missing,
+                    "expected": {"driver_id": "DRV013", "shipment_id": "SHP1013", "text": "reaching 11:20"}}
         return handle_message(DB(), payload["driver_id"], payload["shipment_id"], payload["text"],
                               now=payload.get("now"), external_id=payload.get("message_id"),
                               pii_extra=payload.get("pii_extra"))

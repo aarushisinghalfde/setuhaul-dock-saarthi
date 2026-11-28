@@ -1,4 +1,4 @@
-/* DockSaarthi: calm, minimal. Deep teal header band, sage-teal accent (UI-SPEC §2). */
+/* DockSaarthi: calm, minimal. Deep teal header band, sage-teal accent. */
 :root {
   --canvas: #F4F7F6; --card: #FFFFFF; --ink: #22302E; --muted: #6F7E7B; --line: #E3EAE8;
   --band: #1F3B38; --band-ink: #E8F1EF; --accent: #3F8A84; --accent-soft: #E4F1EF;
@@ -35,7 +35,7 @@ input, textarea, select { font: inherit; color: var(--ink); background: var(--ca
 input:focus, textarea:focus, select:focus { border-color: var(--accent); outline: none; }
 label { display: block; font-size: .82rem; color: var(--muted); margin: .7rem 0 .25rem; }
 
-/* Page frame (PayNest Page pattern): header band + content */
+/* Page frame: header band + content */
 .band { background: var(--band); color: var(--band-ink); }
 .band .inner { max-width: 1240px; margin: 0 auto; padding: 1rem 1.25rem .4rem; }
 .band .brand { display: flex; align-items: center; gap: .6rem; font-family: var(--head); font-weight: 700; font-size: 1.05rem; }
@@ -137,3 +137,4 @@ tr.clickable { cursor: pointer; } tr.clickable:hover td { background: var(--acce
 .cols3 { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: .8rem; }
 @media (max-width: 900px) { .cols3 { grid-template-columns: 1fr; } }
 td button, td .btn { white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+.search { min-width: 240px; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 8px; font: inherit; }

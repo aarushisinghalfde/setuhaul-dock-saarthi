@@ -322,6 +322,14 @@ def cancelled(st: dict) -> dict:
 
 
 def callback(st: dict) -> dict:
+    # A driver who already has an open ticket ("jaldi karo", "call me") must get the SAME promise again, never a new
+    # ticket with a later SLA. Repeat the earliest open commitment; the console shows the nudge on that ticket.
+    open_t = st["db"].query("""SELECT ticket_id, sla_due FROM escalation_tickets
+                               WHERE shipment_id = :s AND driver_id = :d AND status IN ('OPEN', 'TAKEN')
+                               ORDER BY sla_due LIMIT 1""", {"s": st["shipment_id"], "d": st["driver_id"]})
+    if open_t:
+        st["ticket_id"] = open_t[0]["ticket_id"]
+        return _reply(st, "callback_ok", sla=open_t[0]["sla_due"][11:16], ticket=open_t[0]["ticket_id"])
     tid = engine.open_ticket(st["db"], st["shipment_id"], "callback_request", _handoff(st), st["now"],
                              driver_id=st["driver_id"], tier=0)
     st["ticket_id"] = tid

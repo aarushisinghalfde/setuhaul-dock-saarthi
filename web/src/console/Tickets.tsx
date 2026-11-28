@@ -9,11 +9,13 @@ import { Card, ErrorNote, LangChip, Note, Panel, Table } from '../ui/kit'
 export default function Tickets() {
   const [rows, setRows] = useState<Ticket[]>([])
   const [open, setOpen] = useState<string | null>(null)
+  const [q, setQ] = useState('')
+  const match = (r: any) => !q.trim() || JSON.stringify(r).toLowerCase().includes(q.trim().toLowerCase())
   useEffect(() => poll(() => get<Ticket[]>('/api/console/tickets').then(setRows), 3000), [])
   return (
     <>
-      <Card title="Tickets" right={<span className="small muted">tier 3 = human; callbacks are low priority</span>}>
-        <Table rows={rows} onRow={r => setOpen(r.ticket_id)} empty="No tickets." cols={[
+      <Card title="Tickets" right={<input className="search" placeholder="Search ticket, trip, reason…" value={q} onChange={e => setQ(e.target.value)} />}>
+        <Table rows={rows.filter(match)} onRow={r => setOpen(r.ticket_id)} empty="No tickets." cols={[
           { h: 'Priority', c: r => <span className={`chip ${r.priority === 'URGENT' || r.priority === 'HIGH' ? 'bad' : r.priority === 'LOW' ? 't0' : 't2'}`}>{r.priority}</span> },
           { h: 'Reason', c: r => r.reason_code.replace(/_/g, ' ') }, { h: 'Shipment', c: r => r.shipment_id },
           { h: 'Lang', c: r => <LangChip lang={r.driver_lang} /> }, { h: 'Status', c: r => r.status },

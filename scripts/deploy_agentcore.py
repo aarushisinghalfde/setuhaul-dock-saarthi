@@ -1,4 +1,4 @@
-"""Package the agent and create/update the AgentCore Runtime (class zip pattern, ADR-006). Run by release.yml.
+"""Package the agent and create/update the AgentCore Runtime (zip package, ADR-006). Run by release.yml.
 
     python -m scripts.deploy_agentcore --version v0.4.0 [--bucket B --role ARN] [--dry-run]
 

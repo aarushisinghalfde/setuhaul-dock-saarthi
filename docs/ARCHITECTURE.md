@@ -113,7 +113,7 @@ Each is shown in the console's **Data alerts** with how it is guarded at runtime
 ## 8. Key choices (see ADRs)
 | Choice | Why |
 |---|---|
-| Deterministic engine, LLM only for language | Mentors' rule; integrity has to be provable, not probable |
+| Deterministic engine, LLM only for language | Brief p.3/p.9: the agent never decides capacity; integrity has to be provable, not probable |
 | Unique-index claims over application locks | The database enforces it, even under concurrency or bugs |
 | Lambda + API Gateway + Supabase | Pay-per-use for a pilot; Postgres for transactions and indexes |
 | OpenRouter (Gemini Flash primary) | Bedrock was blocked by account verification. Models are config-switchable (`config/models.yaml`, runtime flags) |

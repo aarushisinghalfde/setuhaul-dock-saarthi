@@ -155,7 +155,7 @@ data "aws_ecr_image" "gateway_latest" {
 }
 
 locals {
-  # Public URL of the app: CloudFront when enabled, otherwise API Gateway serves the web app and the API (PayNest).
+  # Public URL of the app: CloudFront when enabled, otherwise API Gateway serves the web app and the API.
   public_url = var.cloudfront_enabled ? module.web[0].spa_url : module.api.api_endpoint
 
   gateway_image_uri = var.gateway_image_uri != "" ? var.gateway_image_uri : "${module.ecr.repository_url}@${data.aws_ecr_image.gateway_latest[0].image_digest}"

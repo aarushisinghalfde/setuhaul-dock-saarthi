@@ -22,8 +22,8 @@ DockSaarthi lets **late truck drivers** (English, Hindi, Hinglish, Punjabi) repo
 ## 2. Principles
 | # | Principle | Source |
 |---|---|---|
-| P1 | The LLM talks, extracts and explains. **It never decides capacity, ranks slots, sets tiers or writes bookings** | Brief p.3/p.9; mentor 10-04, 11-12 |
-| P2 | Coordinator tool first, agent second (one capacity engine for both) | Mentor 11-05 |
+| P1 | The LLM talks, extracts and explains. **It never decides capacity, ranks slots, sets tiers or writes bookings** | Brief p.3/p.9 |
+| P2 | Coordinator tool first, agent second (one capacity engine for both) | Brief p.9 (decision support for coordinators) |
 | P3 | Sequence is enforced in code (LangGraph), not in prompts | 10-27 |
 | P4 | Identity comes from the verified token; tools are closed over it | 10-08, 11-04 |
 | P5 | Database-level integrity, proved by a race test with a negative control | Brief deliverable 5 |
@@ -68,7 +68,7 @@ flowchart LR
 ## 5. Containers and responsibilities
 | Container | Responsibility | Must never |
 |---|---|---|
-| **React SPA** (`/driver`, `/console`): **see `UI-SPEC.md`** (PayNest web patterns reused, improved) | Mobile chat with tap cards, language chips, "Request a call"; console: dock Gantt, approvals, tickets, assisted booking, alerts, metrics | Hold AWS keys; store tokens in localStorage |
+| **React SPA** (`/driver`, `/console`): see `web/README.md` | Mobile chat with tap cards, language chips, "Request a call"; console: dock Gantt, approvals, tickets, assisted booking, alerts, metrics | Hold AWS keys; store tokens in localStorage |
 | **Gateway (FastAPI on Lambda, container image)** | **Presidio PII masking (custom Indian recognizers), own language-ID model,** auth, RBAC, trip gate re-check, dedupe, rate limits, tap/approval/booking endpoints, events feed, internal read API, audit emit, tier classification | Trust client or agent for identity/scope |
 | **Capacity engine** (Python package in the gateway) | Feasibility, occupancy/claims, holds/expiry, CP-SAT + greedy allocator, swap, exception tiers, data alerts, clock, **ETA-slip risk model** (logistic regression; adjusts the planning buffer only) | Import LLM code |
 | **Agent (LangGraph on AgentCore)** | Understand → route → clarify → present options → respond; i18n wording; read tools only | Write, rank, tier, or state facts that aren't in tool output |
@@ -158,7 +158,7 @@ LLM extracts details into an editable form → engine top 3 → LLM explains + d
 | Env | How | When |
 |---|---|---|
 | **Local** | docker-compose (all services + local token issuer + scheduler loop) | All development and evaluation (gate to proceed) |
-| **AWS ap-south-1** | Terraform (S3 state + lockfile): Cognito, S3+CloudFront, API GW + Lambda, EventBridge, CloudWatch, SSM, Budgets. Agent via the class zip → S3 → AgentCore script | Only after local gates pass |
+| **AWS ap-south-1** | Terraform (S3 state + lockfile): Cognito, S3+CloudFront, API GW + Lambda, EventBridge, CloudWatch, SSM, Budgets. Agent via a zip → S3 → AgentCore script | Only after local gates pass |
 | External | Neon, Upstash, LangSmith, OpenRouter; Bedrock (Haiku) in-region | — |
 
 ## 11. Decision index

@@ -1,5 +1,5 @@
 # IAM role + artifact bucket for the AgentCore Runtime. The runtime itself is created/updated by
-# scripts/deploy_agent.sh (class zip pattern, ADR-006), not by Terraform.
+# scripts/deploy_agent.sh (zip package, ADR-006), not by Terraform.
 # UNCERTAIN: exact service principal/conditions for AgentCore Runtime; verify against current AWS docs before apply.
 
 resource "aws_s3_bucket" "artifacts" {

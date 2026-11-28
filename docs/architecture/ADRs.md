@@ -3,7 +3,7 @@
 Format: Context · Options · Decision · Justification · Trade-offs · Consequences. Status: **Accepted (pending final approval gate)** unless noted.
 
 ## ADR-001: The LLM never allocates; the deterministic capacity engine decides
-- **Context:** The brief (p.3, p.9) and the mentor (negative marks if AI picks the slot). Many rules interact.
+- **Context:** The brief (p.3, p.9): the agent never decides capacity or ranking. Many rules interact.
 - **Options:** (a) LLM chooses; (b) LLM ranks engine options; (c) engine decides, LLM talks/explains.
 - **Decision:** (c).
 - **Justification:** Correctness, auditability, testability.
@@ -36,15 +36,15 @@ Format: Context · Options · Decision · Justification · Trade-offs · Consequ
 - **Decision:** `exceptions.yaml` rules. The LLM safety flag can only escalate.
 - **Consequences:** Tier accuracy eval at 100%. Tier-2 approvals and tier-3 hand-off.
 
-## ADR-006: LangChain + LangGraph agent on AgentCore (class zip deploy)
+## ADR-006: LangChain + LangGraph agent on AgentCore (zip deploy)
 - **Options:** Strands; plain loop; LangGraph; agent in Lambda.
 - **Decision:** LangGraph (sequence in code), AgentCore runtime (Python 3.12), zip → S3 via script.
-- **Justification:** Course alignment; enforced order.
+- **Justification:** Enforced stage order.
 - **Trade-offs:** One non-Terraform deploy step.
 - **Consequences:** In-Lambda fallback flag if AgentCore blocks.
 
 ## ADR-007: No RAG
-- **Context:** All facts are structured rows. The PayNest template says a vector store is only for searchable knowledge.
+- **Context:** All facts are structured rows. A vector store only helps for searchable free-text knowledge.
 - **Decision:** SQL tools only. Policy answers come from `facility_rules`.
 - **Consequences:** Faithfulness is evaluated against tool output, with no retrieval metrics.
 
@@ -71,13 +71,13 @@ Format: Context · Options · Decision · Justification · Trade-offs · Consequ
 
 ## ADR-012: PII: minimisation + Presidio with our Indian custom recognizers, in the gateway Lambda container
 - **Status:** Accepted 27 Nov 19:30.
-- **Options:** regex only; Presidio on Lambda (container); Presidio on EC2; separate PII Lambda; fine-tuned own PII model (the mentor's "best" approach, roadmap: too heavy for the timeline).
+- **Options:** regex only; Presidio on Lambda (container); Presidio on EC2; separate PII Lambda; fine-tuned own PII model (roadmap: too heavy for the timeline).
 - **Why Lambda container:** free tier, no server to patch, CloudWatch; cold start covered by warmers. EC2 rejected (cost, patching, single server).
 - **Decision:** Tools return no PII. Mask driver input before the LLM and telemetry. Raw text only in the DB.
 - **Consequences:** PII leak gate = 0.
 
 ## ADR-014: Own language-ID model; LLM for translation
-- **Context:** Mentor: detect language deterministically, no LLM call per turn. Script rules can't tell romanised Hinglish from English.
+- **Context:** Detect language deterministically, no LLM call per turn. Script rules can't tell romanised Hinglish from English.
 - **Options:** script rules only; pretrained fastText LID; **own char n-gram classifier**; own translation model (IndicTrans2 on GPU).
 - **Decision:** script rules as a fast first check, then **our own sklearn char n-gram classifier** (en/hi/hi-Latn/pa, <1 MB, in the gateway). **Translation by the existing LLM**; facts always come from i18n templates. IndicTrans2 on the roadmap.
 - **Consequences:** model trained on seeded + hand-written samples (labelled as such); accuracy + confusion-matrix eval (L13); bonus-ML story alongside the ETA-slip model.
@@ -104,7 +104,7 @@ Format: Context · Options · Decision · Justification · Trade-offs · Consequ
 - **Evidence:** `results/replay.json`: CRITICAL wait 55 → 0 min, priority-weighted wait −38% (seed); 33 vs 32 served and 0 vs 1 high-priority unserved (35-truck spike).
 
 ## ADR-018: Plain CSS variables instead of Tailwind + shadcn
-- **Decision:** one stylesheet with the UI-SPEC tokens and a small TSX kit ported from PayNest.
+- **Decision:** one stylesheet with shared design tokens and a small TSX kit.
 - **Justification:** fewer dependencies and build risk; identical look; dark mode via `prefers-color-scheme`.
 
 ## ADR-019: Demo mode replays recorded engine output

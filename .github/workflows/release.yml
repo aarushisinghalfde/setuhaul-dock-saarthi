@@ -33,7 +33,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   agent:
-    # The driver agent on AgentCore Runtime (class zip pattern, ADR-006). Redeployed only when its code changed
+    # The driver agent on AgentCore Runtime (zip package, ADR-006). Redeployed only when its code changed
     # (content hash of what goes in the zip). If this job fails the gateway still releases and runs turns
     # in-process (agent_client fallback), so a broken agent never takes chat down.
     needs: checks
