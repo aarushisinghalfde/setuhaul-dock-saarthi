@@ -1,30 +1,61 @@
 name: CI
-on: [push, pull_request]
+# Phase-aware: each phase lands as one squash commit on main (tagged m0, m1, m2 ...; tags are markers, not
+# triggers). Jobs for parts that have not landed yet (web/, infra/terraform/) skip instead of failing.
+on:
+  push:
+    branches: [main, "feat/**", "fix/**", "ci/**"]
+  pull_request:
+
 jobs:
   python:
     runs-on: ubuntu-latest
+    env: {LLM_FAKE: "1", PRESIDIO_ENABLED: "0", AUTH_MODE: local}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12", cache: pip}
-      - run: pip install -r requirements-dev.txt
-      - run: ruff check .
-      - run: pytest -m "not slow"
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Lint
+        run: ruff check .
+      - name: Unit, integration and race tests (incl. negative control)
+        run: pytest -m "not slow" -q
+      - name: Integrity evidence on a fresh seed
+        run: |
+          python -m scripts.load_seed
+          python -m scripts.evidence
+      - name: Allocator replay (FCFS vs greedy vs CP-SAT)
+        run: python -m scripts.replay
+      - uses: actions/upload-artifact@v4
+        with: {name: results, path: results/}
+
   web:
     runs-on: ubuntu-latest
-    defaults: {run: {working-directory: web}}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - id: has
+        run: if [ -f web/package.json ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "web/ not in this phase, skipped"; fi
+      - if: steps.has.outputs.ok == 'true'
+        uses: actions/setup-node@v4
         with: {node-version: "20"}
-      - run: npm ci || npm install
-      - run: npm run build
+      - if: steps.has.outputs.ok == 'true'
+        working-directory: web
+        run: (npm ci || npm install) && npm run build
+
   terraform:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
-      - run: terraform -chdir=infra/terraform init -backend=false && terraform -chdir=infra/terraform validate
+      - id: has
+        run: if [ -f infra/terraform/main.tf ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "infra/ not in this phase, skipped"; fi
+      - if: steps.has.outputs.ok == 'true'
+        uses: hashicorp/setup-terraform@v3
+      - if: steps.has.outputs.ok == 'true'
+        name: fmt + validate (no backend, nothing applied)
+        run: |
+          terraform -chdir=infra/terraform fmt -check -recursive
+          terraform -chdir=infra/terraform init -backend=false
+          terraform -chdir=infra/terraform validate
+
   secrets:
     runs-on: ubuntu-latest
     steps:
