@@ -375,7 +375,24 @@ def c_alert_ack(alert_id: str, key: str | None = IK, c: dict = Depends(guard("PO
 
 @app.get("/api/console/metrics")
 def c_metrics(c: dict = Depends(guard("GET /api/console/metrics"))):
-    return service.metrics(db(), c)
+    return _json_safe(service.metrics(db(), c))
+
+
+def _json_safe(x):
+    """Metrics mixes DB rows and result files: make it strict-JSON (NaN/inf -> null, Decimal/dates -> str/float)."""
+    import json
+    import math
+
+    def clean(v):
+        if isinstance(v, float):
+            return v if math.isfinite(v) else None
+        if isinstance(v, dict):
+            return {str(k): clean(i) for k, i in v.items()}
+        if isinstance(v, list | tuple | set):
+            return [clean(i) for i in v]
+        return v
+
+    return clean(json.loads(json.dumps(x, default=lambda o: float(o) if type(o).__name__ == "Decimal" else str(o))))
 
 
 @app.get("/api/console/notifications")
