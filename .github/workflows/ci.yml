@@ -23,8 +23,10 @@ jobs:
         run: |
           python -m scripts.load_seed
           python -m scripts.evidence
-      - name: Allocator replay (FCFS vs greedy vs CP-SAT)
-        run: python -m scripts.replay
+      - name: Allocator replay (FCFS vs greedy vs CP-SAT; loads the synthetic 6-facility network + 35-truck spike first)
+        run: |
+          python -m generator.generate
+          python -m scripts.replay
       - name: Scenario run (must-show 1-7) and golden-set evals
         run: |
           python -m scenarios.run

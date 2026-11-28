@@ -38,7 +38,10 @@ CHECKS = {
     "DockSaarthi booking over the dock's weight limit": """
         SELECT a.appointment_id FROM appointments a JOIN shipments sh USING (shipment_id)
         JOIN appointment_slots s ON s.slot_id = a.slot_id JOIN docks d ON d.dock_id = s.dock_id
-        WHERE a.booking_source <> 'PLANNER' AND a.is_current = 1 AND sh.load_weight_kg > d.max_vehicle_weight_kg""",
+        WHERE a.is_current = 1 AND sh.load_weight_kg > d.max_vehicle_weight_kg
+          -- only bookings DockSaarthi made; the seed's own overweight booking (APT1014A) is a data alert, not ours
+          AND EXISTS (SELECT 1 FROM audit_log l WHERE l.entity = a.appointment_id
+                      AND l.action IN ('booking_confirmed', 'booking_swapped'))""",
 }
 
 
