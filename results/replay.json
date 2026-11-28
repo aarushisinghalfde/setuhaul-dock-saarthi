@@ -1,0 +1,228 @@
+{
+  "seed_contention": {
+    "fcfs": {
+      "metrics": {
+        "requests": 6,
+        "served": 6,
+        "unserved": 0,
+        "unserved_high_priority": 0,
+        "avg_wait_min": 21.7,
+        "max_wait_min": 55.0,
+        "priority_weighted_wait": 370.0,
+        "needs_approval": 0,
+        "lane_used_by_normal": 0,
+        "idle_dock_min": 50.0,
+        "critical_wait_min": 55.0
+      },
+      "solve_ms": 10.7,
+      "note": "",
+      "picks": [
+        {
+          "shipment_id": "SHP1013",
+          "priority": "NORMAL",
+          "dock": "D1",
+          "start": "11:40",
+          "wait_min": 0
+        },
+        {
+          "shipment_id": "SHP1012",
+          "priority": "NORMAL",
+          "dock": "D2",
+          "start": "11:20",
+          "wait_min": 0
+        },
+        {
+          "shipment_id": "SHP1006",
+          "priority": "HIGH",
+          "dock": "D2",
+          "start": "12:15",
+          "wait_min": 45
+        },
+        {
+          "shipment_id": "SHP1016",
+          "priority": "HIGH",
+          "dock": "D6",
+          "start": "12:40",
+          "wait_min": 30
+        },
+        {
+          "shipment_id": "SHP1014",
+          "priority": "CRITICAL",
+          "dock": "D4",
+          "start": "12:30",
+          "wait_min": 55
+        },
+        {
+          "shipment_id": "SHP1017",
+          "priority": "LOW",
+          "dock": "D1",
+          "start": "13:25",
+          "wait_min": 0
+        }
+      ]
+    },
+    "greedy": {
+      "metrics": {
+        "requests": 6,
+        "served": 6,
+        "unserved": 0,
+        "unserved_high_priority": 0,
+        "avg_wait_min": 25.8,
+        "max_wait_min": 80.0,
+        "priority_weighted_wait": 230.0,
+        "needs_approval": 0,
+        "lane_used_by_normal": 0,
+        "idle_dock_min": 35.0,
+        "critical_wait_min": 0.0
+      },
+      "solve_ms": 12.4,
+      "note": "",
+      "picks": [
+        {
+          "shipment_id": "SHP1012",
+          "priority": "NORMAL",
+          "dock": "D1",
+          "start": "11:20",
+          "wait_min": 0
+        },
+        {
+          "shipment_id": "SHP1014",
+          "priority": "CRITICAL",
+          "dock": "D2",
+          "start": "11:35",
+          "wait_min": 0
+        },
+        {
+          "shipment_id": "SHP1006",
+          "priority": "HIGH",
+          "dock": "D1",
+          "start": "12:15",
+          "wait_min": 45
+        },
+        {
+          "shipment_id": "SHP1016",
+          "priority": "HIGH",
+          "dock": "D6",
+          "start": "12:40",
+          "wait_min": 30
+        },
+        {
+          "shipment_id": "SHP1013",
+          "priority": "NORMAL",
+          "dock": "D2",
+          "start": "13:00",
+          "wait_min": 80
+        },
+        {
+          "shipment_id": "SHP1017",
+          "priority": "LOW",
+          "dock": "D1",
+          "start": "13:25",
+          "wait_min": 0
+        }
+      ]
+    },
+    "cpsat": {
+      "metrics": {
+        "requests": 6,
+        "served": 6,
+        "unserved": 0,
+        "unserved_high_priority": 0,
+        "avg_wait_min": 25.8,
+        "max_wait_min": 80.0,
+        "priority_weighted_wait": 230.0,
+        "needs_approval": 0,
+        "lane_used_by_normal": 0,
+        "idle_dock_min": 35.0,
+        "critical_wait_min": 0.0
+      },
+      "solve_ms": 12.6,
+      "note": "ortools not installed: greedy fallback",
+      "picks": [
+        {
+          "shipment_id": "SHP1012",
+          "priority": "NORMAL",
+          "dock": "D1",
+          "start": "11:20",
+          "wait_min": 0
+        },
+        {
+          "shipment_id": "SHP1014",
+          "priority": "CRITICAL",
+          "dock": "D2",
+          "start": "11:35",
+          "wait_min": 0
+        },
+        {
+          "shipment_id": "SHP1006",
+          "priority": "HIGH",
+          "dock": "D1",
+          "start": "12:15",
+          "wait_min": 45
+        },
+        {
+          "shipment_id": "SHP1016",
+          "priority": "HIGH",
+          "dock": "D6",
+          "start": "12:40",
+          "wait_min": 30
+        },
+        {
+          "shipment_id": "SHP1013",
+          "priority": "NORMAL",
+          "dock": "D2",
+          "start": "13:00",
+          "wait_min": 80
+        },
+        {
+          "shipment_id": "SHP1017",
+          "priority": "LOW",
+          "dock": "D1",
+          "start": "13:25",
+          "wait_min": 0
+        }
+      ]
+    }
+  },
+  "synthetic_spike": {
+    "fcfs": {
+      "requests": 35.0,
+      "served": 32.0,
+      "unserved": 3.0,
+      "unserved_high_priority": 1.0,
+      "priority_weighted_wait": 7962.5,
+      "needs_approval": 8.0,
+      "lane_used_by_normal": 0.0,
+      "idle_dock_min": 350.0,
+      "critical_wait_min": 325.0,
+      "solve_ms": 36.3,
+      "avg_wait_min": 170.9
+    },
+    "greedy": {
+      "requests": 35.0,
+      "served": 33.0,
+      "unserved": 2.0,
+      "unserved_high_priority": 0.0,
+      "priority_weighted_wait": 6207.5,
+      "needs_approval": 8.0,
+      "lane_used_by_normal": 0.0,
+      "idle_dock_min": 330.0,
+      "critical_wait_min": 0.0,
+      "solve_ms": 42.1,
+      "avg_wait_min": 160.0
+    },
+    "cpsat": {
+      "requests": 35.0,
+      "served": 33.0,
+      "unserved": 2.0,
+      "unserved_high_priority": 0.0,
+      "priority_weighted_wait": 6207.5,
+      "needs_approval": 8.0,
+      "lane_used_by_normal": 0.0,
+      "idle_dock_min": 330.0,
+      "critical_wait_min": 0.0,
+      "solve_ms": 46.2,
+      "avg_wait_min": 160.0
+    }
+  }
+}
