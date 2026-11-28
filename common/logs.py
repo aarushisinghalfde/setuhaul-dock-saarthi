@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextvars
 import json
 import logging
+import os
 import sys
 import time
 import uuid
@@ -32,10 +33,12 @@ class JsonFormatter(logging.Formatter):
 def get_logger(name: str) -> logging.Logger:
     logger = logging.getLogger(name)
     if not logger.handlers:
-        handler = logging.StreamHandler(sys.stdout)
+        # stderr: CloudWatch captures it the same as stdout, and CLI scripts keep stdout for their results
+        # (so `python -m evals.run ... 2>$null` shows only the report). LOG_LEVEL=WARNING quiets it further.
+        handler = logging.StreamHandler(sys.stderr)
         handler.setFormatter(JsonFormatter())
         logger.addHandler(handler)
-        logger.setLevel(logging.INFO)
+        logger.setLevel(os.environ.get("LOG_LEVEL", "INFO").upper())
         logger.propagate = False
     return logger
 
