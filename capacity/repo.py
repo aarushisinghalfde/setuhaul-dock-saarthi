@@ -91,8 +91,8 @@ def latest_eta(t, shipment_id: str) -> dict:
     if route and drv:
         # Both kept. Plan on the LATER of the two (never promise a slot either source says the truck will miss);
         # agreement within agree_within_min -> HIGH, otherwise the driver's own confidence capped at MEDIUM.
-        from common.config import load
         from common.clock import minutes_between
+        from common.config import load
 
         agree = abs(minutes_between(drv["declared_eta_ts"], route["route_eta"])) <= load("facilities")["location"]["agree_within_min"]
         use_route = route["route_eta"] >= drv["declared_eta_ts"]

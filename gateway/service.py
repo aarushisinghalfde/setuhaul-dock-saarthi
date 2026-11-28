@@ -8,7 +8,7 @@ from agent import i18n
 from agent.runtime import handle_message
 from capacity import engine, repo
 from capacity.allocate import Request, replay
-from common.clock import Clock, add_minutes
+from common.clock import Clock, add_minutes, minutes_between
 from common.db import DB
 from gateway.rbac import Forbidden, facility_filter
 
