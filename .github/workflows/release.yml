@@ -25,22 +25,15 @@ env:
   ROLE_ARN: arn:aws:iam::665651551863:role/docksaarthi-pilot-github-ecr-push
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    env: {LLM_FAKE: "1", PRESIDIO_ENABLED: "0", AUTH_MODE: local}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.12", cache: pip}
-      - run: pip install -r requirements.txt -r requirements-dev.txt
-      - run: ruff check .
-      - name: Unit, integration and race tests (no release unless they pass)
-        run: pytest -m "not slow" -q
+  checks:
+    # The same gates as CI (lint, tests, evidence, Postgres integration + dummy-data check, Terraform validate,
+    # secret scan). Nothing is built or deployed unless all of them pass.
+    uses: ./.github/workflows/ci.yml
 
   agent:
     # The driver agent on AgentCore Runtime (class zip pattern, ADR-006). If this job fails the gateway still
     # releases and runs turns in-process (agent_client fallback), so a broken agent never takes chat down.
-    needs: test
+    needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -63,8 +56,8 @@ jobs:
         run: python -m scripts.deploy_agentcore --version "${VERSION::12}" --bucket "$AGENT_BUCKET" --role "$AGENT_ROLE"
 
   release:
-    needs: [test, agent]
-    if: ${{ !cancelled() && needs.test.result == 'success' }}
+    needs: [checks, agent]
+    if: ${{ !cancelled() && needs.checks.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

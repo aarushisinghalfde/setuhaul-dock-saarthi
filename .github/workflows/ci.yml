@@ -5,6 +5,7 @@ on:
   push:
     branches: [main, "feat/**", "fix/**", "ci/**"]
   pull_request:
+  workflow_call: {}   # release.yml runs this exact workflow as its gate: one definition of "green"
 
 jobs:
   python:
@@ -97,6 +98,9 @@ jobs:
           terraform -chdir=infra/terraform validate
 
   secrets:
+    # Scans the commits being pushed. Skipped when called by a release (tag / manual run): that commit was already
+    # scanned on its push to main, and a tag-wide scan would re-flag the rotated value in old history (commit 6b84b0e).
+    if: github.ref_type == 'branch' && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
