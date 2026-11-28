@@ -8,6 +8,24 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def _load_dotenv(path: Path = ROOT / ".env") -> None:
+    """Minimal .env loader for local runs (no extra dependency). Real environment variables always win;
+    `KEY=value  # comment` is supported. In the cloud there is no .env: secrets come from SSM."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        value = value.split(" #", 1)[0].strip().strip('"').strip("'")
+        os.environ.setdefault(key.strip(), value)
+
+
+if os.environ.get("APP_ENV", "local") == "local" and "PYTEST_CURRENT_TEST" not in os.environ:
+    _load_dotenv()
+
+
 def _env(name: str, default: str | None = None) -> str | None:
     value = os.environ.get(name)
     return value if value not in (None, "") else default
