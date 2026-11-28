@@ -25,7 +25,7 @@ def run(db: DB | None = None) -> dict:
         for r in json.loads(spike.read_text(encoding="utf-8")):
             by_fac[r["facility_id"]].append(Request(r["shipment_id"], r["requested_at"]))
         agg: dict = {}
-        for fac, reqs in sorted(by_fac.items()):
+        for _fac, reqs in sorted(by_fac.items()):
             res = replay(db, reqs, NOW)
             for pol, v in res.items():
                 a = agg.setdefault(pol, defaultdict(float))
@@ -34,7 +34,7 @@ def run(db: DB | None = None) -> dict:
                         a[k] += val
                 a["solve_ms"] += v["solve_ms"]
                 a["waits"] = a.get("waits", 0) + sum(p["wait_min"] or 0 for p in v["picks"])
-        for pol, a in agg.items():
+        for a in agg.values():
             a["avg_wait_min"] = round(a.pop("waits") / a["served"], 1) if a["served"] else None
         out["synthetic_spike"] = {pol: dict(a) for pol, a in agg.items()}
     (results_dir() / "replay.json").write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")

@@ -1,14 +1,14 @@
 """Load YAML config once (rules live in config/, not in code or prompts)."""
 from __future__ import annotations
 
-from functools import lru_cache
+from functools import cache
 
 import yaml
 
 from common.settings import get_settings
 
 
-@lru_cache(maxsize=None)
+@cache
 def load(name: str) -> dict:
     path = get_settings().config_dir / f"{name}.yaml"
     with open(path, encoding="utf-8") as f:

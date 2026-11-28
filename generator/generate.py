@@ -112,7 +112,7 @@ def add_spike(db: DB, rng: random.Random, n: int, now: str) -> list[dict]:
     reqs = []
     facs = [f[0] for f in SYN_FACILITIES]
     with db.tx() as t:
-        for i in range(n):
+        for _ in range(n):
             fid = rng.choice(facs)
             kind = rng.choices(["STANDARD", "REEFER", "HEAVY"], weights=[8, 1, 1])[0]
             delay = rng.choice([30, 45, 60, 75, 90, 120])

@@ -22,5 +22,13 @@ extend-exclude = ["web", "infra"]
 select = ["E", "F", "I", "B", "UP"]
 ignore = ["E501"]
 
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI dependency injection (Depends/Header/Body in defaults) is the framework's idiom, not a mutable default.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Header", "fastapi.Body", "fastapi.Query"]
+
+[tool.ruff.lint.per-file-ignores]
+# Routes use Depends(guard("<route>")): FastAPI's dependency idiom, evaluated once at import (deny-by-default RBAC).
+"gateway/main.py" = ["B008"]
+
 [tool.ruff.lint.isort]
 known-first-party = ["agent", "capacity", "common", "gateway", "generator", "models", "scenarios", "scripts", "evals", "tests"]

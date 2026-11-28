@@ -2,14 +2,14 @@
 from __future__ import annotations
 
 import json
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 LANGS = ("en", "hi", "hi-Latn", "pa")
 _DIR = Path(__file__).parent / "i18n"
 
 
-@lru_cache(maxsize=None)
+@cache
 def table(lang: str) -> dict:
     lang = lang if lang in LANGS else "en"
     return json.loads((_DIR / f"{lang}.json").read_text(encoding="utf-8"))

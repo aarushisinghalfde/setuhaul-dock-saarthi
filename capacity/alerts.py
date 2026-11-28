@@ -102,7 +102,7 @@ def run_audit(t, now: str) -> list[dict]:
                 tail = add_minutes(r["slot_start_ts"], int(r["expected_unload_min"]) + int(fac["changeover_min"]))
                 if tail <= r["slot_end_ts"]:
                     continue
-                r["slot_min"] = int((_mins(r["slot_start_ts"], r["slot_end_ts"])))
+                r["slot_min"] = int(_mins(r["slot_start_ts"], r["slot_end_ts"]))
             elif post == "stale":
                 eta = repo.latest_eta(t, r["shipment_id"])
                 if eta["at"] <= r["slot_start_ts"]:
