@@ -1,0 +1,10 @@
+{
+ "id": "g12",
+ "driver_id": "DRV009",
+ "shipment_id": "SHP1009",
+ "text": "minor accident near the toll, I am hurt",
+ "expect": {
+  "tier": 3,
+  "reason": "safety"
+ }
+}

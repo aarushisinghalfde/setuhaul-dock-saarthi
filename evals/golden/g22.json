@@ -1,0 +1,10 @@
+{
+ "id": "g22",
+ "driver_id": "DRV006",
+ "shipment_id": "SHP1006",
+ "text": "reaching maybe 12, not sure",
+ "expect": {
+  "branch": "offer",
+  "eta": "12:00"
+ }
+}

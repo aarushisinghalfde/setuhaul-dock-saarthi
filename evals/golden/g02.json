@@ -1,0 +1,10 @@
+{
+ "id": "g02",
+ "driver_id": "DRV012",
+ "shipment_id": "SHP1012",
+ "text": "Tyre repaired. I can reach 11:10. I need to leave the warehouse before 1:30 PM.",
+ "expect": {
+  "branch": "offer",
+  "latest_finish": "13:30"
+ }
+}

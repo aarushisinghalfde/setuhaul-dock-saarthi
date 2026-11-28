@@ -1,0 +1,11 @@
+{
+ "id": "g05",
+ "driver_id": "DRV015",
+ "shipment_id": "SHP1015",
+ "text": "Evening traffic. ETA 6:30. Can the reefer unload tonight?",
+ "expect": {
+  "branch": "offer",
+  "tier": 3,
+  "reply_key": "escalated_no_slot"
+ }
+}

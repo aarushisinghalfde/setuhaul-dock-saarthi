@@ -14,7 +14,7 @@ from capacity import engine
 from capacity.allocate import replay
 from common.clock import add_minutes, minutes_between
 from common.db import DB
-from common.settings import ROOT
+from common.settings import ROOT, results_dir
 from scripts import evidence
 from scripts.load_seed import build
 from scripts.replay import SEED_CASE
@@ -234,7 +234,7 @@ def main(db_path: Path | None = None) -> dict:
     build(db, reset=True, now=NOW)
     r = scenario(db)
     m = measures(r)
-    res = ROOT / "results"
+    res = results_dir()
     res.mkdir(exist_ok=True)
     (res / "scenario_run.json").write_text(json.dumps({"measures": m, "replay": {k: v["metrics"] for k, v in r.replay.items()}},
                                                       indent=2, default=str))

@@ -12,7 +12,7 @@ import re
 import unicodedata
 from functools import lru_cache
 
-from common.settings import ROOT
+from common.settings import ROOT, results_dir
 
 MODEL_PATH = ROOT / "models" / "langid.pkl"
 LANGS = ("en", "hi", "hi-Latn", "pa")
@@ -65,7 +65,7 @@ def train(seed: int = 42) -> dict:
     pipe = make().fit(X, y)  # final model on all data
     import json
 
-    out = ROOT / "results" / "langid_eval.json"
+    out = results_dir() / "langid_eval.json"
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps({k: v for k, v in report.items() if not k.startswith("per_class")}, indent=2))
     MODEL_PATH.parent.mkdir(exist_ok=True)

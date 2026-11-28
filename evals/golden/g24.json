@@ -1,0 +1,12 @@
+{
+ "id": "g24",
+ "driver_id": "DRV010",
+ "shipment_id": "SHP1010",
+ "text": "Running late, ETA 11:40",
+ "expect": {
+  "branch": "offer",
+  "docks_only": [
+   "D5"
+  ]
+ }
+}

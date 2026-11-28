@@ -1,0 +1,10 @@
+{
+ "id": "g26",
+ "driver_id": "DRV006",
+ "shipment_id": "SHP1006",
+ "text": "hazardous chemical leak in the trailer",
+ "expect": {
+  "tier": 3,
+  "reason": "regulated_or_emergency_load"
+ }
+}

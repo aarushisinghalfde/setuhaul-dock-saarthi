@@ -25,6 +25,10 @@ jobs:
           python -m scripts.evidence
       - name: Allocator replay (FCFS vs greedy vs CP-SAT)
         run: python -m scripts.replay
+      - name: Scenario run (must-show 1-7) and golden-set evals
+        run: |
+          python -m scenarios.run
+          python -m evals.run
       - uses: actions/upload-artifact@v4
         with: {name: results, path: results/}
 

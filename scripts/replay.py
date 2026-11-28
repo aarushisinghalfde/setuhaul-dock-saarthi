@@ -7,7 +7,7 @@ from collections import defaultdict
 
 from capacity.allocate import Request, replay
 from common.db import DB
-from common.settings import ROOT
+from common.settings import results_dir
 
 NOW = "2026-08-04T10:15:00+05:30"
 SEED_CASE = [Request("SHP1013", "2026-08-04T09:19:00+05:30"),
@@ -19,7 +19,7 @@ SEED_CASE = [Request("SHP1013", "2026-08-04T09:19:00+05:30"),
 def run(db: DB | None = None) -> dict:
     db = db or DB()
     out = {"seed_contention": replay(db, SEED_CASE, NOW)}
-    spike = ROOT / "results" / "spike_requests.json"
+    spike = results_dir() / "spike_requests.json"
     if spike.exists():
         by_fac = defaultdict(list)
         for r in json.loads(spike.read_text()):
@@ -37,7 +37,7 @@ def run(db: DB | None = None) -> dict:
         for pol, a in agg.items():
             a["avg_wait_min"] = round(a.pop("waits") / a["served"], 1) if a["served"] else None
         out["synthetic_spike"] = {pol: dict(a) for pol, a in agg.items()}
-    (ROOT / "results" / "replay.json").write_text(json.dumps(out, indent=2, default=str))
+    (results_dir() / "replay.json").write_text(json.dumps(out, indent=2, default=str))
     return out
 
 

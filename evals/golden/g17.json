@@ -1,0 +1,11 @@
+{
+ "id": "g17",
+ "driver_id": "DRV006",
+ "shipment_id": "SHP1006",
+ "text": "मैं 11:30 तक पहुँचूँगा, ट्रैफिक है",
+ "expect": {
+  "branch": "offer",
+  "lang": "hi",
+  "eta": "11:30"
+ }
+}

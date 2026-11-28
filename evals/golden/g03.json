@@ -1,0 +1,10 @@
+{
+ "id": "g03",
+ "driver_id": "DRV013",
+ "shipment_id": "SHP1013",
+ "text": "I am late by one hour.",
+ "expect": {
+  "branch": "clarify",
+  "max_questions": 1
+ }
+}

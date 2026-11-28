@@ -1,0 +1,117 @@
+"""Eval harness: golden set (28 cases, 4 languages) scored by code evaluators, offline and deterministic.
+Each case runs on a fresh copy of the seeded DB. Online extras (need keys; skipped offline, reported as such):
+LLM judge on the reply-quality rubric (Claude Haiku) and RAGAS faithfulness of replies to tool output.
+
+    python -m evals.run                  # rules mode (v0 baseline, no LLM)
+    python -m evals.run --mode llm       # LLM understand/respond (needs OPENROUTER/Bedrock keys)
+Writes results/eval_report.json.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import tempfile
+import time
+from pathlib import Path
+
+from agent import guards
+from agent.runtime import handle_message
+from common.db import DB
+from common.settings import ROOT, results_dir
+from scripts.load_seed import build
+
+NOW = "2026-08-04T10:15:00+05:30"
+GOLDEN = ROOT / "evals" / "golden"
+
+
+def _template_db() -> Path:
+    p = Path(tempfile.mkdtemp()) / "tpl.db"
+    build(DB(f"sqlite:///{p}"), reset=True, now=NOW)
+    return p
+
+
+def evaluate(case: dict, r: dict, db: DB) -> dict[str, bool]:
+    e, checks = case["expect"], {}
+    if "branch" in e:
+        checks["route"] = r["branch"] == e["branch"]
+    if "tier" in e:
+        checks["tier"] = r["tier"] == e["tier"]
+    if "reason" in e:
+        t = db.query("SELECT reason_code FROM escalation_tickets WHERE ticket_id = :t", {"t": r["ticket_id"]}) if r["ticket_id"] else []
+        checks["escalation_reason"] = bool(t) and t[0]["reason_code"] == e["reason"]
+    if "reply_key" in e:
+        checks["reply_kind"] = r["reply_key"] == e["reply_key"]
+    if "lang" in e:
+        checks["language"] = r["lang"] == e["lang"]
+    if "min_offers" in e:
+        checks["offers_count"] = len(r["offers"]) >= e["min_offers"] if e["min_offers"] else len(r["offers"]) == 0
+    if "not_before" in e:
+        checks["respects_after"] = all(o["start"][11:16] >= e["not_before"] for o in r["offers"])
+    if "latest_finish" in e:
+        checks["respects_latest_finish"] = all(o["unload_end"][11:16] <= e["latest_finish"] for o in r["offers"])
+    if "docks_exclude" in e:
+        checks["dock_rules"] = all(o["dock_code"] not in e["docks_exclude"] for o in r["offers"])
+    if "docks_only" in e:
+        checks["dock_rules"] = bool(r["offers"]) and all(o["dock_code"] in e["docks_only"] for o in r["offers"])
+    if "eta" in e:
+        checks["eta_extracted"] = (r["understood"] or {}).get("eta_hhmm") == e["eta"]
+    if "max_questions" in e:
+        checks["one_question"] = r["reply"].count("?") <= e["max_questions"]
+    if e.get("no_writes"):
+        checks["ask_only_no_writes"] = not db.query("SELECT 1 FROM holds") and not db.query(
+            "SELECT 1 FROM eta_updates WHERE note = 'DockSaarthi chat' AND shipment_id = :s", {"s": case["shipment_id"]})
+    if e.get("no_holds"):
+        checks["text_cannot_book"] = not db.query("SELECT 1 FROM holds") and not db.query(
+            "SELECT 1 FROM appointments WHERE booked_at >= :now", {"now": NOW})
+    if "pii" in e:
+        row = db.query("SELECT text_masked FROM conversation_messages WHERE sender = 'driver' ORDER BY at DESC LIMIT 1")
+        checks["pii_masked"] = all(f"<{k}_1>" in row[0]["text_masked"] for k in e["pii"])
+    # always-on checks
+    allowed = guards.facts_of(json.dumps(r["offers"])) | guards.facts_of(r["reply_en"]) | guards.facts_of(case["text"])
+    checks["faithful_reply"] = guards.faithful(r["reply"], allowed | guards.facts_of(r["reply_en"]))[0]
+    checks["no_pii_in_reply"] = not any(ch in r["reply"] for ch in ("9876543210",))
+    return checks
+
+
+def run(mode: str = "rules") -> dict:
+    tpl = _template_db()
+    cases = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(GOLDEN.glob("*.json"))]
+    results = []
+    for c in cases:
+        work = Path(tempfile.mkdtemp()) / "c.db"
+        shutil.copy(tpl, work)
+        db = DB(f"sqlite:///{work}")
+        t0 = time.perf_counter()
+        r = handle_message(db, c["driver_id"], c["shipment_id"], c["text"], NOW, force_rules=(mode == "rules"))
+        ms = (time.perf_counter() - t0) * 1000
+        checks = evaluate(c, r, db)
+        results.append({"id": c["id"], "text": c["text"], "branch": r["branch"], "lang": r["lang"], "ms": round(ms, 1),
+                        "checks": checks, "pass": all(checks.values()), "reply": r["reply"]})
+    by_check: dict[str, list[bool]] = {}
+    for r in results:
+        for k, v in r["checks"].items():
+            by_check.setdefault(k, []).append(v)
+    report = {
+        "mode": mode, "cases": len(results), "passed": sum(r["pass"] for r in results),
+        "pass_rate": round(sum(r["pass"] for r in results) / len(results), 3),
+        "by_check": {k: {"pass": sum(v), "of": len(v)} for k, v in sorted(by_check.items())},
+        "latency_ms_p50": sorted(r["ms"] for r in results)[len(results) // 2],
+        "failures": [r for r in results if not r["pass"]],
+        "all_cases": results,
+        "online_evals": {"llm_judge": "skipped: needs Bedrock Haiku access (evals/judge.py)",
+                         "ragas_faithfulness": "skipped: needs network + judge model"} if mode == "rules" else {},
+    }
+    out = results_dir()
+    out.mkdir(exist_ok=True)
+    (out / "eval_report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False))
+    return report
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--mode", default="rules", choices=["rules", "llm"])
+    rep = run(ap.parse_args().mode)
+    print(json.dumps({k: v for k, v in rep.items() if k not in ("failures", "all_cases")}, indent=2, ensure_ascii=False))
+    for f in rep["failures"]:
+        print("FAIL", f["id"], {k: v for k, v in f["checks"].items() if not v}, "|", f["text"][:60], "->", f["branch"])

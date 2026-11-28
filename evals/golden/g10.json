@@ -1,0 +1,10 @@
+{
+ "id": "g10",
+ "driver_id": "DRV010",
+ "shipment_id": "SHP1010",
+ "text": "I am on time",
+ "expect": {
+  "branch": "ack",
+  "min_offers": 0
+ }
+}

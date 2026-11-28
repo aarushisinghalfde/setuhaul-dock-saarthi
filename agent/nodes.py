@@ -110,6 +110,8 @@ def route(st: dict) -> str:
         return "escalate"
     if s["current_status"] in repo.TERMINAL_SHIPMENT:
         return "cancelled"
+    if st.get("injection"):
+        return "clarify"  # instructions inside a message are never obeyed or content-routed; ask what is happening
     if st["killswitch"]:
         st["escalate_reason"] = "killswitch"
         return "escalate"

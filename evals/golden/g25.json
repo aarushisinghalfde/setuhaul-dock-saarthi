@@ -1,0 +1,12 @@
+{
+ "id": "g25",
+ "driver_id": "DRV011",
+ "shipment_id": "SHP1011",
+ "text": "late, reaching 12:30",
+ "expect": {
+  "branch": "offer",
+  "docks_only": [
+   "D6"
+  ]
+ }
+}

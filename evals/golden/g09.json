@@ -1,0 +1,9 @@
+{
+ "id": "g09",
+ "driver_id": "DRV008",
+ "shipment_id": "SHP1019",
+ "text": "Is my 4 PM slot still active?",
+ "expect": {
+  "reply_key": "cancelled"
+ }
+}

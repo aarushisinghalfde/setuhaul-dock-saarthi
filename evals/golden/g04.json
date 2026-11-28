@@ -1,0 +1,13 @@
+{
+ "id": "g04",
+ "driver_id": "DRV014",
+ "shipment_id": "SHP1014",
+ "text": "Origin released me late. ETA 11:25. This load is urgent.",
+ "expect": {
+  "branch": "offer",
+  "docks_exclude": [
+   "D1",
+   "D3"
+  ]
+ }
+}

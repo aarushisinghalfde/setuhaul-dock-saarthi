@@ -30,3 +30,10 @@ class Settings:
 
 def get_settings() -> Settings:
     return Settings()
+
+
+def results_dir() -> Path:
+    """Where evidence files go. Tests point RESULTS_DIR at a temp dir so they never rewrite tracked results."""
+    p = Path(_env("RESULTS_DIR", str(ROOT / "results")))
+    p.mkdir(parents=True, exist_ok=True)
+    return p

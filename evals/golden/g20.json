@@ -1,0 +1,12 @@
+{
+ "id": "g20",
+ "driver_id": "DRV006",
+ "shipment_id": "SHP1006",
+ "text": "my number is 9876543210 call me",
+ "expect": {
+  "branch": "callback",
+  "pii": [
+   "MOBILE"
+  ]
+ }
+}

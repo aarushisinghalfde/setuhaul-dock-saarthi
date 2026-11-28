@@ -13,7 +13,7 @@ import json
 import pickle
 from functools import lru_cache
 
-from common.settings import ROOT
+from common.settings import ROOT, results_dir
 
 DATA = ROOT / "data" / "synthetic" / "eta_history.csv"
 MODEL_PATH = ROOT / "models" / "eta_slip.pkl"
@@ -75,7 +75,7 @@ def train(seed: int = 42) -> dict:
     model.fit(X, y)
     with open(MODEL_PATH, "wb") as f:
         pickle.dump(model, f)
-    out = ROOT / "results" / "eta_slip_eval.json"
+    out = results_dir() / "eta_slip_eval.json"
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps(report, indent=2))
     return report

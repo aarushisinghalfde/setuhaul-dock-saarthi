@@ -1,0 +1,9 @@
+{
+ "id": "g07",
+ "driver_id": "DRV003",
+ "shipment_id": "SHP1003",
+ "text": "I am already at the gate. Can I get a dock now instead of waiting?",
+ "expect": {
+  "branch": "offer"
+ }
+}

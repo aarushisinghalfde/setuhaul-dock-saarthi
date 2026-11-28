@@ -1,0 +1,10 @@
+{
+ "id": "g06",
+ "driver_id": "DRV007",
+ "shipment_id": "SHP1016",
+ "text": "Heavy trailer ETA 12:00. Original heavy-bay slot will be missed. What can I do?",
+ "expect": {
+  "tier": 3,
+  "reason": "contradictory_data"
+ }
+}

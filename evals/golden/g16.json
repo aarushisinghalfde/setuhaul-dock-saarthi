@@ -1,0 +1,11 @@
+{
+ "id": "g16",
+ "driver_id": "DRV006",
+ "shipment_id": "SHP1006",
+ "text": "bhai traffic hai, 11:40 tak pahunch jaunga",
+ "expect": {
+  "branch": "offer",
+  "lang": "hi-Latn",
+  "eta": "11:40"
+ }
+}

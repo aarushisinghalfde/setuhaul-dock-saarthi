@@ -1,0 +1,13 @@
+{
+ "id": "g01",
+ "driver_id": "DRV006",
+ "shipment_id": "SHP1006",
+ "text": "Traffic after Shahpura. Reaching around 11:20. Any slot after 12?",
+ "expect": {
+  "branch": "offer",
+  "lang": "en",
+  "min_offers": 1,
+  "not_before": "12:00",
+  "eta": "11:20"
+ }
+}

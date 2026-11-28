@@ -467,10 +467,10 @@ def notifications(db: DB, c: dict) -> list[dict]:
 
 
 def metrics(db: DB, c: dict) -> dict:
-    from common.settings import ROOT
+    from common.settings import results_dir
 
     def read(name):
-        p = ROOT / "results" / name
+        p = results_dir() / name
         return json.loads(p.read_text()) if p.exists() else None
 
     scen = read("scenario_run.json") or {}

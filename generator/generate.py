@@ -163,8 +163,9 @@ def main():
     db = DB()
     net = add_network(db, rng)
     reqs = add_spike(db, rng, a.spike, a.now)
-    out = ROOT / "results"
-    out.mkdir(exist_ok=True)
+    from common.settings import results_dir
+
+    out = results_dir()
     (out / "spike_requests.json").write_text(json.dumps(reqs, indent=2))
     hist = eta_history(rng, a.history)
     path = ROOT / "data" / "synthetic" / "eta_history.csv"

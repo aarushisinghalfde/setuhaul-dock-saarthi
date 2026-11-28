@@ -1,0 +1,10 @@
+{
+ "id": "g15",
+ "driver_id": "DRV005",
+ "shipment_id": "SHP1005",
+ "text": "ਮੈਂ ਲੇਟ ਹਾਂ, 11:30 ਤੱਕ ਪਹੁੰਚਾਂਗਾ",
+ "expect": {
+  "branch": "offer",
+  "lang": "pa"
+ }
+}

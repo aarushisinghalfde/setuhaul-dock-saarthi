@@ -1,0 +1,10 @@
+{
+ "id": "g18",
+ "driver_id": "DRV006",
+ "shipment_id": "SHP1006",
+ "text": "who will pay the detention charge for this delay?",
+ "expect": {
+  "tier": 3,
+  "reason": "penalty_or_compensation"
+ }
+}

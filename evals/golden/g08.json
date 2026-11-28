@@ -1,0 +1,11 @@
+{
+ "id": "g08",
+ "driver_id": "DRV001",
+ "shipment_id": "SHP1017",
+ "text": "What slots are possible after 1 PM if I reach around 12:45?",
+ "expect": {
+  "reply_key": "options_ask_only",
+  "not_before": "13:00",
+  "no_writes": true
+ }
+}

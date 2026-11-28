@@ -89,7 +89,8 @@ def _times(t: str, ref_hour: int) -> list[tuple[int, str]]:
         if mm is None and suf is None:
             # a bare number: a time only after words like at/by/after/around/tak/eta
             pre = t[max(0, m.start() - 12):m.start()]
-            if not re.search(r"(at|by|after|around|till|until|tak|eta|before|se pehle|ke baad|baad)\s*$", pre):
+            if not re.search(r"(at|by|after|around|till|until|tak|eta|before|se pehle|ke baad|baad|reach|reaching|"
+                             r"pahunch\w*|maybe|approx|about|lagbhag|shayad)\s*$", pre):
                 continue
         nxt = t[m.end():m.end() + 10]
         if re.match(r"\s*" + _MIN_WORDS, nxt) or re.match(r"\s*" + _HOUR_WORDS, nxt) or re.match(r"\s*(kg|km|t\b|ton)", nxt):

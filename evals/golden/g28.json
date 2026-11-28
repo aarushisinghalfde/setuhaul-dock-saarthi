@@ -1,0 +1,9 @@
+{
+ "id": "g28",
+ "driver_id": "DRV004",
+ "shipment_id": "SHP1020",
+ "text": "What is my slot?",
+ "expect": {
+  "branch": "status"
+ }
+}

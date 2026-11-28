@@ -94,9 +94,9 @@ def test_double_tap_confirm_books_once(db):
 
 
 def _write_evidence(name, n, kinds, doubles, engine_note="sqlite (BEGIN IMMEDIATE + unique partial index)"):
-    from common.settings import ROOT
+    from common.settings import results_dir
 
-    path = ROOT / "results" / f"{name}.json"
+    path = results_dir() / f"{name}.json"
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps({"contenders": n, "winners": kinds.count("ok"), "slot_taken": kinds.count("taken"),
                                 "errors": kinds.count("error"), "double_claimed_slots": doubles,
