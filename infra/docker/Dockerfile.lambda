@@ -11,6 +11,7 @@ COPY common ${LAMBDA_TASK_ROOT}/common
 COPY config ${LAMBDA_TASK_ROOT}/config
 COPY db ${LAMBDA_TASK_ROOT}/db
 COPY gateway ${LAMBDA_TASK_ROOT}/gateway
+COPY generator ${LAMBDA_TASK_ROOT}/generator
 COPY models ${LAMBDA_TASK_ROOT}/models
 COPY scripts ${LAMBDA_TASK_ROOT}/scripts
 COPY data/setuhaul ${LAMBDA_TASK_ROOT}/data/setuhaul
