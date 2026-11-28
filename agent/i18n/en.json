@@ -31,5 +31,16 @@
  "location_eta_only": "Based on the location you shared, you are about {km} km away and should reach the gate around {route_eta}. These slots fit; the buffer after you reach the dock is shown on each.",
  "location_skipped": "No problem. I will keep using the arrival time you gave.",
  "location_unusable": "I could not use that location ({why}). I will keep using the arrival time you gave.",
- "buffer_note": "{min} min buffer"
+ "buffer_note": "{min} min buffer",
+ "reason_wait": "about {min} min wait after you reach the dock",
+ "reason_no_wait": "no waiting after you reach the dock",
+ "reason_tight": "cleanup after you runs a little into the next slot",
+ "reason_consecutive": "uses two slots back to back for your unload",
+ "reason_starts_after_overrun": "starts just after the previous truck finishes",
+ "reason_mid_slot_start": "starts as soon as you reach the dock",
+ "reason_lane_used_by_normal_load": "on the long-load dock (free now)",
+ "reason_preferred_dock": "dock suited to your load",
+ "reason_reduced_capacity": "dock is working slower today",
+ "reason_AFTER_HOURS": "after 21:00, a coordinator must approve",
+ "reason_CUSTOMER_COMMITMENT": "later than the customer's time, a coordinator must approve"
 }

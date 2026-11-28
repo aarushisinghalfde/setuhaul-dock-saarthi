@@ -31,5 +31,16 @@
  "location_eta_only": "Aapki location ke hisaab se aap lagbhag {km} km door hain aur lagbhag {route_eta} tak gate pahunchenge. Ye slot sahi baithte hain; har slot par buffer dikhaya gaya hai.",
  "location_skipped": "Koi baat nahi. Main aapka bataya hua time hi use karunga.",
  "location_unusable": "Wo location use nahi ho payi ({why}). Main aapka bataya hua time hi use karunga.",
- "buffer_note": "{min} min buffer"
+ "buffer_note": "{min} min buffer",
+ "reason_wait": "dock pahunchne ke baad lagbhag {min} min intezaar",
+ "reason_no_wait": "dock pahunchte hi shuru, koi intezaar nahi",
+ "reason_tight": "aapke baad ki safai agle slot mein thoda jaati hai",
+ "reason_consecutive": "aapki unloading ke liye lagatar do slot",
+ "reason_starts_after_overrun": "pichla truck khatam hote hi shuru",
+ "reason_mid_slot_start": "dock pahunchte hi shuru",
+ "reason_lane_used_by_normal_load": "lambe load wale dock par (abhi khaali)",
+ "reason_preferred_dock": "aapke load ke liye sahi dock",
+ "reason_reduced_capacity": "aaj yeh dock dheere chal raha hai",
+ "reason_AFTER_HOURS": "raat 9 baje ke baad, coordinator ki manzoori chahiye",
+ "reason_CUSTOMER_COMMITMENT": "customer ke time se der, coordinator ki manzoori chahiye"
 }

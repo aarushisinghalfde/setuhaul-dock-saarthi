@@ -168,6 +168,13 @@ def _card(o: dict, lang: str) -> dict:
     out = {k: o[k] for k in ("offer_id", "dock_code", "start", "end", "slots", "reason", "tier", "needs_approval", "lane",
                              "expires_at", "approval_kind", "wait_min")}
     out["title"] = i18n.render("option_line", lang, dock=o["dock_code"], start=o["start"][11:16], end=o["end"][11:16])
+    # Reasons in the driver's language (the engine's English reasons stay for staff): wait first, then what matters.
+    parts = [i18n.render("reason_wait", lang, min=round(o.get("wait_min") or 0))] if o.get("wait_min") else \
+        [i18n.render("reason_no_wait", lang)]
+    parts += [i18n.render(f"reason_{f}", lang) for f in o.get("flags", []) if f"reason_{f}" in i18n.table("en")]
+    if o.get("approval_kind") and f"reason_{o['approval_kind']}" in i18n.table("en"):
+        parts.append(i18n.render(f"reason_{o['approval_kind']}", lang))
+    out["reason_en"], out["reason"] = o["reason"], " · ".join(parts)
     if o["needs_approval"]:
         out["note"] = i18n.render("needs_approval_note", lang)
     return out
