@@ -119,13 +119,18 @@ def _presidio(text: str, taken):
     try:
         if _ANALYZER is None:
             from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer
+            from presidio_analyzer.nlp_engine import NlpEngineProvider
 
-            _ANALYZER = AnalyzerEngine()
+            # Use the small spaCy model baked into the image. AnalyzerEngine() with no engine wants en_core_web_lg
+            # and tries to pip-install it at runtime, which exits the process on Lambda's read-only filesystem.
+            nlp = NlpEngineProvider(nlp_configuration={
+                "nlp_engine_name": "spacy", "models": [{"lang_code": "en", "model_name": "en_core_web_sm"}]}).create_engine()
+            _ANALYZER = AnalyzerEngine(nlp_engine=nlp, supported_languages=["en"])
             for kind, rx, _ in PATTERNS:
                 _ANALYZER.registry.add_recognizer(PatternRecognizer(
                     supported_entity=kind, patterns=[Pattern(kind, rx.pattern, 0.6)]))
         res = _ANALYZER.analyze(text=text, language="en", entities=["PERSON", "LOCATION", "PHONE_NUMBER"])
-    except Exception:  # noqa: BLE001 - masking must never crash a turn; regex layer already ran
+    except (Exception, SystemExit):  # noqa: BLE001 - masking must never crash a turn (or the process); regex ran
         return []
     out = []
     for r in res:
