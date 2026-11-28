@@ -50,6 +50,12 @@ def setup(pool: str, trucks: int, region: str) -> None:
     rng = random.Random(int(time.time()))
     if not db.query("SELECT 1 AS x FROM facilities WHERE facility_id = 'FAC-SYN-01'"):
         print("network:", add_network(db, rng, fill=0.35))
+    # continue the generator's ID counter after what is already in the DB, so repeated setups never collide
+    import generator.generate as gen
+
+    ids = [r["shipment_id"] for r in db.query("SELECT shipment_id FROM shipments WHERE shipment_id LIKE 'SHPS%' "
+                                               "OR shipment_id LIKE 'SHPK%'")]
+    gen._COUNTER["n"] = max([int(i[4:]) for i in ids if i[4:].isdigit()] or [0])
     reqs = add_spike(db, rng, trucks, now)
     cip = boto3.client("cognito-idp", region_name=region)
     rows = []
