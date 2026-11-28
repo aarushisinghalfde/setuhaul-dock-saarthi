@@ -27,6 +27,12 @@ class JsonFormatter(logging.Formatter):
         extra = getattr(record, "extra_fields", None)
         if extra:
             payload.update(extra)
+        for k in ("path", "method", "status", "ms"):  # passed via logger.info(..., extra={...})
+            if hasattr(record, k):
+                payload[k] = getattr(record, k)
+        if record.exc_info:  # log.exception(): keep the traceback (it was silently dropped before)
+            payload["error"] = f"{record.exc_info[0].__name__}: {record.exc_info[1]}"
+            payload["traceback"] = self.formatException(record.exc_info)
         return json.dumps(payload, ensure_ascii=False, default=str)
 
 

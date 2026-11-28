@@ -149,7 +149,7 @@ IK = Header(None, alias="Idempotency-Key")
 @app.get("/api/health")
 def health():
     st = get_settings()
-    return {"ok": True, "version": os.environ.get("APP_VERSION", app.version), "region": "ap-south-1", "clock_now": service.now_of(db()),
+    return {"ok": True, "version": os.environ.get("APP_VERSION", app.version), "region": os.environ.get("AWS_REGION", "local"), "clock_now": service.now_of(db()),
             "mode": {"auth": st.auth_mode, "llm_fake": st.llm_fake, "agent": agent_client.mode()},
             "last_turn": dict(agent_client.LAST)}
 
