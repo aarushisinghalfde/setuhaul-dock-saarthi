@@ -36,6 +36,9 @@ jobs:
     # (content hash of what goes in the zip). If this job fails the gateway still releases and runs turns
     # in-process (agent_client fallback), so a broken agent never takes chat down.
     needs: checks
+    # Off until the AWS account is verified for Bedrock/AgentCore: set repo variable AGENTCORE_ENABLED=true to turn on.
+    # Meanwhile the gateway runs every turn in-process (same code), so nothing is lost.
+    if: ${{ vars.AGENTCORE_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -72,7 +75,7 @@ jobs:
 
   release:
     needs: [checks, agent]
-    if: ${{ !cancelled() && needs.checks.result == 'success' }}
+    if: ${{ !cancelled() && needs.checks.result == 'success' }}   # runs even when the agent job is skipped or fails
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
