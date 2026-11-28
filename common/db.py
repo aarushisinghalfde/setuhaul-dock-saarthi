@@ -85,6 +85,7 @@ class Tx:
 
     def _sql(self, sql: str) -> str:
         if self.kind == "postgres":
+            sql = sql.replace("%", "%%")  # literal % (e.g. LIKE 'x%') must not look like a psycopg placeholder
             sql = _NAMED.sub(r"%(\1)s", sql)
             sql = sql.replace("INSERT OR IGNORE", "INSERT")  # callers add ON CONFLICT DO NOTHING
         return sql

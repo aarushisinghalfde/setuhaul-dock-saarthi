@@ -60,6 +60,8 @@ def build(db: DB, reset: bool = False, now: str | None = None) -> dict:
         for suffix in ("", "-wal", "-shm"):
             Path(str(path) + suffix).unlink(missing_ok=True)
         path.parent.mkdir(parents=True, exist_ok=True)
+    elif reset:
+        db.executescript("DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;")
     seed = (st.data_dir / "setuhaul_schema_and_seed.sql").read_text(encoding="utf-8")
     # the snapshot is a .dump (INSERTs interleaved with CREATEs), so load it with FK checks off, then verify
     db.executescript("PRAGMA foreign_keys = OFF;\n" + seed if db.kind == "sqlite" else _pg_dialect(seed))
