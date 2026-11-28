@@ -20,6 +20,7 @@ APPROVAL_TO_SIGNAL = {
     "SWAP": "bump_or_swap_confirmed",
     "BUMP": "bump_or_swap_confirmed",
     "MOVES_OTHER": "moves_other_truck",
+    "LOW_CONFIDENCE": "low_decision_confidence",
 }
 
 

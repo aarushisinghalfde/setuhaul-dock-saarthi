@@ -847,6 +847,12 @@ def conversation(db: DB, c: dict, session_key: str) -> dict:
     _facs(db, c, cv[0]["facility_id"])  # scope check
     msgs = db.query("SELECT * FROM conversation_messages WHERE session_key = :k ORDER BY at, message_id", {"k": session_key})
     turns = db.query("SELECT * FROM agent_turns WHERE session_key = :k ORDER BY at, turn_id", {"k": session_key})
+    try:
+        confs = {r["turn_id"]: {"score": r["score"], "band": r["band"], "reasons": json.loads(r["reasons"])}
+                 for r in db.query("SELECT * FROM turn_confidence WHERE session_key = :k", {"k": session_key})}
+    except Exception:  # noqa: BLE001 - table not migrated yet
+        confs = {}
+    turns = [{**t, "confidence": confs.get(t["turn_id"])} for t in turns]
     return {"conversation": {k: v for k, v in cv[0].items() if k != "state_json"},
             "state": json.loads(cv[0]["state_json"] or "{}"),
             "messages": [_msg(r, driver_view=False) for r in msgs], "turns": [_turn_out(t) for t in turns]}

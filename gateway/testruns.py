@@ -119,6 +119,8 @@ def _row(db: DB, rid: str, n: int, r: dict, now: str) -> dict:
     res = agent_client.run(db, did, sid, text, now, message_id=f"{rid}-{n}")
     ms = (time.perf_counter() - t0) * 1000
     outcome, detail = res.get("branch"), (res.get("reply") or "")[:200]
+    c = res.get("confidence")
+    conf = f"confidence {c['score']} ({c['band']}: {'; '.join(r['why'] for r in c['reasons']) or 'no doubts'}) | " if c else ""
     if res.get("ticket_id"):
         outcome = "ticket"
     elif res.get("offers") and r["action"] in ("book", "hold"):
@@ -130,7 +132,7 @@ def _row(db: DB, rid: str, n: int, r: dict, now: str) -> dict:
             done = service.tap_confirm(db, c, h["hold"]["hold_id"])
             outcome = "awaiting_approval" if "pending_approval" in done else f"booked_tier{done.get('tier', 0)}"
             detail = f"{h['hold']['dock_code']} {h['hold']['start'][11:16]} | {detail}"
-    return {"shipment_id": sid, "outcome": outcome, "detail": detail, "ms": round(ms)}
+    return {"shipment_id": sid, "outcome": outcome, "detail": (conf + detail)[:300], "ms": round(ms)}
 
 
 def _passed(expect: str | None, outcome: str) -> int | None:

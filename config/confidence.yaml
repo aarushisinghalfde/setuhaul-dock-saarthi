@@ -1,0 +1,16 @@
+# Decision confidence (0-100) for every turn that would offer or book slots: how sure the system is that it
+# understood the driver and has the right arrival time. Code computes it from evidence; the model never sets it.
+# Bands route the case:  >= auto: book as normal | >= inform: book + FYI flag (T1) |
+#                        >= approve: a coordinator approves the slot (T2) | below: human takes over (T3 ticket)
+bands: {auto: 80, inform: 60, approve: 40}
+penalties:
+  eta_medium: 10                # "around", approximate
+  eta_low: 25                   # "maybe", "not sure"
+  model_failed_rules_used: 10   # the model was on but failed; the rules parser understood instead
+  model_rules_disagree_eta: 20  # model and rules read different arrival times (> 10 min apart)
+  language_uncertain: 10        # language detected with confidence < 0.8
+  eta_slip_risk: 10             # ETA-slip model: high risk this ETA slips > 20 min
+  route_driver_disagree: 15     # route ETA and the driver's ETA > 30 min apart
+  per_clarification: 10         # each clarifying question already asked (max 2)
+  contradictory_data: 30        # data alert on this driver/trip (e.g. two active trips)
+  injection_suspected: 30       # instructions inside the message

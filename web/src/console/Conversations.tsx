@@ -75,7 +75,11 @@ function TurnView({ it }: { it: any }) {
   return (
     <div className="card" style={{ padding: '.8rem' }}>
       <div className="row"><b>Driver</b><span className="small muted">{hm(driver.at)}</span><span className="spacer" />
+        {t?.confidence && <span className={`chip ${({ auto: 'ok', inform: 't1', approve: 't2', human: 't3' } as any)[t.confidence.band]}`}
+          title={(t.confidence.reasons ?? []).map((r: any) => `-${r.minus} ${r.why}`).join('\n') || 'no doubts'}>confidence {t.confidence.score}</span>}
         {t && <span className={`chip t${t.tier ?? 0}`}>T{t.tier ?? 0} · {t.branch}</span>}</div>
+      {t?.confidence?.reasons?.length > 0 && <p className="small muted" style={{ margin: '.2rem 0' }}>
+        Confidence {t.confidence.score}/100 → {t.confidence.band}: {t.confidence.reasons.map((r: any) => `${r.why} (−${r.minus})`).join(' · ')}</p>}
       <p style={{ margin: '.3rem 0' }}>{driver.text}</p>
       {driver.text_en && driver.lang !== 'en' && <p className="small muted" style={{ margin: 0 }}>EN: {driver.text_en}</p>}
       {t && (

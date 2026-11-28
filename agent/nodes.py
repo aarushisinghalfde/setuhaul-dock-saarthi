@@ -82,6 +82,7 @@ def understand(st: dict) -> dict:
             facts = convctx.facts_text(st["state"], st["shipment"], st["conv"]["stage"], st["conv"]["mode"])
             u = llm_understand(st["text_masked"], ctx, facts=facts, conversation=convctx.transcript(st["history"]))
             source = "llm"
+            st["rule_u"] = rule_understand(st["text"], ref_hour)  # second opinion for the confidence score
         except Exception as e:  # noqa: BLE001 - model down or fake mode: deterministic parser
             log.info("understand fallback", extra={"reason": type(e).__name__})
             st["understand_error"] = f"{type(e).__name__}: {e}"[:200]
@@ -215,6 +216,7 @@ def record_eta(st: dict) -> str | None:
               {"eta": eta, "now": now, "s": st["shipment_id"]})
         engine.audit(t, st["driver_id"], "driver", "eta_recorded", st["shipment_id"],
                      after={"eta": eta, "confidence": conf, "risk": st.get("eta_risk")}, now=now)
+    st["eta_confidence"] = conf
     st["state"].pop("pending_guess", None)
     st["state"]["last_eta"] = eta[11:16]
     return eta
@@ -245,6 +247,31 @@ def offer(st: dict) -> dict:
                           end=appt["slot_end_ts"][11:16])
         st["escalate_reason"] = "no_feasible_option"
         return escalate(st)
+    # Decision confidence decides who acts: auto | inform (FYI) | approve (coordinator) | human (ticket).
+    from agent import confidence as dconf
+
+    st["confidence"] = c = dconf.score(st)
+    if c["band"] == "human":
+        st["escalate_reason"] = "low_confidence"
+        return escalate(st)
+    if c["band"] in ("approve", "inform"):
+        ids = [o["offer_id"] for o in res["offers"]]
+        with st["db"].tx() as t:
+            for oid in ids:
+                row = t.one("SELECT reason FROM offers WHERE offer_id = :o", {"o": oid})
+                reason = json.loads(row["reason"] or "{}")
+                reason["confidence"] = c
+                if c["band"] == "inform":
+                    reason["flags"] = sorted(set(reason.get("flags", [])) | {"low_confidence_eta"})
+                    t.run("UPDATE offers SET reason = :r WHERE offer_id = :o", {"r": json.dumps(reason), "o": oid})
+                else:
+                    t.run("""UPDATE offers SET reason = :r, needs_approval = 1, tier = 2,
+                             approval_kind = COALESCE(approval_kind, 'LOW_CONFIDENCE') WHERE offer_id = :o""",
+                          {"r": json.dumps(reason), "o": oid})
+        if c["band"] == "approve":
+            for o in res["offers"]:
+                o["needs_approval"], o["tier"] = True, 2
+                o["approval_kind"] = o.get("approval_kind") or "LOW_CONFIDENCE"
     eta_txt = (eta or res["context"]["eta"]["at"])[11:16]
     key = {"ASK_SLOT_OPTIONS": "options_ask_only", "EARLY_ARRIVAL": "options_early"}.get(u.intent, "options_intro")
     st["stage"] = "OFFERED"
@@ -335,7 +362,8 @@ def _handoff(st: dict) -> dict:
             "load": {"kg": s["load_weight_kg"], "dock_type": s["required_dock_type"], "unload_min": s["expected_unload_min"]},
             "options": [{k: o[k] for k in ("dock_code", "start", "end", "tier", "approval_kind")} for o in opts],
             "rejected_docks": (st.get("offer_ctx") or {}).get("rejected_docks"),
-            "signals": sorted(st.get("signals", set())), "contradictory": st.get("contradictory")}
+            "signals": sorted(st.get("signals", set())), "contradictory": st.get("contradictory"),
+            "confidence": st.get("confidence")}
 
 
 # ------------------------------------------------------------------------------------------- respond

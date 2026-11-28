@@ -186,6 +186,10 @@ synthetic,,,FAC-JAI-01,11:45,NORMAL,STANDARD,45,"jam me fasa hu, {eta} tak aaung
 synthetic,,,FAC-JAI-01,21:15,LOW,STANDARD,45,Reaching at {eta} tonight,book,approval
 `
 
+const ROUTE: Record<string, string> = { auto: 'auto-booked', inform: 'booked + FYI', approve: 'coordinator approves', human: 'human takes over' }
+const OUT = (o?: string) => !o ? '…' : o.startsWith('booked') ? `booked (${o.replace('booked_', '').toUpperCase()})` :
+  ({ awaiting_approval: 'waiting for coordinator', ticket: 'ticket to a person', held_and_released: 'held, released' } as any)[o] ?? o
+
 function TestRuns() {
   const [runs, setRuns] = useState<any[]>([])
   const [open, setOpen] = useState<any>(null)
@@ -217,7 +221,7 @@ function TestRuns() {
       <Table rows={runs} empty="No test runs yet." onRow={(r: any) => get('/api/admin/test-runs/' + r.run_id).then(setOpen)}
         cols={[{ h: 'Run', c: (r: any) => r.run_id }, { h: 'File', c: (r: any) => r.file_name },
           { h: 'Status', c: (r: any) => <span className={`chip ${r.status === 'DONE' ? 'ok' : ''}`}>{r.status} {r.rows_done}/{r.rows_total}</span> },
-          { h: 'Expectations met', c: (r: any) => r.summary?.expectations_met ?? '-' },
+          { h: 'Matched expected', c: (r: any) => r.summary?.expectations_met ?? '-' },
           { h: 'No coordinator', c: (r: any) => (r.summary ? `${Math.round(r.summary.no_coordinator * 100)}%` : '-') }]} />
       {open && (
         <>
@@ -227,9 +231,11 @@ function TestRuns() {
           <Table rows={open.rows} cols={[{ h: '#', c: (r: any) => r.row_no, num: true },
             { h: 'Truck', c: (r: any) => r.shipment_id ?? r.input.shipment_id ?? '-' },
             { h: 'Message', c: (r: any) => r.input.message.replace('{eta}', r.input.eta).slice(0, 60) },
-            { h: 'Outcome', c: (r: any) => r.outcome ?? '…' }, { h: 'Expected', c: (r: any) => r.expected ?? '-' },
-            { h: '', c: (r: any) => r.passed == null ? '' : <span className={`chip ${r.passed ? 'ok' : 'bad'}`}>{r.passed ? 'pass' : 'fail'}</span> },
-            { h: 'Detail', c: (r: any) => (r.detail ?? '').slice(0, 70) }]} />
+            { h: 'Confidence', c: (r: any) => { const m = /^confidence (\d+) \((\w+)/.exec(r.detail ?? ''); return m
+              ? <span className={`chip ${({ auto: 'ok', inform: 't1', approve: 't2', human: 't3' } as any)[m[2]]}`}>{m[1]} · {ROUTE[m[2]]}</span> : '-' } },
+            { h: 'What happened', c: (r: any) => OUT(r.outcome) },
+            { h: 'Expected', c: (r: any) => r.expected == null ? '-' : <span className="small muted">{r.expected}{r.passed === 0 ? ' (differs)' : ''}</span> },
+            { h: 'Why', c: (r: any) => <span className="small">{(r.detail ?? '').replace(/^confidence \d+ \(\w+: /, '').split(') | ')[0].slice(0, 90)}</span> }]} />
         </>
       )}
     </Card>

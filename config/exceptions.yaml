@@ -10,12 +10,14 @@ tier3:
   - clarify_exhausted
   - driver_silent
   - model_unavailable_no_options
+  - low_confidence
 tier2:
   - bump_or_swap_confirmed
   - after_hours_start
   - moves_other_truck
   - third_party_facility
   - customer_commitment_broken
+  - low_decision_confidence
 tier1:
   - rebook_after_missed_or_cancelled
   - low_confidence_eta

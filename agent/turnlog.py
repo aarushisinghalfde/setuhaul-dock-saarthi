@@ -84,6 +84,12 @@ def record(state: dict, run=None) -> str | None:
         cols = ", ".join(row)
         with state["db"].tx() as t:
             t.run(f"INSERT INTO agent_turns ({cols}) VALUES ({', '.join(':' + k for k in row)})", row)
+            c = state.get("confidence")
+            if c:
+                t.run("""INSERT INTO turn_confidence (turn_id, session_key, at, score, band, reasons)
+                         VALUES (:t, :k, :at, :s, :b, :r)""",
+                      {"t": row["turn_id"], "k": row["session_key"], "at": row["at"], "s": c["score"], "b": c["band"],
+                       "r": json.dumps(c["reasons"])})
         return row["turn_id"]
     except Exception as e:  # noqa: BLE001 - tracing never breaks a turn
         log.warning("turn not recorded", extra={"error": type(e).__name__})
