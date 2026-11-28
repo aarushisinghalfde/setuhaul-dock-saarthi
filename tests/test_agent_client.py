@@ -33,7 +33,7 @@ def test_agentcore_payload_is_scoped_and_session_is_long_enough(db, monkeypatch)
     call = fake.calls[0]
     assert len(call["runtimeSessionId"]) >= 33 and call["qualifier"] == "DEFAULT"
     body = json.loads(call["payload"])
-    assert set(body) == {"driver_id", "shipment_id", "text", "now", "message_id", "pii_extra"}
+    assert set(body) == {"driver_id", "shipment_id", "text", "now", "message_id", "pii_extra", "request_id"}
     assert (body["driver_id"], body["shipment_id"]) == ("DRV006", "SHP1006")
 
 
