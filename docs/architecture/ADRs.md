@@ -93,7 +93,7 @@ Format: Context · Options · Decision · Justification · Trade-offs · Consequ
 - **Decision:** `holds` (driver/system/staff, expiry) and `slot_claims` (unique active claim per slot, with `block_start`/`tail_end`) are separate. Only confirmed or pending bookings become `appointments` rows with existing statuses.
 - **Consequences:** minimal schema change; both unique indexes (ours and the seed's) protect against double booking; the race test and negative control prove it.
 
-## ADR-016: Part-way slot starts, overflow-only changeover, 30-min D4 buffer
+## ADR-016: Part-way slot starts, overflow-only changeover, 30-min D4 buffer (the 10-min unload overflow is superseded by ADR-021)
 - **Context:** the user asked for minimum waiting; turnover measured at 8–13 min; seed SHP1009 overruns D4 to 12:25.
 - **Decision:** a truck may start inside a free slot (start = max(slot start, ETA + buffer + gate-to-dock, previous tail)); the unload may run ≤ 10 min past the block when the next slot is free (flagged *tight*); D4 gets a 30-min buffer slot 12:00–12:30, then 90-min lane slots.
 - **Trade-offs:** slots no longer start only on the hour; the console shows real starts (e.g. 12:10).
@@ -114,3 +114,34 @@ Format: Context · Options · Decision · Justification · Trade-offs · Consequ
 ## ADR-020: Evidence files are written to `RESULTS_DIR`
 - **Decision:** tests write to a temp dir; only deliberate evidence runs update the tracked `results/`.
 - **Justification:** tests never dirty the repo; the committed evidence is one consistent snapshot.
+
+## ADR-021: Changeover counted once after the unload; the unload must fit its block (supersedes part of ADR-016)
+- **Context (28 Nov 17:14):** the user asked whether the 10-min break was counted twice. It is added once (`tail = unload end + 10`). However, the same number was reused twice: the unload itself could run 10 min past its block with the changeover added on top (so the next truck slipped by up to 20 min), and capacity-reduction events added a flat +10. In addition, `SLOT_OVERRUN` flagged 7 seed bookings that are 60-min unloads in 60-min slots.
+- **Decision (user, 28 Nov):**
+  - Plan "door time" the way a human planner does: unload + one turnaround (8–13 min measured, 10 configured).
+  - The changeover may spill into a free next slot, flagged *tight*.
+  - `unload_overflow_min = 0`: a longer unload takes another slot.
+  - `reduced_capacity_factor = 1.25`: a capacity cut slows the unload proportionally.
+  - `SLOT_OVERRUN` is raised only when the unload itself exceeds the slot (4 real overruns).
+- **Roadmap (recorded, not built):**
+  - no changeover for the first truck of the day or after an idle gap;
+  - reefer pre-cool time;
+  - faster same-carrier back-to-back unloads;
+  - per-load unload estimates at the cautious end.
+- **Evidence:** `tests/test_capacity.py::test_changeover_counted_once_and_unload_must_fit` and `::test_changeover_spill_is_not_an_overrun_alert`.
+
+## ADR-022: Driver agent released to AgentCore with the gateway; in-process fallback (ADR-006 applied)
+- **Decision:**
+  - Every version tag runs `scripts/deploy_agentcore.py`. It builds a zip for arm64 / Python 3.12, with sklearn pinned to the version that trained the models, then uploads it to S3. It then creates or updates `docksaarthi_agent`, waits for READY, writes the ARN to SSM, and smoke-pings the runtime (models + DB, no writes).
+  - The gateway invokes the runtime with a session ID of 33+ characters per trip and a 20 s timeout.
+  - On any error the same turn runs in-process. Fingerprint dedupe means a turn that already completed on AgentCore returns its earlier reply.
+  - `agent_mode = inprocess` is the kill switch.
+- **PII:** Presidio stays in the gateway. Its spans travel in the payload, so the zip carries no spaCy and stays under the 250 MB limit.
+- **IAM:**
+  - The gateway may invoke `docksaarthi_agent-*` only.
+  - The release role may:
+    - upload `agent/*`;
+    - create, update, get and invoke that runtime;
+    - pass its role to AgentCore only;
+    - write the one SSM parameter.
+- **Trade-off:** one extra network hop per turn, which the latency gate watches. A broken agent release never takes chat down.
