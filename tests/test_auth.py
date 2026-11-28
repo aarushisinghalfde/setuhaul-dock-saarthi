@@ -92,10 +92,10 @@ def test_driver_signin_rejects_wrong_code_and_other_drivers_code(db, now):
 
 
 def test_no_booking_code_gets_otp_for_the_active_trip(db, now):
-    st = auth.driver_start(db, "DRV006", "", now)
+    st = auth.driver_start(db, "DRV013", "", now)      # DRV013 has exactly one active trip (SHP1013)
     assert st["challenge"] == "OTP" and "trip_choices" not in st
     tok = auth.driver_verify(db, st["session"], now, otp=st["dev_otp"])
-    assert tok["trip_id"] == "SHP1006"
+    assert tok["trip_id"] == "SHP1013"
 
 
 def test_no_booking_code_with_two_active_trips_must_choose(db, now):

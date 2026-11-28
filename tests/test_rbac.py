@@ -81,9 +81,8 @@ def test_cognito_trigger_flow_without_aws():
     assert ct.define_auth_challenge(ev, None)["response"]["challengeName"] == "CUSTOM_CHALLENGE"
     ev = {"request": {"session": [{"challengeResult": True}]}, "response": {}}
     assert ct.define_auth_challenge(ev, None)["response"]["issueTokens"] is True
-    import hashlib
-
-    p = {"h": hashlib.sha256(b"s1" + b"123456").hexdigest(), "salt": "s1"}
-    ok = ct.verify_auth_challenge_response({"request": {"privateChallengeParameters": p, "challengeAnswer": "123456"},
-                                            "response": {}}, None)
-    assert ok["response"]["answerCorrect"] is True
+    # the challenge carries no secret; an empty answer is refused without touching the DB (nonce flow: test_auth.py)
+    ch = ct.create_auth_challenge({"request": {}, "response": {}}, None)["response"]
+    assert ch["publicChallengeParameters"] == {"challenge": "HANDOFF"} and ch["privateChallengeParameters"] == {}
+    ok = ct.verify_auth_challenge_response({"userName": "DRV006", "request": {"challengeAnswer": ""}, "response": {}}, None)
+    assert ok["response"]["answerCorrect"] is False
