@@ -17,11 +17,39 @@ class ModelUnavailable(Exception):
     pass
 
 
-@lru_cache(maxsize=4)
+def _cfg(name: str) -> dict:
+    """A role (primary, secondary, reword, judge) or a catalogue name (gemini_flash, haiku_in, ...)."""
+    m = load("models")
+    return m[name] if name in m and isinstance(m[name], dict) and "provider" in m[name] else m["catalogue"][name]
+
+
+def default_order() -> list[str]:
+    return list(load("models").get("understand_order") or ["primary", "secondary"])
+
+
+def order_from_flags(flags: dict, driver_id: str | None) -> list[str]:
+    """Runtime model order for the understanding step (feature flags in settings_flags; no deploy needed).
+    Fails safe: anything unknown or empty falls back to the configured default."""
+    known = set(load("models").get("catalogue", {}))
+
+    def parse(v):
+        names = [x.strip() for x in (v or "").split(",") if x.strip()]
+        return [n for n in names if n in known]
+
+    canary = {x.strip() for x in (flags.get("llm_canary_drivers") or "").split(",") if x.strip()}
+    if driver_id and driver_id in canary and parse(flags.get("llm_canary_order")):
+        return parse(flags["llm_canary_order"])
+    return parse(flags.get("llm_order")) or default_order()
+
+
+ORDER: list[str] = []  # set per turn by load_context; empty = default_order()
+
+
+@lru_cache(maxsize=8)
 def chat(role: str = "primary"):
     from langchain.chat_models import init_chat_model  # type: ignore[import-not-found]
 
-    cfg = load("models")[role]
+    cfg = _cfg(role)
     kwargs = {"temperature": cfg.get("temperature", 0), "timeout": cfg.get("timeout_s", 6), "max_retries": 0}
     if cfg["provider"] == "openrouter":
         return init_chat_model(cfg["model"], model_provider="openai", base_url="https://openrouter.ai/api/v1",
@@ -38,7 +66,7 @@ USAGE: list[dict] = []  # per turn: reset by the graph; {role, model, ms, ok, in
 def _record(role: str, t0: float, ok: bool, msg=None, error: str | None = None) -> None:
     import time
 
-    cfg = load("models")[role]
+    cfg = _cfg(role)
     um = getattr(msg, "usage_metadata", None) or {}
     USAGE.append({"role": role, "model": cfg["model"], "ms": round((time.perf_counter() - t0) * 1000),
                   "ok": ok, "input_tokens": um.get("input_tokens"), "output_tokens": um.get("output_tokens"),
@@ -51,7 +79,7 @@ def structured(schema, prompt: str):
     if get_settings().llm_fake:
         raise ModelUnavailable("LLM_FAKE=1")
     last = None
-    for role in ("primary", "secondary"):
+    for role in (ORDER or default_order()):
         t0 = time.perf_counter()
         try:
             raw = chat(role).with_structured_output(schema, include_raw=True).invoke(prompt)
@@ -84,7 +112,7 @@ def warm() -> None:
     """Build the model clients at cold start (imports + HTTP clients), so the first driver turn does not pay for it."""
     if get_settings().llm_fake:
         return
-    for role in ("primary", "secondary", "reword"):
+    for role in [*default_order(), "reword"]:
         try:
             chat(role)
         except Exception:  # noqa: BLE001 - a missing key shows up on the first real call, and is traced there

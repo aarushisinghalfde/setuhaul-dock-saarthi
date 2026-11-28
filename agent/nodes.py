@@ -9,7 +9,7 @@ import json
 import unicodedata
 
 from agent import context as convctx
-from agent import guards, i18n, langid, pii
+from agent import guards, i18n, langid, models, pii
 from agent.understand import Understanding, llm_understand, rule_understand
 from capacity import engine, repo, tiers
 from common.clock import add_minutes
@@ -39,14 +39,17 @@ def load_context(st: dict) -> dict:
             conv = t.one("SELECT * FROM conversations WHERE session_key = :k", {"k": st["session_key"]})
         history = t.all("""SELECT sender, text_masked, payload, at FROM conversation_messages WHERE session_key = :k
                            ORDER BY at, message_id""", {"k": st["session_key"]})
-        kill = t.one("SELECT value FROM settings_flags WHERE name = 'killswitch'")
+        flags = {r["name"]: r["value"] for r in t.all("SELECT name, value FROM settings_flags")}
+        kill = {"value": flags.get("killswitch")} if "killswitch" in flags else None
         contradictory = [a for a in t.all("SELECT code, entities FROM data_alerts WHERE status = 'OPEN' AND code IN "
                                           "('DRIVER_DOUBLE_TRIP','VEHICLE_DOUBLE_TRIP')")
                          if st["shipment_id"] in json.loads(a["entities"])]
     st.update(shipment=s, facility=fac, driver_name=(drv or {}).get("driver_name", ""), conv=conv, history=history,
               lang=conv["lang"], state=json.loads(conv["state_json"] or "{}"),
               killswitch=(kill or {}).get("value") == "on",
+              llm_order=models.order_from_flags(flags, st["driver_id"]),
               contradictory=[a["code"] for a in contradictory if a["code"] == "DRIVER_DOUBLE_TRIP"])
+    models.ORDER = st["llm_order"]  # model chain for this turn (feature flags; see config/models.yaml)
     return st
 
 
@@ -349,7 +352,6 @@ def respond(st: dict) -> dict:
     slow = time.perf_counter() - st.get("t0", time.perf_counter()) > _load("models").get("reword_if_under_s", 12)
     if not st.get("force_rules") and not slow:
         try:
-            from agent import models
             from agent.understand import _prompt
 
             cand = models.text(_prompt("respond") + f"\n\nLanguage: {lang}\nReply:\n{text}").strip()
@@ -367,7 +369,6 @@ def driver_text_en(st: dict) -> str | None:
     if st["lang"] == "en":
         return st["text_masked"]
     try:
-        from agent import models
         from agent.understand import _prompt
 
         return models.text(_prompt("translate").replace("{target}", "English") + f"\n<<<{st['text_masked']}>>>")

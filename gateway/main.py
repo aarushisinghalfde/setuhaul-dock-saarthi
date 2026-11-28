@@ -383,6 +383,16 @@ def a_kill(body: dict = Body(...), key: str | None = IK, c: dict = Depends(guard
     return idempotent(f"kill:{key}", key, lambda: service.killswitch(db(), c, bool(body.get("on"))))
 
 
+@app.get("/api/admin/flags")
+def a_flags(c: dict = Depends(guard("GET /api/admin/flags"))):
+    return service.flags(db(), c)
+
+
+@app.post("/api/admin/flags")
+def a_set_flag(body: dict = Body(...), c: dict = Depends(guard("POST /api/admin/flags"))):
+    return service.set_flag(db(), c, str(body.get("name", "")), str(body.get("value", "")))
+
+
 @app.post("/api/admin/scenario/{name}")
 def a_scenario(name: str, key: str | None = IK, c: dict = Depends(guard("POST /api/admin/scenario/{name}"))):
     return idempotent(f"scn:{key}", key, lambda: service.run_scenario(db(), c, name))

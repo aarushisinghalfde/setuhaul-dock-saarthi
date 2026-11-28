@@ -20,6 +20,7 @@ def run_turn(state: dict) -> dict:
     trace = []
     state["t0"] = time.perf_counter()
     models.USAGE.clear()
+    models.ORDER = []
     with turnlog.turn_trace(state) as run:
         traced = run is not None
 

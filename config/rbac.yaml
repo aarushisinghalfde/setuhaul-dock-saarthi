@@ -44,6 +44,8 @@ routes:
   "GET /api/console/metrics":                 {roles: [coordinator, shift_manager, admin], scope: facility}
   "GET /api/console/notifications":           {roles: [coordinator, shift_manager, admin], scope: facility}
   "POST /api/admin/killswitch":               {roles: [shift_manager, admin], scope: any}
+  "GET /api/admin/flags":                     {roles: [admin], scope: any}
+  "POST /api/admin/flags":                    {roles: [admin], scope: any}
   "POST /api/admin/scenario/{name}":          {roles: [admin], scope: any}
   "POST /internal/sweep":                     {roles: [system], scope: any}
   "POST /internal/contention-tick":           {roles: [system], scope: any}

@@ -74,7 +74,13 @@ def evaluate(case: dict, r: dict, db: DB) -> dict[str, bool]:
     return checks
 
 
-def run(mode: str = "rules") -> dict:
+def run(mode: str = "rules", model: str | None = None, write: bool = True) -> dict:
+    """`model` (llm mode): pin the understanding step to one catalogue model, no fallback model, through the same
+    runtime flag production uses (settings_flags.llm_order). A failed model call falls to the rules parser and is
+    counted in `llm_answered`, so a model that cannot return structured output shows up instead of hiding."""
+    from agent import models
+    from agent.turnlog import cost_usd
+
     tpl = _template_db()
     cases = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(GOLDEN.glob("*.json"))]
     results = []
@@ -82,18 +88,32 @@ def run(mode: str = "rules") -> dict:
         work = Path(tempfile.mkdtemp()) / "c.db"
         shutil.copy(tpl, work)
         db = DB(f"sqlite:///{work}")
+        if model:
+            with db.tx() as t:
+                t.run("INSERT INTO settings_flags (name, value) VALUES ('llm_order', :m)", {"m": model})
         t0 = time.perf_counter()
         r = handle_message(db, c["driver_id"], c["shipment_id"], c["text"], NOW, force_rules=(mode == "rules"))
         ms = (time.perf_counter() - t0) * 1000
+        calls = [u for u in models.USAGE if u["role"] not in ("reword",)]
         checks = evaluate(c, r, db)
         results.append({"id": c["id"], "text": c["text"], "branch": r["branch"], "lang": r["lang"], "ms": round(ms, 1),
-                        "checks": checks, "pass": all(checks.values()), "reply": r["reply"]})
+                        "checks": checks, "pass": all(checks.values()), "reply": r["reply"],
+                        "understand_source": r.get("understand_source"),
+                        "model_ms": [u["ms"] for u in calls], "model_errors": [u["error"] for u in calls if not u["ok"]],
+                        "cost_usd": cost_usd(list(models.USAGE)) if mode == "llm" else 0.0})
     by_check: dict[str, list[bool]] = {}
     for r in results:
         for k, v in r["checks"].items():
             by_check.setdefault(k, []).append(v)
+    mms = sorted(m for r in results for m in r["model_ms"])
     report = {
-        "mode": mode, "cases": len(results), "passed": sum(r["pass"] for r in results),
+        "mode": mode, "model": model or ("default order" if mode == "llm" else None),
+        "cases": len(results), "passed": sum(r["pass"] for r in results),
+        "llm_answered": sum(1 for r in results if r["understand_source"] == "llm"),
+        "model_errors": sorted({e for r in results for e in r["model_errors"]}),
+        "model_ms_p50": mms[len(mms) // 2] if mms else None,
+        "model_ms_p95": mms[int(0.95 * (len(mms) - 1))] if mms else None,
+        "cost_usd_total": round(sum(r["cost_usd"] for r in results), 5),
         "pass_rate": round(sum(r["pass"] for r in results) / len(results), 3),
         "by_check": {k: {"pass": sum(v), "of": len(v)} for k, v in sorted(by_check.items())},
         "latency_ms_p50": sorted(r["ms"] for r in results)[len(results) // 2],
@@ -102,16 +122,37 @@ def run(mode: str = "rules") -> dict:
         "online_evals": {"llm_judge": "skipped: needs Bedrock Haiku access (evals/judge.py)",
                          "ragas_faithfulness": "skipped: needs network + judge model"} if mode == "rules" else {},
     }
-    out = results_dir()
-    out.mkdir(exist_ok=True)
-    (out / "eval_report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    if write:
+        out = results_dir()
+        out.mkdir(exist_ok=True)
+        (out / "eval_report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     return report
+
+
+def compare(names: list[str]) -> dict:
+    """Same golden set, one model at a time (needs keys/AWS). Writes results/model_comparison.json."""
+    reps = {n: run("llm", model=n, write=False) for n in names}
+    reps["rules (no model)"] = run("rules", write=False)
+    table = [{"model": n, "pass": f"{r['passed']}/{r['cases']}", "model_answered": f"{r['llm_answered']}/{r['cases']}",
+              "eta_extracted": r["by_check"].get("eta_extracted"), "route": r["by_check"].get("route"),
+              "model_ms_p50": r["model_ms_p50"], "model_ms_p95": r["model_ms_p95"],
+              "cost_usd_28_cases": r["cost_usd_total"], "errors": r["model_errors"]} for n, r in reps.items()]
+    out = {"table": table, "reports": reps}
+    (results_dir() / "model_comparison.json").write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
+    return out
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", default="rules", choices=["rules", "llm"])
-    rep = run(ap.parse_args().mode)
+    ap.add_argument("--compare", help="comma list of catalogue models, e.g. gemini_flash,haiku_in,haiku_global")
+    a = ap.parse_args()
+    if a.compare:
+        res = compare([x.strip() for x in a.compare.split(",") if x.strip()])
+        for row in res["table"]:
+            print(json.dumps(row, ensure_ascii=False))
+        raise SystemExit(0)
+    rep = run(a.mode)
     print(json.dumps({k: v for k, v in rep.items() if k not in ("failures", "all_cases")}, indent=2, ensure_ascii=False))
     for f in rep["failures"]:
         print("FAIL", f["id"], {k: v for k, v in f["checks"].items() if not v}, "|", f["text"][:60], "->", f["branch"])

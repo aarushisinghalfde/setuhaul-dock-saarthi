@@ -561,6 +561,45 @@ def killswitch(db: DB, c: dict, on: bool) -> dict:
     return {"on": on}
 
 
+FLAG_NAMES = ("llm_order", "llm_canary_drivers", "llm_canary_order")
+
+
+def flags(db: DB, c: dict) -> dict:
+    """Runtime feature flags + what they resolve to (admin)."""
+    from agent import models
+    from common.config import load
+
+    rows = {r["name"]: r["value"] for r in db.query("SELECT name, value FROM settings_flags")}
+    return {"flags": {k: rows.get(k, "") for k in FLAG_NAMES}, "killswitch": rows.get("killswitch", "off"),
+            "models": sorted(load("models").get("catalogue", {})), "default_order": models.default_order(),
+            "effective_order": models.order_from_flags(rows, None)}
+
+
+def set_flag(db: DB, c: dict, name: str, value: str) -> dict:
+    """Change a model-routing flag at runtime (no deploy). Values are validated; every change is audited."""
+    from common.config import load
+
+    if name not in FLAG_NAMES:
+        raise engine.EngineError(f"unknown flag {name}; allowed: {', '.join(FLAG_NAMES)}")
+    value = ",".join(x.strip() for x in (value or "").split(",") if x.strip())
+    if name in ("llm_order", "llm_canary_order"):
+        known = set(load("models").get("catalogue", {}))
+        bad = [x for x in value.split(",") if x and x not in known]
+        if bad:
+            raise engine.EngineError(f"unknown model(s) {bad}; allowed: {sorted(known)}")
+    if name == "llm_canary_drivers" and any(not x.startswith("DRV") for x in value.split(",") if x):
+        raise engine.EngineError("llm_canary_drivers takes driver IDs such as DRV013")
+    with db.tx() as t:
+        before = t.one("SELECT value FROM settings_flags WHERE name = :n", {"n": name})
+        if before is None:
+            t.run("INSERT INTO settings_flags (name, value) VALUES (:n, :v)", {"n": name, "v": value})
+        else:
+            t.run("UPDATE settings_flags SET value = :v WHERE name = :n", {"n": name, "v": value})
+        engine.audit(t, c.get("username"), c["role"], "flag_changed", name,
+                     before={"value": (before or {}).get("value")}, after={"value": value}, now=now_of(db))
+    return flags(db, c)
+
+
 def run_scenario(db: DB, c: dict, name: str) -> dict:
     from common.settings import get_settings
 

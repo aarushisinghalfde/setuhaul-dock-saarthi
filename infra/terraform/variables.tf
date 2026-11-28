@@ -128,7 +128,9 @@ variable "bedrock_foundation_model_ids" {
 variable "bedrock_inference_profile_ids" {
   description = "Optional cross-region inference profile IDs (e.g. an apac.* Haiku profile) if the chosen Haiku is not served in-region. When set, foundation-model ARNs are also allowed in all regions (needed for cross-region routing; note under DPDP)."
   type        = list(string)
-  default     = ["in.anthropic.claude-haiku-4-5-20251001-v1:0"]
+  # in.* keeps inference in India (default route); global.* is allowed so the llm_order flag can select it after
+  # the model comparison, without an infra change. It routes outside India: select it only knowingly (DPDP note).
+  default = ["in.anthropic.claude-haiku-4-5-20251001-v1:0", "global.anthropic.claude-haiku-4-5-20251001-v1:0"]
 }
 
 variable "llm_primary" {

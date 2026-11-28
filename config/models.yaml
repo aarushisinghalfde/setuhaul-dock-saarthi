@@ -8,7 +8,20 @@ turn_cap_s: 25          # API Gateway cuts at 30 s; understand <= 11 s, reword <
 reword_if_under_s: 12   # skip rewording when the turn is already slow
 prompt_version: v1
 
+# Named models. The understanding step tries `understand_order` left to right, then the rules parser.
+# The order can be changed at runtime WITHOUT a deploy through settings_flags (POST /api/admin/flags, admin only):
+#   llm_order          = "haiku_in,gemini_flash"   -> everyone
+#   llm_canary_drivers = "DRV013,DRV014"           -> only these drivers use llm_canary_order (test on production)
+#   llm_canary_order   = "haiku_in,gemini_flash"
+# Unknown names are ignored (fail safe to the default). Every turn's trace records which model actually answered.
+catalogue:
+  gemini_flash: {provider: openrouter, model: "google/gemini-2.5-flash", timeout_s: 6, temperature: 0}
+  haiku_in:     {provider: bedrock, model: "in.anthropic.claude-haiku-4-5-20251001-v1:0", timeout_s: 5, temperature: 0}
+  haiku_global: {provider: bedrock, model: "global.anthropic.claude-haiku-4-5-20251001-v1:0", timeout_s: 5, temperature: 0}
+understand_order: [gemini_flash, haiku_in]
+
 # List prices in USD per million tokens (check the provider pages before quoting a client).
 prices_per_mtok:
   "google/gemini-2.5-flash": {input: 0.30, output: 2.50}
   "in.anthropic.claude-haiku-4-5-20251001-v1:0": {input: 1.00, output: 5.00}
+  "global.anthropic.claude-haiku-4-5-20251001-v1:0": {input: 1.00, output: 5.00}
