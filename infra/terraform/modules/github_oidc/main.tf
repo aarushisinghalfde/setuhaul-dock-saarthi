@@ -87,6 +87,13 @@ data "aws_iam_policy_document" "push" {
     resources = ["*"]
   }
   statement {
+    # Create is authorised against runtime/* because the runtime ID (name + random suffix) does not exist yet.
+    # The name itself is fixed by scripts/deploy_agentcore.py; update/get/invoke stay scoped to that name below.
+    sid       = "AgentRuntimeCreate"
+    actions   = ["bedrock-agentcore:CreateAgentRuntime", "bedrock-agentcore:CreateAgentRuntimeEndpoint"]
+    resources = ["arn:aws:bedrock-agentcore:${var.region}:${var.account_id}:runtime/*"]
+  }
+  statement {
     sid = "AgentRuntimeDeployThisAgentOnly"
     actions = [
       "bedrock-agentcore:CreateAgentRuntime", "bedrock-agentcore:UpdateAgentRuntime",
