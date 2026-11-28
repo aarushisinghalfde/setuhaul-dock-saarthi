@@ -107,10 +107,19 @@ def spike(db, n: int, force_rules: bool, fill: float = 0.55) -> dict:
             if "booked_start" not in r:
                 continue
             opts, _ = feasibility.find_options(t, r["shipment_id"], NOW, None)
-            better = [o for o in opts if o.start < r["booked_start"]]
+            from capacity.ranking import score as rank_score
+            from common.clock import minutes_between
+            from common.config import load as load_cfg
+
+            # Count an earlier free block only if the engine's own score would prefer it: the minutes saved must
+            # outweigh its non-wait penalties (extra slot, approval, tight, lane, idle tail). Blocks the ranker
+            # deliberately avoids (e.g. a 2-slot claim 5 min earlier) are a policy choice, not wasted capacity.
+            w_wait = float(load_cfg("scoring")["weights"]["wait_min"]) or 1.0
+            better = [o for o in opts if o.start < r["booked_start"]
+                      and w_wait * minutes_between(o.start, r["booked_start"])
+                      > rank_score(o, r.get("long_load", False)) - w_wait * o.wait_min]
             if better:
                 b = min(better, key=lambda o: o.start)
-                from common.clock import minutes_between
 
                 could_move.append({"shipment_id": r["shipment_id"], "booked": r["booked_start"][11:16],
                                    "free_earlier": f"{b.dock_code} {b.start[11:16]}",
