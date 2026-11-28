@@ -14,10 +14,13 @@ markers = [
 ]
 
 [tool.ruff]
-line-length = 110
+line-length = 132
 target-version = "py312"
 extend-exclude = ["web", "infra"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["agent", "capacity", "common", "gateway", "generator", "models", "scenarios", "scripts", "evals", "tests"]

@@ -137,18 +137,12 @@ def find_options(t, shipment_id: str, now: str, latest_finish: str | None = None
             block = [first]
             j = i
 
-            def next_free(j=j) -> dict | None:
-                nxt = seq[j + 1] if j + 1 < len(seq) else None
-                if nxt is None or nxt["slot_start_ts"] != block[-1]["slot_end_ts"] or nxt["slot_id"] in claims:
-                    return None
-                return nxt
-
             # Changeover is overflow-only: the unload may run past the block by up to `changeover_min` when the
             # next slot is free (flagged "tight"; that slot's next truck starts after our tail). Otherwise the
             # block grows into consecutive slots.
             while True:
                 end = block[-1]["slot_end_ts"]
-                nxt = next_free(j)
+                nxt = _next_free(seq, j, block[-1]["slot_end_ts"], claims)
                 if unload_end <= end or (unload_end <= add_minutes(end, change) and nxt is not None):
                     break
                 if nxt is None or len(block) >= MAX_SLOTS:
@@ -156,7 +150,7 @@ def find_options(t, shipment_id: str, now: str, latest_finish: str | None = None
                 block.append(nxt)
                 j += 1
             end = block[-1]["slot_end_ts"]
-            nxt = next_free(j)
+            nxt = _next_free(seq, j, end, claims)
             if unload_end > end and not (unload_end <= add_minutes(end, change) and nxt is not None):
                 continue
             tail = add_minutes(unload_end, change)
@@ -199,6 +193,14 @@ def find_options(t, shipment_id: str, now: str, latest_finish: str | None = None
                 wait_min=max(0.0, minutes_between(earliest, start)), lane=is_lane, flags=flags,
                 approval_kind=approval))
     return options, ctx
+
+
+def _next_free(seq: list[dict], j: int, block_end: str, claims: dict) -> dict | None:
+    """The slot right after position j on this dock, if it is contiguous and unclaimed."""
+    nxt = seq[j + 1] if j + 1 < len(seq) else None
+    if nxt is None or nxt["slot_start_ts"] != block_end or nxt["slot_id"] in claims:
+        return None
+    return nxt
 
 
 def _prev_claim(claims: dict[str, dict], dock_id: str, start: str) -> dict | None:
