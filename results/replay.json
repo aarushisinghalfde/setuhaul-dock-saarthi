@@ -14,7 +14,7 @@
         "idle_dock_min": 50.0,
         "critical_wait_min": 55.0
       },
-      "solve_ms": 10.7,
+      "solve_ms": 10.5,
       "note": "",
       "picks": [
         {
@@ -75,7 +75,7 @@
         "idle_dock_min": 35.0,
         "critical_wait_min": 0.0
       },
-      "solve_ms": 12.4,
+      "solve_ms": 11.8,
       "note": "",
       "picks": [
         {
@@ -136,7 +136,7 @@
         "idle_dock_min": 35.0,
         "critical_wait_min": 0.0
       },
-      "solve_ms": 12.6,
+      "solve_ms": 11.9,
       "note": "ortools not installed: greedy fallback",
       "picks": [
         {
@@ -195,7 +195,7 @@
       "lane_used_by_normal": 0.0,
       "idle_dock_min": 350.0,
       "critical_wait_min": 325.0,
-      "solve_ms": 36.3,
+      "solve_ms": 31.9,
       "avg_wait_min": 170.9
     },
     "greedy": {
@@ -208,7 +208,7 @@
       "lane_used_by_normal": 0.0,
       "idle_dock_min": 330.0,
       "critical_wait_min": 0.0,
-      "solve_ms": 42.1,
+      "solve_ms": 39.5,
       "avg_wait_min": 160.0
     },
     "cpsat": {
@@ -221,7 +221,7 @@
       "lane_used_by_normal": 0.0,
       "idle_dock_min": 330.0,
       "critical_wait_min": 0.0,
-      "solve_ms": 46.2,
+      "solve_ms": 39.7,
       "avg_wait_min": 160.0
     }
   }

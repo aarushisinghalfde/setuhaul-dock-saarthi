@@ -1,8 +1,8 @@
 {
   "measures": {
     "1_time_to_usable_outcome": {
-      "p50_ms": 8.2,
-      "p95_ms": 9.5,
+      "p50_ms": 9.9,
+      "p95_ms": 13.5,
       "turns_per_case_max": 3,
       "note": "offline rules mode; LLM latency measured separately in the live run"
     },
@@ -21,12 +21,12 @@
       "avg": 48.3,
       "max": 90.0,
       "per_shipment": {
-        "SHP1006": 90.0,
+        "SHP1013": 50.0,
+        "SHP1012": 50.0,
         "SHP1017": 30.0,
         "SHP1011": 15.0,
-        "SHP1012": 50.0,
         "SHP1014": 55.0,
-        "SHP1013": 50.0
+        "SHP1006": 90.0
       }
     },
     "7_slot_utilisation_jaipur_11_16": 0.478,
@@ -57,9 +57,9 @@
     },
     "at_risk_replan_offered": [
       {
-        "appointment_id": "APT-DFD967D4D4",
+        "appointment_id": "APT-5966CB9104",
         "shipment_id": "SHP1012",
-        "dock_event_id": "DEVT-3C79B889B0"
+        "dock_event_id": "DEVT-176B72F952"
       },
       {
         "appointment_id": "APT1005",
