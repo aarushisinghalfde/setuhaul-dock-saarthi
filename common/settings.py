@@ -38,12 +38,19 @@ class Settings:
     redis_url: str | None = field(default_factory=lambda: _env("REDIS_URL"))
     scenario_clock: str = field(default_factory=lambda: _env("SCENARIO_CLOCK", "pinned"))
     scenario_now: str = field(default_factory=lambda: _env("SCENARIO_NOW", "2026-08-04T10:15:00+05:30"))
-    auth_mode: str = field(default_factory=lambda: _env("AUTH_MODE", "local"))
+    # default follows the environment: the local issuer locally, Cognito everywhere else (AgentCore, triggers, ...)
+    auth_mode: str = field(default_factory=lambda: _env("AUTH_MODE", "local" if _env("APP_ENV", "local") == "local"
+                                                         else "cognito"))
     local_jwt_secret: str | None = field(default_factory=lambda: _env("LOCAL_JWT_SECRET"))
     llm_fake: bool = field(default_factory=lambda: _env("LLM_FAKE", "1") == "1")
     presidio_enabled: bool = field(default_factory=lambda: _env("PRESIDIO_ENABLED", "0") == "1")
     data_dir: Path = ROOT / "data" / "setuhaul"
     config_dir: Path = ROOT / "config"
+
+    def __post_init__(self):
+        # Fail closed: the local token issuer (and its dev-only signing key) must never be reachable in the cloud.
+        if self.app_env != "local" and self.auth_mode == "local":
+            raise RuntimeError(f"AUTH_MODE=local is only allowed with APP_ENV=local (APP_ENV={self.app_env})")
 
 
 def get_settings() -> Settings:

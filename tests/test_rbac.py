@@ -86,3 +86,14 @@ def test_cognito_trigger_flow_without_aws():
     assert ch["publicChallengeParameters"] == {"challenge": "HANDOFF"} and ch["privateChallengeParameters"] == {}
     ok = ct.verify_auth_challenge_response({"userName": "DRV006", "request": {"challengeAnswer": ""}, "response": {}}, None)
     assert ok["response"]["answerCorrect"] is False
+
+
+def test_local_token_issuer_refuses_to_run_in_the_cloud(monkeypatch):
+    from common.settings import Settings
+
+    monkeypatch.setenv("APP_ENV", "aws")
+    monkeypatch.delenv("AUTH_MODE", raising=False)
+    assert Settings().auth_mode == "cognito"  # AgentCore / triggers get Cognito by default
+    monkeypatch.setenv("AUTH_MODE", "local")
+    with pytest.raises(RuntimeError):
+        Settings()

@@ -1,19 +1,29 @@
-# Run the whole demo locally, offline, with one command (no API keys, no AWS):
+# Run the whole demo locally, offline, with one command (no API keys, no AWS, no .env needed):
 #     docker compose up --build
 # then open  http://localhost:3000/driver  (driver chat)  and  http://localhost:3000/console  (staff console).
 # The gateway prints the demo logins when it starts (docker compose logs gateway).
-# Optional: create .env from .env.example to change settings, e.g. LLM_FAKE=0 + OPENROUTER_API_KEY for the real model.
+#
+# Settings: every value below is "${NAME:-default}". Compose reads a .env file next to this one automatically, so
+# a .env (copy of .env.example) overrides any default, e.g. LLM_FAKE=0 + OPENROUTER_API_KEY for the real model.
+# Only harmless local values are defaulted here; real keys exist only in your .env (never committed) or AWS SSM.
 x-app-env: &app-env
-  APP_ENV: local
+  APP_ENV: local                       # fixed: the local token issuer refuses to start in any other mode
   AUTH_MODE: local
-  LOCAL_JWT_SECRET: local-demo-only-not-a-secret-0123456789abcdef
+  LOCAL_JWT_SECRET: ${LOCAL_JWT_SECRET:-local-demo-only-not-a-secret-0123456789abcdef}
+  LOCAL_STAFF_PASSWORD: ${LOCAL_STAFF_PASSWORD:-change-me-staff}
+  LOCAL_DRIVER_PASSWORD: ${LOCAL_DRIVER_PASSWORD:-change-me-driver}
   DATABASE_URL: postgresql://docksaarthi:docksaarthi@postgres:5432/docksaarthi
-  SCENARIO_CLOCK: pinned
-  SCENARIO_NOW: "2026-08-04T10:15:00+05:30"
-  LLM_FAKE: "1"
+  SCENARIO_CLOCK: ${SCENARIO_CLOCK:-pinned}
+  SCENARIO_NOW: ${SCENARIO_NOW:-2026-08-04T10:15:00+05:30}
+  LLM_FAKE: ${LLM_FAKE:-1}
+  LLM_PRIMARY: ${LLM_PRIMARY:-openrouter:google/gemini-2.5-flash}
+  LLM_SECONDARY: ${LLM_SECONDARY:-}
+  OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
   PRESIDIO_ENABLED: "0"
   AGENT_MODE: inprocess
-  LANGSMITH_TRACING: "false"
+  LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
+  LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
+  LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-docksaarthi-local}
 
 services:
   postgres:
@@ -27,7 +37,6 @@ services:
     # fresh demo data on every start (the brief's snapshot + DockSaarthi tables), then the API on :8000
     command: sh -c "python -m scripts.load_seed --quiet && uvicorn gateway.main:app --host 0.0.0.0 --port 8000"
     environment: *app-env
-    env_file: {path: .env, required: false}
     ports: ["8000:8000"]
     depends_on: {postgres: {condition: service_healthy}}
     healthcheck: {test: ["CMD-SHELL", "python -c \"import urllib.request;urllib.request.urlopen('http://localhost:8000/api/health')\""], interval: 5s, retries: 40}
@@ -36,7 +45,6 @@ services:
     build: .
     command: python -m scripts.scheduler_loop     # 1-min hold expiry + contention tick (EventBridge in the cloud)
     environment: *app-env
-    env_file: {path: .env, required: false}
     depends_on: {gateway: {condition: service_healthy}}
 
   web:
