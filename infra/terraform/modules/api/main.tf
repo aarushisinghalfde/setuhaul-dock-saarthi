@@ -116,6 +116,8 @@ resource "aws_apigatewayv2_authorizer" "jwt" {
 locals {
   # route key => authorization: NONE (public), JWT (Cognito) or AWS_IAM (scheduler / agent tools)
   routes = {
+    "GET /"                    = "NONE" # web app (served by the gateway while CloudFront is off)
+    "GET /{proxy+}"            = "NONE" # web app assets and client-side routes; /api and /internal are more specific
     "GET /api/health"          = "NONE"
     "POST /api/auth/{proxy+}"  = "NONE"
     "ANY /api/{proxy+}"        = "JWT"

@@ -101,7 +101,9 @@ locals {
     OPENROUTER_API_KEY_SSM_PARAM  = local.ssm_names["openrouter_api_key"]
     LANGSMITH_API_KEY_SSM_PARAM   = local.ssm_names["langsmith_api_key"]
     CLOUDFRONT_SECRET_SSM_PARAM   = local.ssm_names["cloudfront_origin_secret"]
-    ORIGIN_SECRET_HEADER          = var.origin_secret_header_name
+    # Only enforced behind CloudFront; without it API Gateway is the public entry (JWT + throttling still apply).
+    ORIGIN_SECRET_HEADER          = var.cloudfront_enabled ? var.origin_secret_header_name : ""
+    COGNITO_DOMAIN_URL            = local.cognito_domain_url
     METRIC_NAMESPACE              = "DockSaarthi"
   })
 }
@@ -143,6 +145,9 @@ data "aws_ecr_image" "gateway_latest" {
 }
 
 locals {
+  # Public URL of the app: CloudFront when enabled, otherwise API Gateway serves the web app and the API (PayNest).
+  public_url = var.cloudfront_enabled ? module.web[0].spa_url : module.api.api_endpoint
+
   gateway_image_uri = var.gateway_image_uri != "" ? var.gateway_image_uri : "${module.ecr.repository_url}@${data.aws_ecr_image.gateway_latest[0].image_digest}"
 }
 
@@ -164,7 +169,7 @@ module "cognito" {
   region                         = var.region
   domain_prefix                  = var.cognito_domain_prefix
   deletion_protection            = var.cognito_deletion_protection
-  callback_base_urls             = concat([module.web.spa_url], var.cognito_extra_callback_urls)
+  callback_base_urls             = concat([local.public_url], var.cognito_extra_callback_urls)
   access_token_validity_minutes  = var.access_token_validity_minutes
   refresh_token_validity_hours   = var.refresh_token_validity_hours
   triggers_source_dir            = coalesce(var.cognito_triggers_source_dir, "${path.root}/../.build/cognito_triggers")
@@ -177,6 +182,7 @@ module "cognito" {
 
 module "web" {
   source = "./modules/web"
+  count  = var.cloudfront_enabled ? 1 : 0
 
   name                      = local.name
   account_id                = local.account_id

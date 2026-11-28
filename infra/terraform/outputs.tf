@@ -1,6 +1,6 @@
-output "spa_url" { value = module.web.spa_url }
-output "spa_bucket" { value = module.web.bucket_name }
-output "cloudfront_distribution_id" { value = module.web.distribution_id }
+output "spa_url" { value = local.public_url }
+output "spa_bucket" { value = var.cloudfront_enabled ? module.web[0].bucket_name : null }
+output "cloudfront_distribution_id" { value = var.cloudfront_enabled ? module.web[0].distribution_id : null }
 output "api_endpoint" { value = module.api.api_endpoint }
 output "gateway_function_name" { value = module.api.function_name }
 output "ecr_repository_url" { value = module.ecr.repository_url }

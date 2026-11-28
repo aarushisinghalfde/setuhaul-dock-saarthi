@@ -10,9 +10,12 @@ import json
 import os
 import time
 from collections import defaultdict, deque
+from pathlib import Path
 
 from fastapi import Body, Depends, FastAPI, Header, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.staticfiles import StaticFiles
 
 from capacity import engine
 from common.db import DB
@@ -373,6 +376,42 @@ def i_sweep(c: dict = Depends(guard("POST /internal/sweep"))):
 @app.post("/internal/contention-tick")
 def i_tick(c: dict = Depends(guard("POST /internal/contention-tick"))):
     return service.contention_tick(db())
+
+
+# ------------------------------------------------------------------------------------------- web app (no CloudFront)
+# While CloudFront is unavailable (account verification), API Gateway is the single public entry, as in PayNest:
+# the gateway also serves the built React app (web_dist/ in the image) with the headers CloudFront would add.
+_SPA = Path(__file__).resolve().parent.parent / "web_dist"
+_COGNITO_DOMAIN = os.environ.get("COGNITO_DOMAIN_URL", "")
+_REGION = os.environ.get("COGNITO_REGION", "ap-south-1")
+_WEB_HEADERS = {
+    "Content-Security-Policy": "; ".join([
+        "default-src 'self'", "script-src 'self'",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", "font-src 'self' https://fonts.gstatic.com",
+        "img-src 'self' data:", f"connect-src 'self' {_COGNITO_DOMAIN} https://cognito-idp.{_REGION}.amazonaws.com".strip(),
+        "frame-ancestors 'none'", "base-uri 'self'", f"form-action 'self' {_COGNITO_DOMAIN}".strip(),
+    ]),
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+}
+
+if (_SPA / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=_SPA / "assets"), name="assets")
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _web_or_404(req: Request, exc: StarletteHTTPException):
+    """GET on a non-API path that matched no route: serve the file from web_dist/ or the SPA's index.html."""
+    path = req.url.path
+    if exc.status_code == 404 and req.method == "GET" and (_SPA / "index.html").is_file() \
+            and not path.startswith(("/api", "/internal")):
+        f = (_SPA / path.lstrip("/")).resolve()
+        if path != "/" and f.is_file() and _SPA.resolve() in f.parents:
+            return FileResponse(f, headers=_WEB_HEADERS)
+        return FileResponse(_SPA / "index.html", headers={**_WEB_HEADERS, "Cache-Control": "no-cache"})
+    return problem(exc.status_code, "NOT_FOUND" if exc.status_code == 404 else "HTTP_ERROR", str(exc.detail))
 
 
 def _lambda_event(event, context):

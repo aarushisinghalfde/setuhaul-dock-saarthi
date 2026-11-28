@@ -6,7 +6,6 @@
 **/__pycache__
 *.bundle
 web/node_modules
-web/dist
 infra/.build
 infra/terraform/.terraform
 *.tfstate*

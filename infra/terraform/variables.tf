@@ -300,3 +300,9 @@ variable "create_github_oidc_provider" {
   type        = bool
   default     = true
 }
+
+variable "cloudfront_enabled" {
+  description = "CloudFront in front of S3 (web) and API Gateway. Off until AWS verifies the account for CloudFront (support case 179586070200338); meanwhile API Gateway serves the web app and the API (same approach as PayNest)."
+  type        = bool
+  default     = false
+}
