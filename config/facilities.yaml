@@ -11,6 +11,21 @@ defaults:
   lane_slot_min: 90
   last_new_start: "21:00"      # RULE005: later starts need approval
   owned_by_setuhaul: 1
+# lat/lon: gate coordinates for route ETAs (pilot values at the city's logistics belt; replace with the surveyed
+# gate location before go-live).
 facilities:
-  FAC-JAI-01: {lane_dock_id: DOCK-JAI-D4}
-  FAC-GGN-01: {changeover_min: 10, gate_to_dock_min: 7}
+  FAC-JAI-01: {lane_dock_id: DOCK-JAI-D4, lat: 26.7810, lon: 75.8270}     # Jaipur, Sitapura industrial area
+  FAC-GGN-01: {changeover_min: 10, gate_to_dock_min: 7, lat: 28.4089, lon: 76.9400}   # Gurugram, Sector 37 / NH-48
+  FAC-SYN-01: {lat: 26.4499, lon: 74.6399}   # Ajmer (synthetic network)
+  FAC-SYN-02: {lat: 25.2138, lon: 75.8648}   # Kota
+  FAC-SYN-03: {lat: 30.9010, lon: 75.8573}   # Ludhiana
+  FAC-SYN-04: {lat: 28.2090, lon: 76.8606}   # Bhiwadi
+
+# Route ETA from a one-time location snapshot (capacity/route.py)
+location:
+  max_age_min: 10            # a snapshot older than this when it reaches us is stale: ignored
+  max_accuracy_m: 3000       # coarser fixes are ignored
+  valid_for_min: 30          # a route ETA guides planning for this long, then the driver's ETA is used again
+  agree_within_min: 15       # driver vs route ETA this close -> HIGH confidence; further apart -> MEDIUM
+  fallback_road_factor: 1.35 # if the routing API is down: straight-line km x factor ...
+  fallback_truck_kmh: 40     # ... at this average truck speed (marked provider=estimate)

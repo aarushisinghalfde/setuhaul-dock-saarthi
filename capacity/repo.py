@@ -83,14 +83,58 @@ def latest_eta(t, shipment_id: str) -> dict:
         return _eta(r["declared_eta_ts"], "OPERATIONS_OVERRIDE", r["confidence_code"], r["delay_reason_code"])
     if chk:
         return _eta(chk["gate_in_ts"], "GATE_IN", "HIGH", None, at_facility=True)
-    for src in ("WAREHOUSE_ESTIMATE", "DRIVER_DECLARED"):
-        if src in by_src:
-            r = by_src[src]
-            return _eta(r["declared_eta_ts"], src, r["confidence_code"], r["delay_reason_code"])
+    if "WAREHOUSE_ESTIMATE" in by_src:
+        r = by_src["WAREHOUSE_ESTIMATE"]
+        return _eta(r["declared_eta_ts"], "WAREHOUSE_ESTIMATE", r["confidence_code"], r["delay_reason_code"])
+    route = _fresh_route(t, shipment_id)
+    drv = by_src.get("DRIVER_DECLARED")
+    if route and drv:
+        # Both kept. Plan on the LATER of the two (never promise a slot either source says the truck will miss);
+        # agreement within agree_within_min -> HIGH, otherwise the driver's own confidence capped at MEDIUM.
+        from common.config import load
+        from common.clock import minutes_between
+
+        agree = abs(minutes_between(drv["declared_eta_ts"], route["route_eta"])) <= load("facilities")["location"]["agree_within_min"]
+        use_route = route["route_eta"] >= drv["declared_eta_ts"]
+        conf = "HIGH" if agree else ("MEDIUM" if drv["confidence_code"] == "HIGH" else drv["confidence_code"])
+        out = _eta(route["route_eta"] if use_route else drv["declared_eta_ts"], "ROUTE" if use_route else "DRIVER_DECLARED",
+                   conf, drv["delay_reason_code"])
+        return {**out, "driver_eta": drv["declared_eta_ts"], "route_eta": route["route_eta"], "route": route}
+    if route:
+        return {**_eta(route["route_eta"], "ROUTE", "HIGH" if (route["accuracy_m"] or 9e9) <= 1000 else "MEDIUM", None),
+                "route_eta": route["route_eta"], "route": route}
+    if drv:
+        return _eta(drv["declared_eta_ts"], "DRIVER_DECLARED", drv["confidence_code"], drv["delay_reason_code"])
     if s["latest_eta_ts"] and s["latest_eta_ts"] != s["original_eta_ts"]:
         # The shipment row moved but no update explains it: treat as MEDIUM, and the data audit flags it.
         return _eta(s["latest_eta_ts"], "SHIPMENT_LATEST", "MEDIUM", None, mislabelled=True)
     return _eta(s["original_eta_ts"], "ORIGINAL_PLAN", "HIGH", None)
+
+
+def clock_now(t) -> str:
+    """System time inside a transaction (the scenario clock in pinned mode)."""
+    from common.clock import IST, fmt
+    from common.settings import get_settings
+
+    if get_settings().scenario_clock == "real":
+        from datetime import datetime
+
+        return fmt(datetime.now(IST))
+    r = t.one("SELECT pinned_at, offset_s FROM scenario_clock WHERE id = 1")
+    from common.clock import add_minutes
+
+    return add_minutes(r["pinned_at"], (r["offset_s"] or 0) / 60) if r else get_settings().scenario_now
+
+
+def _fresh_route(t, shipment_id: str) -> dict | None:
+    """Latest usable route ETA for the shipment (status OK and still within its validity window)."""
+    try:
+        r = t.one("""SELECT snapshot_id, route_eta, valid_until, distance_km, duration_min, provider, accuracy_m, received_at
+                     FROM location_snapshots WHERE shipment_id = :s AND status = 'OK'
+                     ORDER BY received_at DESC, snapshot_id DESC LIMIT 1""", {"s": shipment_id})
+    except Exception:  # noqa: BLE001 - table not migrated yet: behave exactly as before
+        return None
+    return r if r and r["valid_until"] >= clock_now(t) else None
 
 
 def _eta(at, source, confidence, reason, at_facility=False, mislabelled=False) -> dict:

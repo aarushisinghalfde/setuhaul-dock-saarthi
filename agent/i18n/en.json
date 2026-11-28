@@ -26,5 +26,10 @@
  "duplicate": "Got it, I already have this message. {previous}",
  "killswitch": "Automatic rescheduling is paused right now. A coordinator will handle your request by {sla}.",
  "options_missed": "Your {start} slot has passed. These are the next free slots. Nothing is booked until you tap Hold and then Confirm.",
- "choose_tap": "Option {n}: {dock} {start}-{end}. Tap Hold to keep it for you, then Confirm. Typing alone does not book it."
+ "choose_tap": "Option {n}: {dock} {start}-{end}. Tap Hold to keep it for you, then Confirm. Typing alone does not book it.",
+ "location_eta": "Based on the location you shared, you are about {km} km away and should reach the gate around {route_eta}. You said {driver_eta}, so I am planning on {used} to be safe. These slots fit; the buffer after you reach the dock is shown on each.",
+ "location_eta_only": "Based on the location you shared, you are about {km} km away and should reach the gate around {route_eta}. These slots fit; the buffer after you reach the dock is shown on each.",
+ "location_skipped": "No problem. I will keep using the arrival time you gave.",
+ "location_unusable": "I could not use that location ({why}). I will keep using the arrival time you gave.",
+ "buffer_note": "{min} min buffer"
 }

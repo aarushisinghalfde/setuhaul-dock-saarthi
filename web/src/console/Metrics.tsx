@@ -150,7 +150,7 @@ function Testing({ t }: { t: any }) {
 const SAMPLE = `type,driver_id,shipment_id,facility_id,eta,priority,dock_type,unload_min,message,action,expect
 existing,DRV006,SHP1006,,,,,,Traffic after Shahpura. Reaching around 11:20. Any slot after 12?,book,booked
 synthetic,,,FAC-JAI-01,11:45,NORMAL,STANDARD,45,"jam me fasa hu, {eta} tak aaunga",book,booked
-synthetic,,,FAC-JAI-01,20:40,LOW,STANDARD,45,Reaching at {eta} tonight,book,approval
+synthetic,,,FAC-JAI-01,21:15,LOW,STANDARD,45,Reaching at {eta} tonight,book,approval
 `
 
 function TestRuns() {

@@ -38,5 +38,8 @@
  "sign_in": "Sign in",
  "no_code": "No booking code? Send a code by SMS",
  "choose_trip": "Which trip are you on?",
- "working": "Reading your message and checking dock slots…"
+ "working": "Reading your message and checking dock slots…",
+ "share_location_ask": "Share your current location once for a more accurate arrival time? (not tracked)",
+ "share_location": "Share location",
+ "not_now": "Not now"
 }

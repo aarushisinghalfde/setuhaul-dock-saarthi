@@ -190,14 +190,19 @@ def record_eta(st: dict) -> str | None:
     if eta < now:  # "reaching 11:20" said at 11:25 -> already there or about to be
         eta = now
     conf = "MEDIUM" if u.eta_range_end_hhmm and u.confidence == "HIGH" else u.confidence
-    try:
-        from models.eta_slip import adjust_confidence, risk
+    # The ETA-slip model needs the real remaining distance: only from a shared location (route snapshot). Without
+    # one we do not guess a distance; the stated confidence and its buffer apply unchanged.
+    st["eta_risk"] = None
+    route = (st["shipment"].get("eta") or {}).get("route")
+    if route and route.get("distance_km") is not None:
+        try:
+            from models.eta_slip import adjust_confidence, risk
 
-        p = risk(250, int(now[11:13]), conf, st["shipment"]["carrier_id"], u.reason)
-        st["eta_risk"] = round(p, 3)
-        conf = adjust_confidence(conf, p)
-    except Exception:  # noqa: BLE001 - the model is advisory only
-        st["eta_risk"] = None
+            p = risk(float(route["distance_km"]), int(now[11:13]), conf, st["shipment"]["carrier_id"], u.reason)
+            st["eta_risk"] = round(p, 3)
+            conf = adjust_confidence(conf, p)
+        except Exception:  # noqa: BLE001 - the model is advisory only
+            st["eta_risk"] = None
     with db.tx() as t:
         t.run("""INSERT INTO eta_updates (eta_update_id, shipment_id, source_type, reported_by_driver_id, declared_eta_ts,
                  confidence_code, delay_reason_code, note, created_at)

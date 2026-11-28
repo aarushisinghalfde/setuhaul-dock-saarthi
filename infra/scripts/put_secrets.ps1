@@ -3,7 +3,8 @@
 param([string]$EnvFile = ".env.cloud", [string]$Region = "ap-south-1")
 $ErrorActionPreference = "Stop"
 $map = [ordered]@{ DATABASE_URL = "database_url"; OPENROUTER_API_KEY = "openrouter_api_key";
-                   LANGSMITH_API_KEY = "langsmith_api_key"; CLOUDFRONT_SECRET = "cloudfront_origin_secret" }
+                   LANGSMITH_API_KEY = "langsmith_api_key"; CLOUDFRONT_SECRET = "cloudfront_origin_secret";
+                   GEOAPIFY_API_KEY = "geoapify_api_key" }
 $lines = Get-Content $EnvFile
 foreach ($k in $map.Keys) {
   $line = $lines | Where-Object { $_ -match "^$k=" } | Select-Object -First 1

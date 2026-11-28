@@ -53,10 +53,115 @@ def send_message(db: DB, c: dict, text: str, now: str | None = None) -> dict:
     from gateway import agent_client
 
     r = agent_client.run(db, c["driver_id"], c["shipment_id"], text, now)
+    # Ask (once per valid window) for a one-time location when the driver reported a delay and we have no fresh
+    # route ETA: the UI shows a "Share location" button; only the driver's tap triggers the browser prompt.
+    action = None
+    if r["branch"] == "offer" and r["offers"] and ((r.get("understood") or {}).get("intent") == "REPORT_DELAY"):
+        with db.tx() as t:
+            if not repo._fresh_route(t, c["shipment_id"]):
+                action = "REQUEST_BROWSER_LOCATION"
     return {"messages": [{"sender": "agent", "text": r["reply"], "text_en": r["reply_en"], "lang": r["lang"], "at": now,
                           "offers": [_card(o, r["lang"]) for o in r["offers"]]}],
             "offers": [_card(o, r["lang"]) for o in r["offers"]], "tier": r["tier"], "state": r["branch"],
-            "ticket_id": r["ticket_id"]}
+            "ticket_id": r["ticket_id"], "client_action": action}
+
+
+def share_location(db: DB, c: dict, body: dict) -> dict:
+    """One-time location snapshot from the driver's browser (only after their tap). Computes a truck route ETA,
+    keeps it next to the driver's own ETA (repo.latest_eta decides which one plans), and re-offers slots with the
+    buffer each leaves. Denied / unavailable / stale / inaccurate -> the normal driver-ETA flow continues."""
+    from datetime import UTC, datetime
+
+    from capacity import route as routing
+    from common.config import load
+
+    cfg = load("facilities")["location"]
+    now = now_of(db)
+    lang = _lang(db, c)
+    sid, k = c["shipment_id"], session_key(c)
+    status = str(body.get("status") or "ok").lower()
+    snap = {"id": engine.new_id("LOC"), "s": sid, "d": c["driver_id"], "st": "OK", "lat": None, "lon": None, "acc": None,
+            "cap": None, "rec": datetime.now(UTC).isoformat(timespec="seconds"), "now": now, "prov": None, "dist": None,
+            "dur": None, "eta": None, "valid": None, "err": None}
+    why = None
+    if status in ("denied", "unavailable", "error", "timeout"):
+        snap["st"] = "DENIED" if status == "denied" else "UNAVAILABLE"
+    else:
+        try:
+            lat, lon = float(body["lat"]), float(body["lon"])
+            acc = float(body.get("accuracy_m") or 0)
+            cap = datetime.fromisoformat(str(body["captured_at"]).replace("Z", "+00:00"))
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                raise ValueError("coordinates out of range")
+        except (KeyError, TypeError, ValueError) as e:
+            raise engine.EngineError(f"bad location payload: {e}") from None
+        age = (datetime.now(UTC) - cap).total_seconds() / 60
+        snap.update(lat=lat, lon=lon, acc=acc, cap=cap.isoformat(timespec="seconds"))
+        if age > cfg["max_age_min"]:
+            snap["st"], why = "STALE", f"{int(age)} min old"
+        elif acc > cfg["max_accuracy_m"]:
+            snap["st"], why = "INACCURATE", f"accuracy {int(acc)} m"
+        else:
+            with db.tx() as t:
+                fac = repo.facility(t, repo.shipment(t, sid)["destination_facility_id"])
+            try:
+                rt = routing.route_eta(lat, lon, fac, now, age_min=max(0.0, age))
+                snap.update(prov=rt["provider"], dist=rt["distance_km"], dur=rt["duration_min"], eta=rt["route_eta"],
+                            valid=rt["valid_until"], err=rt["error"])
+            except Exception as e:  # noqa: BLE001 - routing failure never breaks the chat
+                snap["st"], why, snap["err"] = "ROUTE_FAILED", "route service unavailable", str(e)[:200]
+    with db.tx() as t:
+        t.run("""INSERT INTO location_snapshots (snapshot_id, shipment_id, driver_id, status, lat, lon, accuracy_m,
+                 captured_at, received_at, scenario_at, provider, distance_km, duration_min, route_eta, valid_until, error)
+                 VALUES (:id, :s, :d, :st, :lat, :lon, :acc, :cap, :rec, :now, :prov, :dist, :dur, :eta, :valid, :err)""", snap)
+        engine.audit(t, c["driver_id"], "driver", "location_shared", sid,
+                     after={"status": snap["st"], "provider": snap["prov"], "distance_km": snap["dist"],
+                            "route_eta": snap["eta"]}, now=now)  # coordinates are not copied into the audit log
+
+    offers_raw: list[dict] = []
+    if snap["st"] != "OK":
+        text = i18n.render("location_skipped" if why is None else "location_unusable", lang, why=why or "")
+    else:
+        with db.tx() as t:
+            eta = repo.latest_eta(t, sid)
+            fac = repo.facility(t, repo.shipment(t, sid)["destination_facility_id"])
+        conv = db.query("SELECT state_json FROM conversations WHERE session_key = :k", {"k": k})
+        state = json.loads((conv[0]["state_json"] if conv else None) or "{}")
+        lf = add_minutes(now[:11] + state["latest_finish"] + ":00" + now[19:], 0) if state.get("latest_finish") else None
+        res = engine.offer(db, sid, k, now, latest_finish=lf)
+        offers_raw = res["offers"]
+        facts = {"km": round(snap["dist"]), "route_eta": snap["eta"][11:16], "used": eta["at"][11:16],
+                 "driver_eta": (eta.get("driver_eta") or "")[11:16]}
+        text = i18n.render("location_eta" if eta.get("driver_eta") else "location_eta_only", lang, **facts)
+        if not offers_raw:
+            tid = engine.open_ticket(db, sid, "no_feasible_option",
+                                     {"reason": "no_feasible_option", "eta": eta, "route": {k2: snap[k2] for k2 in
+                                      ("prov", "dist", "dur", "eta")}}, now, driver_id=c["driver_id"])
+            sla = db.query("SELECT sla_due FROM escalation_tickets WHERE ticket_id = :t", {"t": tid})[0]["sla_due"][11:16]
+            text += " " + i18n.render("escalated_no_slot", lang, sla=sla)
+        dock_at = add_minutes(eta["at"], int(fac["gate_to_dock_min"]))
+        state["last_offers_full"] = offers_raw
+        state["last_eta"] = eta["at"][11:16]
+        with db.tx() as t:
+            t.run("UPDATE conversations SET stage = 'OFFERED', state_json = :sj, version = version + 1, updated_at = :now "
+                  "WHERE session_key = :k", {"sj": json.dumps(state), "now": now, "k": k})
+    cards = []
+    for o in offers_raw:
+        card = _card(o, lang)
+        if snap["st"] == "OK":
+            buf = max(0, round(minutes_between(dock_at, o["start"])))
+            card["buffer_min"] = buf
+            card["note"] = (card.get("note", "") + " " if card.get("note") else "") + i18n.render("buffer_note", lang, min=buf)
+        cards.append(card)
+    with db.tx() as t:
+        t.run("""INSERT INTO conversation_messages (message_id, session_key, sender, text_masked, text_raw, text_en, lang,
+                 payload, at) VALUES (:id, :k, 'agent', :m, NULL, :en, :l, :p, :now)""",
+              {"id": engine.new_id("MSG"), "k": k, "m": text, "en": text if lang == "en" else None, "l": lang,
+               "p": json.dumps({"offers": offers_raw, "key": "location", "snapshot": snap["id"], "status": snap["st"]}),
+               "now": now})
+    return {"messages": [{"sender": "agent", "text": text, "lang": lang, "at": now, "offers": cards}], "offers": cards,
+            "location": {"status": snap["st"], "provider": snap["prov"], "distance_km": snap["dist"],
+                         "route_eta": snap["eta"], "why": why}}
 
 
 def _card(o: dict, lang: str) -> dict:

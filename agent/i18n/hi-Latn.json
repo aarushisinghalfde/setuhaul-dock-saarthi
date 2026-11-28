@@ -26,5 +26,10 @@
  "duplicate": "Mil gaya, ye message pehle hi aa chuka hai. {previous}",
  "killswitch": "Abhi automatic rescheduling ruki hui hai. Coordinator {sla} tak aapki request dekhenge.",
  "options_missed": "Aapka {start} wala slot nikal gaya hai. Ye agle khaali slot hain. Jab tak aap Hold aur phir Confirm nahi dabate, kuch book nahi hoga.",
- "choose_tap": "Option {n}: {dock} {start}-{end}. Ise apne liye rakhne ke liye Hold dabayein, phir Confirm. Sirf likhne se booking nahi hoti."
+ "choose_tap": "Option {n}: {dock} {start}-{end}. Ise apne liye rakhne ke liye Hold dabayein, phir Confirm. Sirf likhne se booking nahi hoti.",
+ "location_eta": "Aapki location ke hisaab se aap lagbhag {km} km door hain aur lagbhag {route_eta} tak gate pahunchenge. Aapne {driver_eta} bataya tha, isliye safe rehne ke liye main {used} maan kar chal raha hoon. Ye slot sahi baithte hain; har slot par dock pahunchne ke baad ka buffer dikhaya gaya hai.",
+ "location_eta_only": "Aapki location ke hisaab se aap lagbhag {km} km door hain aur lagbhag {route_eta} tak gate pahunchenge. Ye slot sahi baithte hain; har slot par buffer dikhaya gaya hai.",
+ "location_skipped": "Koi baat nahi. Main aapka bataya hua time hi use karunga.",
+ "location_unusable": "Wo location use nahi ho payi ({why}). Main aapka bataya hua time hi use karunga.",
+ "buffer_note": "{min} min buffer"
 }

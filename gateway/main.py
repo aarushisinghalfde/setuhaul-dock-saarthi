@@ -206,6 +206,11 @@ def d_send(body: dict = Body(...), key: str | None = IK, c: dict = Depends(guard
     return idempotent(f"msg:{c['sub']}", key, lambda: service.send_message(db(), c, body.get("text", "")))
 
 
+@app.post("/api/driver/location")
+def d_location(body: dict = Body(...), key: str | None = IK, c: dict = Depends(guard("POST /api/driver/location"))):
+    return idempotent(f"loc:{c['sub']}", key, lambda: service.share_location(db(), c, body))
+
+
 @app.get("/api/driver/events")
 def d_events(since: int = 0, c: dict = Depends(guard("GET /api/driver/events"))):
     return service.events(db(), c, since)

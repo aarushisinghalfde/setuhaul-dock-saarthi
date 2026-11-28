@@ -60,6 +60,7 @@ locals {
     openrouter_api_key       = "OpenRouter API key (capped at USD 5)"
     langsmith_api_key        = "LangSmith API key"
     cloudfront_origin_secret = "Secret header value CloudFront sends to API Gateway"
+    geoapify_api_key         = "Geoapify routing API key (truck route ETA from a shared location)"
   }
 
   # Non-secret runtime config, String parameters.
@@ -102,6 +103,7 @@ locals {
     OPENROUTER_API_KEY_SSM_PARAM    = local.ssm_names["openrouter_api_key"]
     LANGSMITH_API_KEY_SSM_PARAM     = local.ssm_names["langsmith_api_key"]
     CLOUDFRONT_SECRET_SSM_PARAM     = local.ssm_names["cloudfront_origin_secret"]
+    GEOAPIFY_API_KEY_SSM_PARAM      = local.ssm_names["geoapify_api_key"]
     # Only enforced behind CloudFront; without it API Gateway is the public entry (JWT + throttling still apply).
     ORIGIN_SECRET_HEADER            = var.cloudfront_enabled ? var.origin_secret_header_name : ""
     COGNITO_DOMAIN_URL              = local.cognito_domain_url

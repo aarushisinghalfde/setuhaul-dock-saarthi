@@ -11,6 +11,7 @@ routes:
   "GET /api/driver/trip":                     {roles: [driver], scope: own_trip}
   "GET /api/driver/messages":                 {roles: [driver], scope: own_trip}
   "POST /api/driver/messages":                {roles: [driver], scope: own_trip}
+  "POST /api/driver/location":                {roles: [driver], scope: own_trip}
   "GET /api/driver/events":                   {roles: [driver], scope: own_trip}
   "POST /api/driver/offers/{offer_id}/hold":  {roles: [driver], scope: own_trip}
   "POST /api/driver/holds/{hold_id}/confirm": {roles: [driver], scope: own_trip}

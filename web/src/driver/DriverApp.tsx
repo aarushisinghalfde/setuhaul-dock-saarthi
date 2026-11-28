@@ -120,6 +120,7 @@ function Chat({ lang, setLang, trip, setTrip, onOut }: {
 }) {
   const [msgs, setMsgs] = useState<Shown[]>([])
   const [offers, setOffers] = useState<Offer[]>([])
+  const [askLoc, setAskLoc] = useState(false)
   const [hold, setHold] = useState<Hold | null>(null)
   const [pending, setPending] = useState<string | null>(null)
   const [events, setEvents] = useState<DriverEvent[]>([])
@@ -156,6 +157,7 @@ function Chat({ lang, setLang, trip, setTrip, onOut }: {
       const r = await post('/api/driver/messages', { text: body })
       setMsgs(m => [...m, ...r.messages.map((x: Message) => ({ ...x, offers: undefined }))])
       setOffers(r.offers ?? [])
+      setAskLoc(r.client_action === 'REQUEST_BROWSER_LOCATION')
       if (r.messages[0]?.lang && r.messages[0].lang !== lang) setLang(r.messages[0].lang)
     } catch (e) {
       const a = e as ApiError
@@ -197,6 +199,25 @@ function Chat({ lang, setLang, trip, setTrip, onOut }: {
     try { const r = await post('/api/driver/callback', {}); say(t(lang, 'call_requested', { ref: r.ticket_id })) }
     catch (e) { setErr((e as ApiError).detail) }
   }
+  // One-time location snapshot: the browser prompt opens only from the driver's tap (never automatically).
+  const shareLocation = (share: boolean) => {
+    setAskLoc(false)
+    const done = async (body: object) => {
+      setBusy(true)
+      try {
+        const r = await post('/api/driver/location', body)
+        setMsgs(m => [...m, ...r.messages.map((x: Message) => ({ ...x, offers: undefined }))])
+        if (r.offers?.length) { setOffers(r.offers); setHold(null) }
+      } catch (e) { setErr((e as ApiError).detail) } finally { setBusy(false) }
+    }
+    if (!share) return done({ status: 'denied' })
+    if (!navigator.geolocation) return done({ status: 'unavailable' })
+    navigator.geolocation.getCurrentPosition(
+      p => done({ status: 'ok', lat: p.coords.latitude, lon: p.coords.longitude, accuracy_m: p.coords.accuracy,
+        captured_at: new Date(p.timestamp).toISOString() }),
+      err => done({ status: err.code === err.PERMISSION_DENIED ? 'denied' : 'unavailable' }),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 })
+  }
   const say = (s: string) => setMsgs(m => [...m, { sender: 'agent', text: s, lang, at: '' }])
 
   const slot = trip.current_slot
@@ -231,6 +252,13 @@ function Chat({ lang, setLang, trip, setTrip, onOut }: {
                 disabled={!!hold && hold.offer_id !== o.offer_id}
                 onHold={() => onHold(o)} onConfirm={onConfirm} onRelease={onRelease} />
             ))}
+          </div>
+        )}
+        {askLoc && !hold && (
+          <div className="row card" data-testid="ask-location">
+            <span>{t(lang, 'share_location_ask')}</span><span className="spacer" />
+            <button className="primary" onClick={() => shareLocation(true)}>{t(lang, 'share_location')}</button>
+            <button className="ghost" onClick={() => shareLocation(false)}>{t(lang, 'not_now')}</button>
           </div>
         )}
         {pending && <Note kind="warn">{t(lang, 'waiting_approval')} · {hhmm(pending)}</Note>}

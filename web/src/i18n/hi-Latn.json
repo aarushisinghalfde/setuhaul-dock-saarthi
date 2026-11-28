@@ -38,5 +38,8 @@
  "sign_in": "Sign in karein",
  "no_code": "Booking code nahi hai? SMS se code bhejein",
  "choose_trip": "Aap kaunsi trip par hain?",
- "working": "Aapka message padh rahe hain aur dock slot dekh rahe hain…"
+ "working": "Aapka message padh rahe hain aur dock slot dekh rahe hain…",
+ "share_location_ask": "Zyada sahi pahunchne ka time ke liye apni location ek baar share karein? (track nahi hogi)",
+ "share_location": "Location share karein",
+ "not_now": "Abhi nahi"
 }
