@@ -502,8 +502,23 @@ def metrics(db: DB, c: dict) -> dict:
          "pass": live["5_no_slot_escalations_handled"]["tickets"] == live["5_no_slot_escalations_handled"]["with_handoff"]},
     ] + [dict(g, name=g["name"] + " (offline run)") for g in gates]
     return {"measures": live, "measures_offline": m, "gates": gates, "tiers": tiers_rows, "replay": scen.get("replay"),
+            "testing": testing(db),
             "models": {"langid": read("langid_eval.json"), "eta_slip": read("eta_slip_eval.json")},
             "evals": read("eval_report.json"), "links": {"langsmith": None}}
+
+
+def testing(db: DB) -> dict:
+    """Published test and evaluation runs (common/publish.py): the latest of each kind plus a short history."""
+    try:
+        rows = db.query("SELECT kind, label, at, version, passed, total, summary FROM eval_runs ORDER BY at DESC")
+    except Exception:  # noqa: BLE001 - table not migrated yet
+        return {"latest": {}, "history": []}
+    latest: dict[str, dict] = {}
+    for r in rows:
+        if r["kind"] not in latest:
+            latest[r["kind"]] = {**r, "summary": json.loads(r["summary"])}
+    hist = [{k: r[k] for k in ("kind", "label", "at", "version", "passed", "total")} for r in rows[:40]]
+    return {"latest": latest, "history": hist}
 
 
 def live_measures(db: DB) -> dict:

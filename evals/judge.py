@@ -54,6 +54,11 @@ def main():
     out["ragas_faithfulness"] = ragas_faithfulness(cases)
     (results_dir() / "eval_judge.json").write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(out.get("summary") or out, indent=2, ensure_ascii=False)[:3000])
+    if out.get("summary"):
+        from common.publish import publish
+
+        publish("judge", "haiku judges replies", out["summary"], passed=out["summary"]["pass_all_three_ge_8"],
+                total=out["summary"]["judged"])
 
 
 if __name__ == "__main__":

@@ -150,6 +150,9 @@ def compare(names: list[str]) -> dict:
                                for f in r["failures"]]} for n, r in reps.items()]
     out = {"table": table, "reports": reps}
     (results_dir() / "model_comparison.json").write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
+    from common.publish import publish
+
+    publish("model_comparison", " vs ".join(names), {"table": table})
     return out
 
 
@@ -164,6 +167,12 @@ if __name__ == "__main__":
             print(json.dumps(row, ensure_ascii=False))
         raise SystemExit(0)
     rep = run(a.mode)
+    from common.publish import publish
+
+    publish("golden_set", a.mode, {k: rep[k] for k in ("by_set", "by_check", "pass_rate", "latency_ms_p50", "llm_answered",
+                                                       "model_ms_p50", "model_ms_p95", "cost_usd_total")}
+            | {"failed": [f"{f['id']} {[k for k, v in f['checks'].items() if not v]}" for f in rep["failures"]]},
+            passed=rep["passed"], total=rep["cases"])
     print(json.dumps({k: v for k, v in rep.items() if k not in ("failures", "all_cases")}, indent=2, ensure_ascii=False))
     for f in rep["failures"]:
         print("FAIL", f["id"], {k: v for k, v in f["checks"].items() if not v}, "|", f["text"][:60], "->", f["branch"])

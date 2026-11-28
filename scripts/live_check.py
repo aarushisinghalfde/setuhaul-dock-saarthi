@@ -274,6 +274,11 @@ def main() -> int:
     print(f"Race: {rc}")
     for g in report["gates"]:
         print(f"{'PASS' if g['pass'] else 'FAIL'}  {g['gate']}")
+    from common.publish import publish
+
+    slim = {k: ({kk: vv for kk, vv in v.items() if kk != "rows"} if isinstance(v, dict) else v) for k, v in report.items()}
+    publish("live_check", "normal+stress" if report.get("normal_day") else "stress", slim,
+            passed=sum(g["pass"] for g in report["gates"]), total=len(report["gates"]))
     return 0 if all(g["pass"] for g in report["gates"]) else 1
 
 

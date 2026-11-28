@@ -39,6 +39,9 @@ python -m evals.run                # golden set in 4 languages
 python -m scripts.evidence         # integrity queries (must all be empty)
 python -m scripts.replay           # FCFS vs greedy vs CP-SAT allocator comparison
 ```
+To show any of these runs on the console's **Metrics → Testing** section, set `PUBLISH_DATABASE_URL` to the
+console's database first (PowerShell: `$env:PUBLISH_DATABASE_URL = <DATABASE_URL from .env.cloud>`). Each run is
+stored with its time and code version in `eval_runs`; without the variable nothing is published.
 
 ## What is where
 | Path | What |
