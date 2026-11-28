@@ -1,0 +1,45 @@
+# Deny by default. Every gateway route must appear here (tests/test_rbac.py fails otherwise).
+# roles: driver | coordinator | shift_manager | admin ; "public" = no token. scope: own_trip | facility | any
+routes:
+  "GET /api/health":                          {roles: [public]}
+  "POST /api/auth/driver/start":              {roles: [public]}
+  "POST /api/auth/driver/verify":             {roles: [public]}
+  "POST /api/auth/staff/login":               {roles: [public]}
+  "POST /api/auth/staff/verify":              {roles: [public]}
+  "GET /api/me":                              {roles: [driver, coordinator, shift_manager, admin], scope: any}
+  "GET /api/driver/trip":                     {roles: [driver], scope: own_trip}
+  "GET /api/driver/messages":                 {roles: [driver], scope: own_trip}
+  "POST /api/driver/messages":                {roles: [driver], scope: own_trip}
+  "GET /api/driver/events":                   {roles: [driver], scope: own_trip}
+  "POST /api/driver/offers/{offer_id}/hold":  {roles: [driver], scope: own_trip}
+  "POST /api/driver/holds/{hold_id}/confirm": {roles: [driver], scope: own_trip}
+  "POST /api/driver/holds/{hold_id}/release": {roles: [driver], scope: own_trip}
+  "POST /api/driver/callback":                {roles: [driver], scope: own_trip}
+  "POST /api/driver/feedback":                {roles: [driver], scope: own_trip}
+  "GET /api/console/overview":                {roles: [coordinator, shift_manager, admin], scope: facility}
+  "GET /api/console/timeline":                {roles: [coordinator, shift_manager, admin], scope: facility}
+  "GET /api/console/approvals":               {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/approvals/{approval_id}/decide": {roles: [coordinator, shift_manager, admin], scope: facility}
+  "GET /api/console/fyi":                     {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/fyi/{flag_id}/ack":      {roles: [coordinator, shift_manager, admin], scope: facility}
+  "GET /api/console/tickets":                 {roles: [coordinator, shift_manager, admin], scope: facility}
+  "GET /api/console/tickets/{ticket_id}":     {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/tickets/{ticket_id}/take":     {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/tickets/{ticket_id}/close":    {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/tickets/{ticket_id}/handback": {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/threads/{ticket_id}/messages": {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/threads/{ticket_id}/send":     {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/assist/{ticket_id}/extract":   {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/assist/{ticket_id}/recommend": {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/assist/{ticket_id}/explain":   {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/assist/{ticket_id}/book":      {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/eta-override":           {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/dock-events":            {roles: [shift_manager, admin], scope: facility}
+  "GET /api/console/alerts":                  {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/alerts/{alert_id}/ack":  {roles: [coordinator, shift_manager, admin], scope: facility}
+  "GET /api/console/metrics":                 {roles: [coordinator, shift_manager, admin], scope: facility}
+  "GET /api/console/notifications":           {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/admin/killswitch":               {roles: [shift_manager, admin], scope: any}
+  "POST /api/admin/scenario/{name}":          {roles: [admin], scope: any}
+  "POST /internal/sweep":                     {roles: [system], scope: any}
+  "POST /internal/contention-tick":           {roles: [system], scope: any}

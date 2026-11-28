@@ -1,0 +1,378 @@
+"""FastAPI app: HTTP parsing, auth, RBAC, idempotency, rate limits, RFC 7807 errors. All logic lives in
+gateway/service.py and capacity/. Lambda: `handler = Mangum(app)`; local: `uvicorn gateway.main:app`.
+
+Unverified in this sandbox (FastAPI is not installed here); the service layer it calls is tested.
+Every route below must appear in config/rbac.yaml (tests/test_rbac.py parses this file to check).
+"""
+from __future__ import annotations
+
+import json
+import time
+from collections import defaultdict, deque
+
+from fastapi import Body, Depends, FastAPI, Header, Request
+from fastapi.responses import JSONResponse
+
+from capacity import engine
+from common.db import DB
+from common.logs import get_logger, new_request_id, request_id
+from common.settings import get_settings
+from gateway import auth, rbac, service
+
+log = get_logger("gateway")
+app = FastAPI(title="DockSaarthi gateway", version="1.0.0", docs_url="/api/docs", openapi_url="/api/openapi.json")
+_db: DB | None = None
+
+
+def db() -> DB:
+    global _db
+    _db = _db or DB()
+    return _db
+
+
+# ------------------------------------------------------------------------------------------- errors
+STATUS = {"SLOT_TAKEN": 409, "OFFER_EXPIRED": 410, "HOLD_EXPIRED": 410, "NOT_FOUND": 404, "FORBIDDEN_SCOPE": 403,
+          "VALIDATION": 422, "NEEDS_APPROVAL": 409, "RATE_LIMITED": 429}
+
+
+def problem(status: int, code: str, detail: str, **extra) -> JSONResponse:
+    return JSONResponse({"type": f"https://docksaarthi.example/errors/{code.lower()}", "title": code.replace("_", " ").title(),
+                         "status": status, "detail": detail, "code": code, **extra}, status_code=status,
+                        media_type="application/problem+json")
+
+
+@app.exception_handler(engine.EngineError)
+async def _engine_err(_, e: engine.EngineError):
+    return problem(STATUS.get(e.code, 422), e.code, e.detail, **e.extra)
+
+
+@app.exception_handler(auth.AuthError)
+async def _auth_err(_, e: auth.AuthError):
+    return problem(e.status, "UNAUTHORIZED" if e.status == 401 else "FORBIDDEN" if e.status == 403 else "RATE_LIMITED",
+                   e.detail)
+
+
+@app.exception_handler(rbac.Forbidden)
+async def _forbidden(_, e: rbac.Forbidden):
+    return problem(403, "FORBIDDEN_SCOPE", e.detail)
+
+
+@app.middleware("http")
+async def _ctx(req: Request, call_next):
+    rid = req.headers.get("x-request-id") or new_request_id()
+    request_id.set(rid)
+    t0 = time.perf_counter()
+    try:
+        resp = await call_next(req)
+    except Exception:  # noqa: BLE001 - never leak internals
+        log.exception("unhandled")
+        resp = problem(500, "INTERNAL", "Something went wrong. Please try again.")
+    resp.headers["x-request-id"] = rid
+    log.info("request", extra={"path": req.url.path, "method": req.method, "status": resp.status_code,
+                               "ms": round((time.perf_counter() - t0) * 1000, 1)})
+    return resp
+
+
+# ------------------------------------------------------------------------------------------- auth deps
+def claims_of(authorization: str | None = Header(None)) -> dict | None:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        return None
+    return auth.verify_token(authorization.split(" ", 1)[1])
+
+
+def guard(route: str):
+    def dep(req: Request, c: dict | None = Depends(claims_of)) -> dict:
+        rbac.authorize(route, c, req.query_params.get("facility"))
+        if c and c.get("role") == "driver" and not auth.trip_still_active(db(), c["shipment_id"]):
+            raise auth.AuthError("Your trip is no longer active. Please contact your dispatch.", 403)
+        if c:
+            _rate_limit(c["sub"])
+        return c or {}
+    return dep
+
+
+_hits: dict[str, deque] = defaultdict(deque)
+
+
+def _rate_limit(sub: str, limit: int = 30, window_s: int = 60):
+    """Per-user sliding window (in-process; Upstash Redis in the cloud)."""
+    q, now = _hits[sub], time.time()
+    while q and q[0] < now - window_s:
+        q.popleft()
+    if len(q) >= limit:
+        raise _RateLimited()
+    q.append(now)
+
+
+class _RateLimited(engine.EngineError):
+    code = "RATE_LIMITED"
+
+    def __init__(self):
+        super().__init__("Too many requests. Please wait a minute.")
+
+
+def idempotent(scope: str, key: str | None, fn):
+    """Required on every write. A repeat with the same key returns the first response."""
+    if not key:
+        raise engine.EngineError("Idempotency-Key header is required")
+    d = db()
+    row = d.query("SELECT response FROM idempotency WHERE key = :k AND scope = :s", {"k": key, "s": scope})
+    if row:
+        return json.loads(row[0]["response"])
+    out = fn()
+    with d.tx() as t:
+        t.run("INSERT INTO idempotency (key, scope, response, created_at) VALUES (:k, :s, :r, :now)",
+              {"k": key, "s": scope, "r": json.dumps(out, default=str), "now": service.now_of(d)})
+    return out
+
+
+IK = Header(None, alias="Idempotency-Key")
+
+# ------------------------------------------------------------------------------------------- public
+@app.get("/api/health")
+def health():
+    st = get_settings()
+    return {"ok": True, "version": app.version, "region": "ap-south-1", "clock_now": service.now_of(db()),
+            "mode": {"auth": st.auth_mode, "llm_fake": st.llm_fake}}
+
+
+@app.post("/api/auth/driver/start")
+def driver_start(body: dict = Body(...), _: dict = Depends(guard("POST /api/auth/driver/start"))):
+    return auth.driver_start(db(), body.get("driver_id", ""), body.get("booking_code", ""), service.now_of(db()),
+                             body.get("method", "OTP"))
+
+
+@app.post("/api/auth/driver/verify")
+def driver_verify(body: dict = Body(...), _: dict = Depends(guard("POST /api/auth/driver/verify"))):
+    return auth.driver_verify(db(), body.get("session", ""), service.now_of(db()), otp=body.get("otp"),
+                              password=body.get("password"))
+
+
+@app.post("/api/auth/staff/login")
+def staff_login(body: dict = Body(...), _: dict = Depends(guard("POST /api/auth/staff/login"))):
+    return auth.staff_login(db(), body.get("username", ""), body.get("password", ""), service.now_of(db()))
+
+
+@app.post("/api/auth/staff/verify")
+def staff_verify(body: dict = Body(...), _: dict = Depends(guard("POST /api/auth/staff/verify"))):
+    return auth.staff_verify(db(), body.get("session", ""), body.get("otp", ""), service.now_of(db()))
+
+
+@app.get("/api/me")
+def me(c: dict = Depends(guard("GET /api/me"))):
+    out = {k: c.get(k) for k in ("role", "driver_id", "facility_ids", "name")}
+    if c.get("role") == "driver":
+        out["trip"] = service.trip(db(), c)
+        out["lang"] = service._lang(db(), c)
+    return out
+
+
+# ------------------------------------------------------------------------------------------- driver
+@app.get("/api/driver/trip")
+def d_trip(c: dict = Depends(guard("GET /api/driver/trip"))):
+    return service.trip(db(), c)
+
+
+@app.get("/api/driver/messages")
+def d_msgs(c: dict = Depends(guard("GET /api/driver/messages"))):
+    return service.messages(db(), c)
+
+
+@app.post("/api/driver/messages")
+def d_send(body: dict = Body(...), key: str | None = IK, c: dict = Depends(guard("POST /api/driver/messages"))):
+    return idempotent(f"msg:{c['sub']}", key, lambda: service.send_message(db(), c, body.get("text", "")))
+
+
+@app.get("/api/driver/events")
+def d_events(since: int = 0, c: dict = Depends(guard("GET /api/driver/events"))):
+    return service.events(db(), c, since)
+
+
+@app.post("/api/driver/offers/{offer_id}/hold")
+def d_hold(offer_id: str, key: str | None = IK, c: dict = Depends(guard("POST /api/driver/offers/{offer_id}/hold"))):
+    return idempotent(f"hold:{offer_id}", key, lambda: service.tap_hold(db(), c, offer_id))
+
+
+@app.post("/api/driver/holds/{hold_id}/confirm")
+def d_confirm(hold_id: str, key: str | None = IK, c: dict = Depends(guard("POST /api/driver/holds/{hold_id}/confirm"))):
+    return idempotent(f"confirm:{hold_id}", key, lambda: service.tap_confirm(db(), c, hold_id))
+
+
+@app.post("/api/driver/holds/{hold_id}/release")
+def d_release(hold_id: str, key: str | None = IK, c: dict = Depends(guard("POST /api/driver/holds/{hold_id}/release"))):
+    return idempotent(f"release:{hold_id}", key, lambda: service.tap_release(db(), c, hold_id))
+
+
+@app.post("/api/driver/callback")
+def d_callback(body: dict = Body(default={}), key: str | None = IK, c: dict = Depends(guard("POST /api/driver/callback"))):
+    return idempotent(f"cb:{c['sub']}", key, lambda: service.callback(db(), c, body.get("preferred_window")))
+
+
+@app.post("/api/driver/feedback")
+def d_feedback(body: dict = Body(...), key: str | None = IK, c: dict = Depends(guard("POST /api/driver/feedback"))):
+    return idempotent(f"fb:{c['sub']}", key, lambda: service.feedback(db(), c, body.get("solved"), body.get("reason")))
+
+
+# ------------------------------------------------------------------------------------------- console
+@app.get("/api/console/overview")
+def c_overview(facility: str | None = None, c: dict = Depends(guard("GET /api/console/overview"))):
+    return service.overview(db(), c, facility)
+
+
+@app.get("/api/console/timeline")
+def c_timeline(facility: str = "FAC-JAI-01", c: dict = Depends(guard("GET /api/console/timeline"))):
+    return service.timeline(db(), c, facility)
+
+
+@app.get("/api/console/approvals")
+def c_approvals(c: dict = Depends(guard("GET /api/console/approvals"))):
+    return service.approvals(db(), c)
+
+
+@app.post("/api/console/approvals/{approval_id}/decide")
+def c_decide(approval_id: str, body: dict = Body(...), key: str | None = IK,
+             c: dict = Depends(guard("POST /api/console/approvals/{approval_id}/decide"))):
+    return idempotent(f"decide:{approval_id}", key,
+                      lambda: service.decide(db(), c, approval_id, body.get("decision"), body.get("reason", "")))
+
+
+@app.get("/api/console/fyi")
+def c_fyi(c: dict = Depends(guard("GET /api/console/fyi"))):
+    return service.fyi(db(), c)
+
+
+@app.post("/api/console/fyi/{flag_id}/ack")
+def c_fyi_ack(flag_id: str, key: str | None = IK, c: dict = Depends(guard("POST /api/console/fyi/{flag_id}/ack"))):
+    return idempotent(f"fyi:{flag_id}", key, lambda: service.ack_fyi(db(), c, flag_id))
+
+
+@app.get("/api/console/tickets")
+def c_tickets(c: dict = Depends(guard("GET /api/console/tickets"))):
+    return service.tickets(db(), c)
+
+
+@app.get("/api/console/tickets/{ticket_id}")
+def c_ticket(ticket_id: str, c: dict = Depends(guard("GET /api/console/tickets/{ticket_id}"))):
+    return service.ticket(db(), c, ticket_id)
+
+
+@app.post("/api/console/tickets/{ticket_id}/take")
+def c_take(ticket_id: str, key: str | None = IK, c: dict = Depends(guard("POST /api/console/tickets/{ticket_id}/take"))):
+    return idempotent(f"take:{ticket_id}", key, lambda: service.take(db(), c, ticket_id, "take"))
+
+
+@app.post("/api/console/tickets/{ticket_id}/close")
+def c_close(ticket_id: str, key: str | None = IK, c: dict = Depends(guard("POST /api/console/tickets/{ticket_id}/close"))):
+    return idempotent(f"close:{ticket_id}", key, lambda: service.take(db(), c, ticket_id, "close"))
+
+
+@app.post("/api/console/tickets/{ticket_id}/handback")
+def c_handback(ticket_id: str, key: str | None = IK,
+               c: dict = Depends(guard("POST /api/console/tickets/{ticket_id}/handback"))):
+    return idempotent(f"handback:{ticket_id}", key, lambda: service.take(db(), c, ticket_id, "handback"))
+
+
+@app.post("/api/console/threads/{ticket_id}/messages")
+def c_preview(ticket_id: str, body: dict = Body(...), key: str | None = IK,
+              c: dict = Depends(guard("POST /api/console/threads/{ticket_id}/messages"))):
+    return idempotent(f"preview:{key}", key, lambda: service.staff_preview(db(), c, ticket_id, body.get("text_en", "")))
+
+
+@app.post("/api/console/threads/{ticket_id}/send")
+def c_send(ticket_id: str, body: dict = Body(...), key: str | None = IK,
+           c: dict = Depends(guard("POST /api/console/threads/{ticket_id}/send"))):
+    return idempotent(f"send:{body.get('preview_id')}", key, lambda: service.staff_send(db(), c, ticket_id, body.get("preview_id")))
+
+
+@app.post("/api/console/assist/{ticket_id}/extract")
+def c_extract(ticket_id: str, key: str | None = IK, c: dict = Depends(guard("POST /api/console/assist/{ticket_id}/extract"))):
+    return service.assist_extract(db(), c, ticket_id)
+
+
+@app.post("/api/console/assist/{ticket_id}/recommend")
+def c_recommend(ticket_id: str, body: dict = Body(...), key: str | None = IK,
+                c: dict = Depends(guard("POST /api/console/assist/{ticket_id}/recommend"))):
+    return idempotent(f"recommend:{key}", key, lambda: service.assist_recommend(db(), c, ticket_id, body))
+
+
+@app.post("/api/console/assist/{ticket_id}/explain")
+def c_explain(ticket_id: str, body: dict = Body(...), key: str | None = IK,
+              c: dict = Depends(guard("POST /api/console/assist/{ticket_id}/explain"))):
+    return service.assist_explain(db(), c, ticket_id, body.get("offer_ids", []))
+
+
+@app.post("/api/console/assist/{ticket_id}/book")
+def c_book(ticket_id: str, body: dict = Body(...), key: str | None = IK,
+           c: dict = Depends(guard("POST /api/console/assist/{ticket_id}/book"))):
+    return idempotent(f"assist:{ticket_id}", key,
+                      lambda: service.assist_book(db(), c, ticket_id, body.get("offer_id"), body.get("override_reason")))
+
+
+@app.post("/api/console/eta-override")
+def c_eta(body: dict = Body(...), key: str | None = IK, c: dict = Depends(guard("POST /api/console/eta-override"))):
+    return idempotent(f"eta:{key}", key, lambda: service.eta_override(db(), c, body["shipment_id"], body["eta"],
+                                                                      body.get("source", "OPS_OVERRIDE"), body.get("reason", "")))
+
+
+@app.post("/api/console/dock-events")
+def c_dock_event(body: dict = Body(...), key: str | None = IK, c: dict = Depends(guard("POST /api/console/dock-events"))):
+    return idempotent(f"dockevt:{key}", key, lambda: service.dock_event(db(), c, body["dock_id"], body["event_type"],
+                                                                        body["start"], body.get("end"), body.get("reason", "")))
+
+
+@app.get("/api/console/alerts")
+def c_alerts(c: dict = Depends(guard("GET /api/console/alerts"))):
+    return service.alerts(db(), c)
+
+
+@app.post("/api/console/alerts/{alert_id}/ack")
+def c_alert_ack(alert_id: str, key: str | None = IK, c: dict = Depends(guard("POST /api/console/alerts/{alert_id}/ack"))):
+    return idempotent(f"alert:{alert_id}", key, lambda: service.ack_alert(db(), c, alert_id))
+
+
+@app.get("/api/console/metrics")
+def c_metrics(c: dict = Depends(guard("GET /api/console/metrics"))):
+    return service.metrics(db(), c)
+
+
+@app.get("/api/console/notifications")
+def c_notifications(c: dict = Depends(guard("GET /api/console/notifications"))):
+    return service.notifications(db(), c)
+
+
+@app.post("/api/admin/killswitch")
+def a_kill(body: dict = Body(...), key: str | None = IK, c: dict = Depends(guard("POST /api/admin/killswitch"))):
+    return idempotent(f"kill:{key}", key, lambda: service.killswitch(db(), c, bool(body.get("on"))))
+
+
+@app.post("/api/admin/scenario/{name}")
+def a_scenario(name: str, key: str | None = IK, c: dict = Depends(guard("POST /api/admin/scenario/{name}"))):
+    return idempotent(f"scn:{key}", key, lambda: service.run_scenario(db(), c, name))
+
+
+# ------------------------------------------------------------------------------------------- internal (scheduler)
+@app.post("/internal/sweep")
+def i_sweep(c: dict = Depends(guard("POST /internal/sweep"))):
+    return engine.sweep(db(), service.now_of(db()))
+
+
+@app.post("/internal/contention-tick")
+def i_tick(c: dict = Depends(guard("POST /internal/contention-tick"))):
+    return service.contention_tick(db())
+
+
+def _lambda_event(event, context):
+    """EventBridge Scheduler payloads ({"job": "warm"|"sweep"|"tick"}) arrive without HTTP."""
+    job = (event or {}).get("job")
+    if job == "warm":
+        return {"ok": True}
+    if job == "sweep":
+        return engine.sweep(db(), service.now_of(db()))
+    if job == "tick":
+        return service.contention_tick(db())
+    from mangum import Mangum
+
+    return Mangum(app, lifespan="off")(event, context)
+
+
+handler = _lambda_event

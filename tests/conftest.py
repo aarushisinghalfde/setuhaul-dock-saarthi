@@ -39,3 +39,5 @@ def now():
 
 def pytest_configure(config):
     os.environ.setdefault("LLM_FAKE", "1")
+    os.environ.setdefault("AUTH_MODE", "local")
+    os.environ.setdefault("LOCAL_JWT_SECRET", "test-only-not-a-secret-padding-to-32-bytes")

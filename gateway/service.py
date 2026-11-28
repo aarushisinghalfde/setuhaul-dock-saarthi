@@ -1,0 +1,535 @@
+"""Gateway service layer: framework-free functions behind every route in API-CONTRACT.md (tested directly; the
+FastAPI layer in main.py only parses HTTP, checks RBAC and calls these). Claims come from a verified token."""
+from __future__ import annotations
+
+import json
+
+from agent import i18n
+from agent.runtime import handle_message
+from capacity import engine, repo
+from capacity.allocate import Request, replay
+from common.clock import Clock, add_minutes
+from common.db import DB
+from gateway.rbac import Forbidden, facility_filter
+
+ACTIVE = repo.ACTIVE_APPT
+
+
+def now_of(db: DB) -> str:
+    return Clock(db).now()
+
+
+# ============================================================================================ driver
+def trip(db: DB, c: dict) -> dict:
+    with db.tx() as t:
+        s = repo.shipment(t, c["shipment_id"])
+        fac = t.one("SELECT facility_id, facility_name FROM facilities WHERE facility_id = :f",
+                    {"f": s["destination_facility_id"]})
+        veh = t.one("SELECT registration_number FROM vehicles WHERE vehicle_id = :v", {"v": s["vehicle_id"]})
+    a = s["appointment"]
+    if a:  # show the real start/end of the claimed block (after any overrun spill), not the nominal slot
+        blk = db.query("SELECT MIN(block_start) b, MAX(slot_end_ts) e FROM slot_claims c JOIN appointment_slots USING (slot_id) "
+                       "WHERE holder_kind = 'APPOINTMENT' AND holder_id = :h AND active = 1", {"h": a["appointment_id"]})[0]
+        a = {**a, "slot_start_ts": blk["b"] or a["slot_start_ts"], "slot_end_ts": blk["e"] or a["slot_end_ts"]}
+    reg = (veh or {}).get("registration_number") or ""
+    return {"trip_id": s["shipment_id"], "shipment_id": s["shipment_id"], "order_reference": s["order_reference"],
+            "facility": {"id": fac["facility_id"], "name": fac["facility_name"]},
+            "vehicle_label": f"{reg[:4]}••{reg[-2:]}" if reg else "",
+            "load": {"weight_kg": s["load_weight_kg"], "dock_type": s["required_dock_type"],
+                     "unload_min": s["expected_unload_min"], "priority": s["priority_code"]},
+            "current_slot": {"dock_code": a["dock_code"], "start": a["slot_start_ts"], "end": a["slot_end_ts"],
+                             "status": a["appointment_status"]} if a else None,
+            "eta": {"at": s["eta"]["at"], "confidence": s["eta"]["confidence"], "source": s["eta"]["source"]}}
+
+
+def session_key(c: dict) -> str:
+    return f"{c['driver_id']}:{c['shipment_id']}"
+
+
+def send_message(db: DB, c: dict, text: str, now: str | None = None) -> dict:
+    if not text or len(text) > 1000:
+        raise engine.EngineError("message must be 1-1000 characters")
+    now = now or now_of(db)
+    r = handle_message(db, c["driver_id"], c["shipment_id"], text, now)
+    return {"messages": [{"sender": "agent", "text": r["reply"], "text_en": r["reply_en"], "lang": r["lang"], "at": now,
+                          "offers": [_card(o, r["lang"]) for o in r["offers"]]}],
+            "offers": [_card(o, r["lang"]) for o in r["offers"]], "tier": r["tier"], "state": r["branch"],
+            "ticket_id": r["ticket_id"]}
+
+
+def _card(o: dict, lang: str) -> dict:
+    out = {k: o[k] for k in ("offer_id", "dock_code", "start", "end", "slots", "reason", "tier", "needs_approval", "lane",
+                             "expires_at", "approval_kind", "wait_min")}
+    out["title"] = i18n.render("option_line", lang, dock=o["dock_code"], start=o["start"][11:16], end=o["end"][11:16])
+    if o["needs_approval"]:
+        out["note"] = i18n.render("needs_approval_note", lang)
+    return out
+
+
+def messages(db: DB, c: dict) -> list[dict]:
+    rows = db.query("SELECT * FROM conversation_messages WHERE session_key = :k ORDER BY at, message_id",
+                    {"k": session_key(c)})
+    return [_msg(r, driver_view=True) for r in rows]
+
+
+def _msg(r: dict, driver_view: bool) -> dict:
+    p = json.loads(r["payload"] or "{}")
+    text = r["text_raw"] if (driver_view and r["sender"] == "driver" and r["text_raw"]) else r["text_masked"]
+    out = {"id": r["message_id"], "sender": r["sender"], "text": text, "lang": r["lang"], "at": r["at"]}
+    if not driver_view:
+        out["text_en"] = r["text_en"]
+        out["machine_translation"] = r["sender"] == "driver" and r["lang"] != "en"
+    if p.get("offers"):
+        out["offers"] = p["offers"]
+    return out
+
+
+def events(db: DB, c: dict, since: int = 0) -> dict:
+    rows = db.query("SELECT * FROM driver_events WHERE session_key = :k AND seq > :s ORDER BY seq",
+                    {"k": session_key(c), "s": since})
+    return {"events": [{"id": r["event_id"], "kind": r["kind"], "at": r["at"], "payload": json.loads(r["payload"])}
+                       for r in rows], "cursor": rows[-1]["seq"] if rows else since}
+
+
+def tap_hold(db: DB, c: dict, offer_id: str) -> dict:
+    now = now_of(db)
+    try:
+        h = engine.hold(db, offer_id, session_key(c), now)
+    except engine.SlotTaken:
+        fresh = engine.offer(db, c["shipment_id"], session_key(c), now)
+        lang = _lang(db, c)
+        raise engine.SlotTaken("another driver took this slot a moment ago",
+                               offers=[_card(o, lang) for o in fresh["offers"]],
+                               text=i18n.render("slot_taken", lang)) from None
+    return {"hold": {"hold_id": h["hold_id"], "offer_id": offer_id, "dock_code": _dock_code(db, h["dock_id"]),
+                     "start": h["start"], "end": h["end"], "expires_at": h["expires_at"],
+                     "needs_approval": h["needs_approval"]},
+            "text": i18n.render("held", _lang(db, c), dock=_dock_code(db, h["dock_id"]), start=h["start"][11:16],
+                                end=h["end"][11:16], expires=h["expires_at"][11:16])}
+
+
+def tap_confirm(db: DB, c: dict, hold_id: str) -> dict:
+    now = now_of(db)
+    res = engine.confirm(db, hold_id, session_key(c), now)
+    lang = _lang(db, c)
+    if "pending_approval" in res:
+        p = res["pending_approval"]
+        return {"pending_approval": p, "tier": 2, "text": i18n.render("pending_approval", lang, expires=p["expires_at"][11:16])}
+    a = res["appointment"]
+    fac = trip(db, c)["facility"]["name"]
+    gate = add_minutes(a["start"], -10)[11:16]
+    return {"appointment": {**a, "dock_code": _dock_code(db, a["dock_id"])}, "tier": res["tier"],
+            "text": i18n.render("confirmed", lang, dock=_dock_code(db, a["dock_id"]), start=a["start"][11:16],
+                                end=a["end"][11:16], facility=fac, gate=gate)}
+
+
+def tap_release(db: DB, c: dict, hold_id: str) -> dict:
+    return engine.release(db, hold_id, session_key(c), now_of(db))
+
+
+def callback(db: DB, c: dict, window: str | None = None) -> dict:
+    tid = engine.open_ticket(db, c["shipment_id"], "callback_request", {"preferred_window": window}, now_of(db),
+                             driver_id=c["driver_id"], tier=0)
+    return {"ticket_id": tid}
+
+
+def feedback(db: DB, c: dict, solved: bool, reason: str | None) -> dict:
+    with db.tx() as t:
+        engine.audit(t, c["driver_id"], "driver", "feedback", c["shipment_id"],
+                     after={"solved": bool(solved), "reason": (reason or "")[:200]}, now=now_of(db))
+    return {"ok": True}
+
+
+def _lang(db: DB, c: dict) -> str:
+    row = db.query("SELECT lang FROM conversations WHERE session_key = :k", {"k": session_key(c)})
+    return row[0]["lang"] if row else "en"
+
+
+def _dock_code(db: DB, dock_id: str) -> str:
+    r = db.query("SELECT dock_code FROM docks WHERE dock_id = :d", {"d": dock_id})
+    return r[0]["dock_code"] if r else dock_id
+
+
+# ============================================================================================ console
+def _facs(db: DB, c: dict, facility: str | None) -> list[str]:
+    allowed = facility_filter(c)
+    if facility:
+        if allowed is not None and facility not in allowed:
+            raise Forbidden("Outside your facility.")
+        return [facility]
+    if allowed is None:
+        return [r["facility_id"] for r in db.query("SELECT facility_id FROM facilities")]
+    return allowed
+
+
+def _in(col: str, facs: list[str]) -> tuple[str, dict]:
+    keys = {f"f{i}": f for i, f in enumerate(facs)}
+    return f"{col} IN ({','.join(':' + k for k in keys) or 'NULL'})", keys
+
+
+def overview(db: DB, c: dict, facility: str | None = None) -> dict:
+    facs = _facs(db, c, facility)
+    w, p = _in("facility_id", facs)
+    tiers = db.query(f"SELECT tier, COUNT(*) n FROM escalation_tickets WHERE {w} AND status IN ('OPEN','TAKEN','CALLBACK') "
+                     "GROUP BY tier", p)
+    fyi = db.query(f"SELECT COUNT(*) n FROM fyi_flags WHERE {w} AND acknowledged_by IS NULL", p)[0]["n"]
+    appr = db.query(f"SELECT COUNT(*) n FROM approvals WHERE {w} AND status = 'PENDING'", p)[0]["n"]
+    holds = db.query("SELECT COUNT(*) n FROM holds WHERE status IN ('HELD','PENDING_APPROVAL')")[0]["n"]
+    alerts = db.query("SELECT COUNT(*) n FROM data_alerts WHERE status = 'OPEN'")[0]["n"]
+    conv = db.query("""SELECT COUNT(*) n FROM conversations""")[0]["n"]
+    t3 = sum(r["n"] for r in tiers if r["tier"] == 3)
+    river = [{"tier": 0, "count": max(conv - fyi - appr - t3, 0)}, {"tier": 1, "count": fyi}, {"tier": 2, "count": appr},
+             {"tier": 3, "count": t3}]
+    return {"now": now_of(db), "facilities": facs,
+            "stats": {"conversations": conv, "holds_live": holds, "approvals_waiting": appr, "fyi_open": fyi,
+                      "tickets_open": t3, "callbacks": sum(r["n"] for r in tiers if r["tier"] < 3), "alerts_open": alerts},
+            "river": river}
+
+
+def timeline(db: DB, c: dict, facility: str) -> dict:
+    _facs(db, c, facility)
+    now = now_of(db)
+    docks = db.query("SELECT d.*, fc.lane_dock_id FROM docks d LEFT JOIN facility_config fc USING (facility_id) "
+                     "WHERE d.facility_id = :f ORDER BY dock_code", {"f": facility})
+    blocks = []
+    for s in db.query("""SELECT s.*, d.dock_code FROM appointment_slots s JOIN docks d USING (dock_id)
+                         WHERE s.facility_id = :f ORDER BY dock_code, slot_start_ts""", {"f": facility}):
+        if s["slot_status"] == "BLOCKED":
+            blocks.append({"dock_code": s["dock_code"], "start": s["slot_start_ts"], "end": s["slot_end_ts"],
+                           "kind": "BLOCKED", "label": s["block_reason"]})
+        elif s["slot_status"] == "OPEN":
+            blocks.append({"dock_code": s["dock_code"], "start": s["slot_start_ts"], "end": s["slot_end_ts"], "kind": "OPEN"})
+    kind_of = {"COMPLETED": "COMPLETED", "IN_PROGRESS": "IN_PROGRESS", "CONFIRMED": "CONFIRMED",
+               "PENDING_CONFIRMATION": "PENDING", "CANCELLED": "CANCELLED", "NO_SHOW": "NO_SHOW"}
+    for a in db.query("""SELECT a.*, sl.slot_start_ts, sl.slot_end_ts, d.dock_code, s.priority_code FROM appointments a
+                         JOIN appointment_slots sl ON sl.slot_id = a.slot_id JOIN docks d ON d.dock_id = sl.dock_id
+                         JOIN shipments s ON s.shipment_id = a.shipment_id WHERE sl.facility_id = :f""", {"f": facility}):
+        claim = db.query("SELECT MIN(block_start) b, MAX(tail_end) e FROM slot_claims WHERE holder_kind = 'APPOINTMENT' "
+                         "AND holder_id = :h AND active = 1", {"h": a["appointment_id"]})[0]
+        blocks.append({"dock_code": a["dock_code"], "start": claim["b"] or a["slot_start_ts"],
+                       "end": claim["e"] or a["slot_end_ts"], "kind": kind_of.get(a["appointment_status"], "CONFIRMED"),
+                       "shipment_id": a["shipment_id"], "label": f"{a['shipment_id']} {a['priority_code']}",
+                       "source": a["booking_source"]})
+    for h in db.query("""SELECT h.*, d.dock_code FROM holds h JOIN docks d USING (dock_id)
+                         WHERE h.status IN ('HELD','PENDING_APPROVAL') AND d.facility_id = :f""", {"f": facility}):
+        blocks.append({"dock_code": h["dock_code"], "start": h["start_ts"], "end": h["end_ts"], "kind": "HELD",
+                       "shipment_id": h["shipment_id"], "label": f"hold until {h['expires_at'][11:16]}"})
+    for al in db.query("SELECT * FROM data_alerts WHERE code = 'OVERRUN_CONFLICT'"):
+        apt = json.loads(al["entities"])[0]
+        row = db.query("""SELECT d.dock_code, sl.slot_end_ts FROM appointments a JOIN appointment_slots sl USING (slot_id)
+                          JOIN docks d ON d.dock_id = sl.dock_id WHERE a.appointment_id = :a AND sl.facility_id = :f""",
+                       {"a": apt, "f": facility})
+        if row:
+            blocks.append({"dock_code": row[0]["dock_code"], "start": row[0]["slot_end_ts"],
+                           "end": add_minutes(row[0]["slot_end_ts"], 20), "kind": "LEGACY_CONFLICT", "label": al["detail"]})
+    events = db.query("""SELECT e.*, d.dock_code FROM dock_status_events e JOIN docks d USING (dock_id)
+                         WHERE d.facility_id = :f""", {"f": facility})
+    for e in events:
+        kind = {"BREAKDOWN": "BREAKDOWN", "MAINTENANCE": "MAINTENANCE", "CAPACITY_REDUCTION": "REDUCED",
+                "MANUAL_BLOCK": "BLOCKED"}.get(e["event_type"])
+        if kind:
+            blocks.append({"dock_code": e["dock_code"], "start": e["event_start_ts"],
+                           "end": e["event_end_ts"] or repo.day_time(now, "22:00"), "kind": kind, "label": e["reason"]})
+    return {"now": now, "docks": [{"dock_id": d["dock_id"], "dock_code": d["dock_code"], "dock_type": d["dock_type"],
+                                   "max_kg": d["max_vehicle_weight_kg"], "lane": d["dock_id"] == d["lane_dock_id"]}
+                                  for d in docks],
+            "blocks": blocks, "events": [{k: e[k] for k in ("dock_code", "event_type", "event_start_ts", "event_end_ts",
+                                                             "reason")} for e in events]}
+
+
+def approvals(db: DB, c: dict) -> list[dict]:
+    facs = _facs(db, c, None)
+    w, p = _in("facility_id", facs)
+    rows = db.query(f"SELECT * FROM approvals WHERE {w} ORDER BY status = 'PENDING' DESC, requested_at DESC", p)
+    return [{**{k: r[k] for k in ("approval_id", "kind", "shipment_id", "status", "requested_at", "expires_at",
+                                  "decided_by", "reason", "min_role")}, "tier": 2, **json.loads(r["payload"])} for r in rows]
+
+
+def decide(db: DB, c: dict, approval_id: str, decision: str, reason: str) -> dict:
+    a = db.query("SELECT facility_id FROM approvals WHERE approval_id = :a", {"a": approval_id})
+    if not a:
+        raise engine.NotFound("approval not found")
+    _facs(db, c, a[0]["facility_id"])
+    if decision not in ("approve", "reject"):
+        raise engine.EngineError("decision must be approve or reject")
+    return engine.decide(db, approval_id, decision, c.get("username", c["sub"]), c["role"], reason, now_of(db))
+
+
+def fyi(db: DB, c: dict) -> list[dict]:
+    w, p = _in("facility_id", _facs(db, c, None))
+    return [{"id": r["flag_id"], "reason": r["reason"], "shipment_id": r["shipment_id"], "detail": json.loads(r["detail"]),
+             "at": r["created_at"], "acknowledged": bool(r["acknowledged_by"])}
+            for r in db.query(f"SELECT * FROM fyi_flags WHERE {w} ORDER BY created_at DESC", p)]
+
+
+def ack_fyi(db: DB, c: dict, flag_id: str) -> dict:
+    with db.tx() as t:
+        t.run("UPDATE fyi_flags SET acknowledged_by = :u WHERE flag_id = :f", {"u": c.get("username"), "f": flag_id})
+        engine.audit(t, c.get("username"), c["role"], "fyi_ack", flag_id, now=now_of(db))
+    return {"ok": True}
+
+
+def tickets(db: DB, c: dict) -> list[dict]:
+    w, p = _in("facility_id", _facs(db, c, None))
+    rows = db.query(f"""SELECT t.*, cv.lang FROM escalation_tickets t LEFT JOIN conversations cv
+                        ON cv.shipment_id = t.shipment_id AND cv.driver_id = t.driver_id
+                        WHERE {w.replace('facility_id', 't.facility_id')} ORDER BY t.status IN ('OPEN','TAKEN','CALLBACK') DESC,
+                        CASE t.priority WHEN 'URGENT' THEN 0 WHEN 'HIGH' THEN 1 WHEN 'NORMAL' THEN 2 ELSE 3 END, t.created_at""", p)
+    return [{**{k: r[k] for k in ("ticket_id", "tier", "reason_code", "shipment_id", "driver_id", "priority", "status",
+                                  "owner", "created_at", "sla_due")}, "driver_lang": r["lang"] or "en",
+             "handoff": json.loads(r["handoff"])} for r in rows]
+
+
+def ticket(db: DB, c: dict, ticket_id: str) -> dict:
+    t = [x for x in tickets(db, c) if x["ticket_id"] == ticket_id]
+    if not t:
+        raise engine.NotFound("ticket not found")
+    k = f"{t[0]['driver_id']}:{t[0]['shipment_id']}"
+    trail = db.query("SELECT * FROM conversation_messages WHERE session_key = :k ORDER BY at, message_id", {"k": k})
+    audit_rows = db.query("SELECT at, actor, actor_role, action, entity, reason FROM audit_log WHERE entity = :s OR entity = :t "
+                          "ORDER BY at", {"s": t[0]["shipment_id"], "t": ticket_id})
+    return {**t[0], "thread": [_msg(r, driver_view=False) for r in trail], "audit": audit_rows}
+
+
+def take(db: DB, c: dict, ticket_id: str, action: str) -> dict:
+    status = {"take": "TAKEN", "close": "RESOLVED", "handback": "OPEN"}[action]
+    now = now_of(db)
+    with db.tx() as t:
+        tk = t.one("SELECT * FROM escalation_tickets WHERE ticket_id = :t", {"t": ticket_id})
+        if not tk:
+            raise engine.NotFound("ticket not found")
+        t.run("UPDATE escalation_tickets SET status = :s, owner = :o, resolved_at = :r WHERE ticket_id = :t",
+              {"s": status, "o": c.get("username") if action == "take" else tk["owner"],
+               "r": now if action == "close" else None, "t": ticket_id})
+        mode = "HUMAN" if action == "take" else "AGENT"
+        t.run("UPDATE conversations SET mode = :m, owner_staff = :o WHERE shipment_id = :s AND driver_id = :d",
+              {"m": mode, "o": c.get("username") if action == "take" else None, "s": tk["shipment_id"], "d": tk["driver_id"]})
+        engine.audit(t, c.get("username"), c["role"], f"ticket_{action}", ticket_id, now=now)
+    return {"ticket_id": ticket_id, "status": status}
+
+
+def staff_preview(db: DB, c: dict, ticket_id: str, text_en: str) -> dict:
+    """Two-version preview: English as typed + the driver's language. Numbers and times must match or sending is
+    blocked. Offline the translation step is the template/LLM-unavailable path, labelled as such."""
+    from agent import guards, models
+    from agent.understand import _prompt
+
+    tk = ticket(db, c, ticket_id)
+    lang = tk["driver_lang"]
+    translated, source = text_en, "none (driver reads English)"
+    if lang != "en":
+        try:
+            translated = models.text(_prompt("translate").replace("{target}", lang) + f"\n<<<{text_en}>>>")
+            source = "machine translation"
+        except models.ModelUnavailable:
+            translated, source = text_en, "translation unavailable offline: English will be sent"
+    ok = guards.same_facts(text_en, translated) and guards.same_facts(translated, text_en)
+    pid = engine.new_id("PRV")
+    with db.tx() as t:
+        t.run("INSERT INTO idempotency (key, scope, response, created_at) VALUES (:k, 'staff_preview', :r, :now)",
+              {"k": pid, "r": json.dumps({"ticket_id": ticket_id, "en": text_en, "translated": translated, "lang": lang,
+                                          "ok": ok}), "now": now_of(db)})
+    return {"preview_id": pid, "en": text_en, "driver_lang": lang, "text_translated": translated,
+            "translation_source": source, "facts_match": ok}
+
+
+def staff_send(db: DB, c: dict, ticket_id: str, preview_id: str) -> dict:
+    row = db.query("SELECT response FROM idempotency WHERE key = :k AND scope = 'staff_preview'", {"k": preview_id})
+    if not row:
+        raise engine.NotFound("preview not found")
+    p = json.loads(row[0]["response"])
+    if p["ticket_id"] != ticket_id or not p["ok"]:
+        raise engine.EngineError("numbers or times differ between the two versions; edit and preview again")
+    tk = ticket(db, c, ticket_id)
+    k = f"{tk['driver_id']}:{tk['shipment_id']}"
+    now = now_of(db)
+    with db.tx() as t:
+        t.run("""INSERT INTO conversation_messages (message_id, session_key, sender, text_masked, text_en, lang, payload, at)
+                 VALUES (:id, :k, 'staff', :m, :en, :l, :p, :now)""",
+              {"id": engine.new_id("MSG"), "k": k, "m": p["translated"], "en": p["en"], "l": p["lang"],
+               "p": json.dumps({"staff": c.get("username")}), "now": now})
+        engine.push_event(t, k, "STAFF_MESSAGE", {"text": p["translated"]}, now)
+        engine.audit(t, c.get("username"), c["role"], "staff_message", ticket_id, now=now)
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------------------------------- assisted booking
+def assist_extract(db: DB, c: dict, ticket_id: str) -> dict:
+    """LLM extraction into an editable form (offline: from the hand-off record's structured understanding)."""
+    tk = ticket(db, c, ticket_id)
+    h = tk["handoff"]
+    u = h.get("understood") or {}
+    eta = repo.day_time(now_of(db), u["eta_hhmm"]) if u.get("eta_hhmm") else (h.get("eta") or {}).get("at")
+    return {"form": {"eta": eta, "confidence": u.get("confidence", (h.get("eta") or {}).get("confidence", "MEDIUM")),
+                     "latest_finish": repo.day_time(now_of(db), u["latest_finish_hhmm"]) if u.get("latest_finish_hhmm") else None,
+                     "constraints": [], "lang": tk["driver_lang"], "reason": h.get("reason")}, "source": "hand-off record"}
+
+
+def assist_recommend(db: DB, c: dict, ticket_id: str, form: dict) -> dict:
+    """The engine ranks (never the LLM). The coordinator's corrected ETA is recorded as a warehouse estimate."""
+    tk = ticket(db, c, ticket_id)
+    now = now_of(db)
+    if form.get("eta"):
+        eta_override(db, c, tk["shipment_id"], form["eta"], "WAREHOUSE_ESTIMATE", "assisted booking form",
+                     form.get("confidence", "MEDIUM"))
+    res = engine.offer(db, tk["shipment_id"], f"assist:{ticket_id}", now, latest_finish=form.get("latest_finish"), k=10)
+    return {"options": res["offers"][:3], "all_feasible": res["offers"], "context": {
+        "earliest_start": res["context"]["earliest_start"], "rejected_docks": res["context"]["rejected_docks"]}}
+
+
+def assist_explain(db: DB, c: dict, ticket_id: str, offer_ids: list[str]) -> dict:
+    tk = ticket(db, c, ticket_id)
+    rows = [r for r in db.query("SELECT * FROM offers WHERE session_key = :k", {"k": f"assist:{ticket_id}"})
+            if r["offer_id"] in offer_ids]
+    expl = {r["offer_id"]: "; ".join(json.loads(r["reason"])["text"]) for r in rows}
+    first = rows[0] if rows else None
+    msg = None
+    if first:
+        dock = _dock_code(db, first["dock_id"])
+        msg = {"en": i18n.render("held", "en", dock=dock, start=first["start_ts"][11:16], end=first["end_ts"][11:16],
+                                 expires="-").split(" for you")[0],
+               "translated": i18n.render("option_line", tk["driver_lang"], dock=dock, start=first["start_ts"][11:16],
+                                         end=first["end_ts"][11:16])}
+    return {"explanations": expl, "driver_message": msg, "source": "engine reasons (LLM wording when online)"}
+
+
+def assist_book(db: DB, c: dict, ticket_id: str, offer_id: str, override_reason: str | None) -> dict:
+    tk = ticket(db, c, ticket_id)
+    o = db.query("SELECT rank FROM offers WHERE offer_id = :o AND session_key = :k", {"o": offer_id, "k": f"assist:{ticket_id}"})
+    if not o:
+        raise engine.NotFound("offer not found for this ticket")
+    if o[0]["rank"] != 1 and not (override_reason or "").strip():
+        raise engine.EngineError("an override reason is required when not booking the top-ranked option")
+    now = now_of(db)
+    h = engine.hold(db, offer_id, f"assist:{ticket_id}", now, kind="STAFF", actor=c.get("username", "staff"))
+    res = engine.confirm(db, h["hold_id"], f"assist:{ticket_id}", now, actor=c.get("username", "staff"),
+                         booking_source="MANUAL_OVERRIDE", skip_approval=True)
+    with db.tx() as t:
+        engine.audit(t, c.get("username"), c["role"], "assisted_booking", res["appointment"]["appointment_id"],
+                     after={"ticket": ticket_id, "rank": o[0]["rank"]}, reason=override_reason, now=now)
+        t.run("UPDATE escalation_tickets SET status = 'RESOLVED', resolved_at = :now, owner = :o WHERE ticket_id = :t",
+              {"now": now, "o": c.get("username"), "t": ticket_id})
+        k = f"{tk['driver_id']}:{tk['shipment_id']}"
+        a = res["appointment"]
+        lang = tk["driver_lang"]
+        text = i18n.render("confirmed", lang, dock=_dock_code(db, a["dock_id"]), start=a["start"][11:16],
+                           end=a["end"][11:16], facility="", gate=add_minutes(a["start"], -10)[11:16]).replace(" , ", " ")
+        t.run("""INSERT INTO conversation_messages (message_id, session_key, sender, text_masked, text_en, lang, at)
+                 VALUES (:id, :k, 'staff', :m, :en, :l, :now)""",
+              {"id": engine.new_id("MSG"), "k": k, "m": text, "en": text if lang == "en" else None, "l": lang, "now": now})
+        engine.push_event(t, k, "CONFIRMED", a, now)
+    return {"appointment": res["appointment"]}
+
+
+# ------------------------------------------------------------------------------------------- ops controls
+def eta_override(db: DB, c: dict, shipment_id: str, eta: str, source: str, reason: str, confidence: str = "HIGH") -> dict:
+    src = {"OPS_OVERRIDE": "OPERATIONS_OVERRIDE"}.get(source, source)
+    if src not in ("OPERATIONS_OVERRIDE", "WAREHOUSE_ESTIMATE"):
+        raise engine.EngineError("source must be OPS_OVERRIDE or WAREHOUSE_ESTIMATE")
+    s = db.query("SELECT destination_facility_id f FROM shipments WHERE shipment_id = :s", {"s": shipment_id})
+    if not s:
+        raise engine.NotFound("shipment not found")
+    _facs(db, c, s[0]["f"])
+    now = now_of(db)
+    with db.tx() as t:
+        t.run("""INSERT INTO eta_updates (eta_update_id, shipment_id, source_type, declared_eta_ts, confidence_code, note,
+                 created_at) VALUES (:id, :s, :src, :eta, :c, :n, :now)""",
+              {"id": engine.new_id("ETA"), "s": shipment_id, "src": src, "eta": eta, "c": confidence, "n": reason, "now": now})
+        engine.audit(t, c.get("username"), c["role"], "eta_override", shipment_id, after={"eta": eta, "source": src},
+                     reason=reason, now=now)
+    return {"ok": True}
+
+
+def dock_event(db: DB, c: dict, dock_id: str, event_type: str, start: str, end: str | None, reason: str) -> dict:
+    d = db.query("SELECT facility_id FROM docks WHERE dock_id = :d", {"d": dock_id})
+    if not d:
+        raise engine.NotFound("dock not found")
+    _facs(db, c, d[0]["facility_id"])
+    return engine.apply_dock_event(db, dock_id, event_type, start, end, reason, now_of(db), actor=c.get("username", "ops"))
+
+
+def alerts(db: DB, c: dict) -> list[dict]:
+    return [{"id": r["alert_id"], "code": r["code"], "severity": r["severity"], "entities": json.loads(r["entities"]),
+             "detail": r["detail"], "action": r["action"], "status": r["status"]}
+            for r in db.query("SELECT * FROM data_alerts ORDER BY CASE severity WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 "
+                              "ELSE 2 END, code")]
+
+
+def ack_alert(db: DB, c: dict, alert_id: str) -> dict:
+    with db.tx() as t:
+        t.run("UPDATE data_alerts SET status = 'ACKNOWLEDGED' WHERE alert_id = :a", {"a": alert_id})
+        engine.audit(t, c.get("username"), c["role"], "alert_ack", alert_id, now=now_of(db))
+    return {"ok": True}
+
+
+def notifications(db: DB, c: dict) -> list[dict]:
+    return db.query("SELECT * FROM notifications ORDER BY created_at DESC LIMIT 200")
+
+
+def metrics(db: DB, c: dict) -> dict:
+    from common.settings import ROOT
+
+    def read(name):
+        p = ROOT / "results" / name
+        return json.loads(p.read_text()) if p.exists() else None
+
+    scen = read("scenario_run.json") or {}
+    m = scen.get("measures", {})
+    gates = [
+        {"name": "Conflicting allocations", "target": "0", "value": m.get("3_conflicting_allocations"),
+         "pass": m.get("3_conflicting_allocations") == 0},
+        {"name": "Priority-policy violations", "target": "0", "value": (m.get("8_priority_policy_violations") or {}).get("count"),
+         "pass": (m.get("8_priority_policy_violations") or {}).get("count") == 0},
+        {"name": "No-slot escalations with hand-off", "target": "100%",
+         "value": m.get("5_no_slot_escalations_handled"), "pass": bool(m.get("5_no_slot_escalations_handled"))},
+        {"name": "Clarification turns (max)", "target": "≤ 2", "value": (m.get("9_clarification_turns") or {}).get("max"),
+         "pass": ((m.get("9_clarification_turns") or {}).get("max") or 0) <= 2},
+    ]
+    race = read("race_50.json") or {}
+    gates.append({"name": "50-way race winners", "target": "1", "value": race.get("winners"), "pass": race.get("winners") == 1})
+    tiers_rows = db.query("SELECT tier, COUNT(*) n FROM escalation_tickets GROUP BY tier")
+    return {"measures": m, "gates": gates, "tiers": tiers_rows, "replay": scen.get("replay"),
+            "models": {"langid": read("langid_eval.json"), "eta_slip": read("eta_slip_eval.json")},
+            "evals": read("eval_report.json"), "links": {"langsmith": None}}
+
+
+def killswitch(db: DB, c: dict, on: bool) -> dict:
+    with db.tx() as t:
+        t.run("UPDATE settings_flags SET value = :v WHERE name = 'killswitch'", {"v": "on" if on else "off"})
+        engine.audit(t, c.get("username"), c["role"], "killswitch", "killswitch", after={"on": on}, now=now_of(db))
+    return {"on": on}
+
+
+def run_scenario(db: DB, c: dict, name: str) -> dict:
+    from common.settings import get_settings
+
+    if get_settings().app_env not in ("local", "demo"):
+        raise Forbidden("scenario runner is local/demo only")
+    now = now_of(db)
+    if name == "replay":
+        from scripts.replay import SEED_CASE
+
+        return replay(db, SEED_CASE, now)
+    if name == "breakdown_d3":
+        return engine.apply_dock_event(db, "DOCK-JAI-D3", "BREAKDOWN", now, add_minutes(now, 120), "demo breakdown", now)
+    if name == "advance_clock_5m":
+        Clock(db).advance(300)
+        return {"now": now_of(db), "swept": engine.sweep(db, now_of(db))}
+    if name == "no_slot_shp1015":
+        return handle_message(db, "DRV015", "SHP1015", "Evening traffic. ETA 6:30. Can the reefer unload tonight?", now)
+    if name == "delay_shp1006":
+        return handle_message(db, "DRV006", "SHP1006", "Traffic after Shahpura. Reaching around 11:20. Any slot after 12?", now)
+    raise engine.NotFound(f"unknown scenario {name}")
+
+
+def contention_tick(db: DB) -> dict:
+    """Scheduler job: batch requests that arrived in the contention window and decide who sees which block first."""
+    now = now_of(db)
+    rows = db.query("""SELECT DISTINCT o.shipment_id, MIN(o.created_at) AS at FROM offers o WHERE o.superseded = 0
+                       AND o.expires_at > :now AND o.session_key NOT LIKE 'assist:%' GROUP BY o.shipment_id""", {"now": now})
+    if len(rows) < 2:
+        return {"batched": 0}
+    from capacity.allocate import allocate_batch
+
+    plan = allocate_batch(db, [Request(r["shipment_id"], r["at"]) for r in rows], now)
+    return {"batched": len(rows), "plan": plan}

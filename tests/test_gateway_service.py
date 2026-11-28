@@ -1,0 +1,106 @@
+"""Service layer behind the routes: driver flow end to end, console views, assisted booking, staff translation."""
+import pytest
+
+from capacity import engine
+from gateway import service
+
+DRIVER = {"role": "driver", "sub": "driver:DRV006", "driver_id": "DRV006", "shipment_id": "SHP1006"}
+NEHA = {"role": "coordinator", "sub": "staff:neha", "username": "neha", "facility_ids": ["FAC-JAI-01"]}
+ROHIT = {"role": "coordinator", "sub": "staff:rohit", "username": "rohit", "facility_ids": ["FAC-GGN-01"]}
+
+
+def test_driver_flow_message_hold_confirm_events(db):
+    out = service.send_message(db, DRIVER, "Traffic after Shahpura. Reaching around 11:20. Any slot after 12?")
+    card = out["offers"][0]
+    assert card["title"].startswith("Dock ")
+    h = service.tap_hold(db, DRIVER, card["offer_id"])
+    assert "Held Dock" in h["text"]
+    res = service.tap_confirm(db, DRIVER, h["hold"]["hold_id"])
+    assert res["appointment"]["status"] == "CONFIRMED" and "Booked" in res["text"]
+    ev = service.events(db, DRIVER, 0)
+    assert any(e["kind"] == "CONFIRMED" for e in ev["events"])
+    assert service.trip(db, DRIVER)["current_slot"]["start"] == res["appointment"]["start"]
+
+
+def test_slot_taken_returns_fresh_offers(db):
+    a = service.send_message(db, DRIVER, "reaching 11:20")["offers"][0]
+    other = {"role": "driver", "sub": "driver:DRV012", "driver_id": "DRV012", "shipment_id": "SHP1012"}
+    b = [o for o in service.send_message(db, other, "I can reach 11:10")["offers"]
+         if o["dock_code"] == a["dock_code"] and o["start"] == a["start"]]
+    service.tap_hold(db, DRIVER, a["offer_id"])
+    with pytest.raises(engine.SlotTaken) as e:
+        service.tap_hold(db, other, b[0]["offer_id"])
+    assert "offers" in e.value.extra and "text" in e.value.extra
+
+
+def test_console_is_facility_scoped(db):
+    assert service.overview(db, NEHA)["facilities"] == ["FAC-JAI-01"]
+    with pytest.raises(service.Forbidden):
+        service.timeline(db, ROHIT, "FAC-JAI-01")
+    tl = service.timeline(db, NEHA, "FAC-JAI-01")
+    kinds = {b["kind"] for b in tl["blocks"]}
+    assert {"CONFIRMED", "BLOCKED", "BREAKDOWN", "MAINTENANCE", "LEGACY_CONFLICT", "OPEN"} <= kinds
+    assert any(d["lane"] for d in tl["docks"])
+
+
+def test_assisted_booking_needs_reason_when_not_top(db):
+    from agent.runtime import handle_message
+
+    r = handle_message(db, "DRV007", "SHP1016", "Heavy trailer ETA 12:00. What can I do?", force_rules=True)
+    tid = r["ticket_id"]
+    form = service.assist_extract(db, NEHA, tid)["form"]
+    assert form["eta"].endswith("12:00:00+05:30")
+    rec = service.assist_recommend(db, NEHA, tid, form)
+    assert rec["options"] and all(o["dock_code"] == "D6" for o in rec["options"])
+    if len(rec["options"]) > 1:
+        with pytest.raises(engine.EngineError, match="override reason"):
+            service.assist_book(db, NEHA, tid, rec["options"][1]["offer_id"], None)
+    ex = service.assist_explain(db, NEHA, tid, [rec["options"][0]["offer_id"]])
+    assert ex["explanations"]
+    out = service.assist_book(db, NEHA, tid, rec["options"][0]["offer_id"], None)
+    a = db.query("SELECT booking_source FROM appointments WHERE appointment_id = :a",
+                 {"a": out["appointment"]["appointment_id"]})[0]
+    assert a["booking_source"] == "MANUAL_OVERRIDE"
+    assert db.query("SELECT status FROM escalation_tickets WHERE ticket_id = :t", {"t": tid})[0]["status"] == "RESOLVED"
+
+
+def test_staff_sees_english_and_translation_preview(db):
+    from agent.runtime import handle_message
+
+    r = handle_message(db, "DRV009", "SHP1009", "mera accident ho gaya, chot lagi hai", force_rules=True)
+    tk = service.ticket(db, NEHA, r["ticket_id"])
+    drv = [m for m in tk["thread"] if m["sender"] == "driver"][0]
+    assert drv["machine_translation"] and drv["text_en"]
+    agent_msg = [m for m in tk["thread"] if m["sender"] == "agent"][0]
+    assert agent_msg["text_en"].startswith("Please stop somewhere safe")
+    pv = service.staff_preview(db, NEHA, r["ticket_id"], "Calling you at 10:25. Stay where you are.")
+    assert pv["facts_match"]
+    service.staff_send(db, NEHA, r["ticket_id"], pv["preview_id"])
+
+
+def test_eta_override_precedence_and_scope(db):
+    service.eta_override(db, NEHA, "SHP1006", "2026-08-04T12:40:00+05:30", "OPS_OVERRIDE", "called driver")
+    assert service.trip(db, DRIVER)["eta"]["source"] == "OPERATIONS_OVERRIDE"
+    with pytest.raises(service.Forbidden):
+        service.eta_override(db, ROHIT, "SHP1006", "2026-08-04T12:40:00+05:30", "OPS_OVERRIDE", "x")
+
+
+def test_dock_event_replans_affected(db):
+    out = service.send_message(db, DRIVER, "reaching 11:20")
+    o = out["offers"][0]
+    h = service.tap_hold(db, DRIVER, o["offer_id"])
+    service.tap_confirm(db, DRIVER, h["hold"]["hold_id"])
+    sm = {**NEHA, "role": "shift_manager"}
+    dock_id = db.query("SELECT dock_id FROM docks WHERE dock_code = :c AND facility_id = 'FAC-JAI-01'",
+                       {"c": o["dock_code"]})[0]["dock_id"]
+    res = service.dock_event(db, sm, dock_id, "BREAKDOWN", "2026-08-04T10:20:00+05:30", "2026-08-04T16:00:00+05:30", "x")
+    assert any(a["shipment_id"] == "SHP1006" for a in res["affected"])
+    assert any(e["kind"] == "SLOT_AT_RISK" for e in service.events(db, DRIVER, 0)["events"])
+
+
+def test_killswitch_and_metrics(db):
+    service.killswitch(db, {**NEHA, "role": "shift_manager"}, True)
+    out = service.send_message(db, DRIVER, "reaching 11:20")
+    assert out["tier"] == 3
+    m = service.metrics(db, NEHA)
+    assert "gates" in m
