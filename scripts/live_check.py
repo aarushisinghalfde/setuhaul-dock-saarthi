@@ -49,14 +49,14 @@ def fresh_db(url: str | None):
     return db, url
 
 
-def spike(db, n: int, force_rules: bool) -> dict:
+def spike(db, n: int, force_rules: bool, fill: float = 0.55) -> dict:
     from agent.runtime import handle_message
-    from capacity import engine
+    from capacity import engine, feasibility
     from gateway import service
     from generator.generate import add_network, add_spike
 
     rng = random.Random(42)
-    net = add_network(db, rng)
+    net = add_network(db, rng, fill=fill)
     reqs = sorted(add_spike(db, rng, n, NOW), key=lambda r: r["requested_at"])
     langs = list(LANG_TEXT)
     rows = []
@@ -71,6 +71,9 @@ def spike(db, n: int, force_rules: bool) -> dict:
                              NOW, force_rules=force_rules)
         row = {"shipment_id": s["shipment_id"], "lang": lang, "detected": res["lang"], "branch": res["branch"],
                "offers": len(res["offers"]), "tier": res["tier"], "turn_ms": round((time.perf_counter() - t0) * 1000)}
+        with db.tx() as t:  # earliest the truck can physically be at a dock (ETA + confidence buffer + gate-to-dock)
+            _, ctx = feasibility.find_options(t, s["shipment_id"], NOW, None)
+        row["earliest_start"] = ctx["earliest_start"]
         try:
             if res["offers"]:
                 h = service.tap_hold(db, c, res["offers"][0]["offer_id"])
@@ -86,7 +89,9 @@ def spike(db, n: int, force_rules: bool) -> dict:
                 if appt:
                     from common.clock import minutes_between
 
-                    row["wait_min"] = max(0, round(minutes_between(s["declared_eta_ts"], appt[0]["slot_start_ts"])))
+                    row["booked_start"] = h["hold"]["start"]
+                    row["wait_after_eta_min"] = max(0, round(minutes_between(s["declared_eta_ts"], row["booked_start"])))
+                    row["wait_min"] = max(0, round(minutes_between(row["earliest_start"], row["booked_start"])))
             elif res["ticket_id"]:
                 row["outcome"] = "ticket"
             else:
@@ -94,14 +99,38 @@ def spike(db, n: int, force_rules: bool) -> dict:
         except Exception as e:  # noqa: BLE001 - a failed tap is a finding, not a crash
             row["outcome"] = f"error:{type(e).__name__}: {e}"[:160]
         rows.append(row)
+    # Did the engine leave capacity unused? After every booking is in, look for a still-free feasible slot that
+    # would have let a booked truck start earlier. Any such slot means slot-finding (not capacity) caused waiting.
+    could_move = []
+    with db.tx() as t:
+        for r in rows:
+            if "booked_start" not in r:
+                continue
+            opts, _ = feasibility.find_options(t, r["shipment_id"], NOW, None)
+            better = [o for o in opts if o.start < r["booked_start"]]
+            if better:
+                b = min(better, key=lambda o: o.start)
+                from common.clock import minutes_between
+
+                could_move.append({"shipment_id": r["shipment_id"], "booked": r["booked_start"][11:16],
+                                   "free_earlier": f"{b.dock_code} {b.start[11:16]}",
+                                   "gain_min": round(minutes_between(b.start, r["booked_start"]))})
+    cap = db.query("""SELECT COUNT(*) AS slots, SUM(CASE WHEN EXISTS (SELECT 1 FROM slot_claims c WHERE c.slot_id = s.slot_id
+                      AND c.active = 1) THEN 1 ELSE 0 END) AS used FROM appointment_slots s
+                      WHERE s.facility_id LIKE 'FAC-SYN-%' AND s.slot_start_ts >= '2026-08-04T11:00'""")[0]
     out = Counter(r["outcome"].split(":")[0] for r in rows)
     waits = sorted(r["wait_min"] for r in rows if "wait_min" in r)
+    waits_eta = sorted(r["wait_after_eta_min"] for r in rows if "wait_after_eta_min" in r)
     ms = sorted(r["turn_ms"] for r in rows)
     lang_ok = sum(1 for r in rows if r["detected"] == r["lang"])
     return {"network": net, "trucks": len(rows), "outcomes": dict(out),
             "handled_without_coordinator": round(out["auto_booked"] / len(rows), 3) if rows else None,
             "handled_with_one_tap_approval": round(out["approved"] / len(rows), 3) if rows else None,
-            "wait_min": {"median": waits[len(waits) // 2] if waits else None, "max": waits[-1] if waits else None},
+            "wait_min": {"median": waits[len(waits) // 2] if waits else None, "max": waits[-1] if waits else None,
+                         "basis": "earliest the truck can be at a dock -> booked start"},
+            "wait_after_declared_eta_min": {"median": waits_eta[len(waits_eta) // 2] if waits_eta else None},
+            "prebooked_fill": fill, "slot_use_after_11_at_end": f"{cap['used']}/{cap['slots']}",
+            "bookings_that_could_start_earlier": could_move,
             "turn_ms": {"p50": ms[len(ms) // 2] if ms else None, "p95": ms[int(0.95 * (len(ms) - 1))] if ms else None},
             "language_detected_correctly": f"{lang_ok}/{len(rows)}", "rows": rows}
 
@@ -190,17 +219,24 @@ def race(url: str, n: int = 50) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", help="fresh database URL (default: a temporary SQLite copy)")
-    ap.add_argument("--spike", type=int, default=35)
+    ap.add_argument("--spike", type=int, default=35, help="stress day: late trucks on a 55%%-prebooked network")
+    ap.add_argument("--normal", type=int, default=15, help="normal day: late trucks on a 35%%-prebooked network")
+    ap.add_argument("--stress-only", action="store_true")
     ap.add_argument("--llm", action="store_true", help="use the real model for understanding (needs API key)")
     a = ap.parse_args()
     if not a.llm:
         os.environ.setdefault("LLM_FAKE", "1")
     os.environ.setdefault("PRESIDIO_ENABLED", "0")
-    db, url = fresh_db(a.db)
     from gateway import service
     from scripts import evidence
 
-    report = {"spike": spike(db, a.spike, not a.llm), "edges": edges(db, not a.llm)}
+    report = {}
+    if not a.stress_only:
+        db, url = fresh_db(a.db)
+        report["normal_day"] = spike(db, a.normal, not a.llm, fill=0.35)
+    db, url = fresh_db(a.db)
+    report["spike"] = spike(db, a.spike, not a.llm, fill=0.55)
+    report["edges"] = edges(db, not a.llm)
     report["race"] = race(url) if url.startswith("postgres") else {"skipped": "SQLite: covered by tests/test_race.py"}
     ev = evidence.run(db)
     report["integrity"] = {k: len(v) for k, v in ev.items()}
@@ -214,6 +250,9 @@ def main() -> int:
          == report["measures"]["5_no_slot_escalations_handled"]["with_handoff"], report["measures"]["5_no_slot_escalations_handled"]),
         ("edge cases", all(c["pass"] for c in report["edges"]), [c["case"] for c in report["edges"] if not c["pass"]]),
         ("turn time p95 <= 10 s", (sp["turn_ms"]["p95"] or 0) <= 10000, sp["turn_ms"]),
+        ("no booked truck could have started > 10 min earlier on a slot left free",
+         all(m["gain_min"] <= 10 for d in (sp, report.get("normal_day") or {}) for m in d.get("bookings_that_could_start_earlier", [])),
+         [m for d in (sp, report.get("normal_day") or {}) for m in d.get("bookings_that_could_start_earlier", [])]),
     ]
     if "winners" in rc:
         gates.append(("race: exactly one winner, no double claim", rc["winners"] == 1 and rc["double_claims"] == 0, rc))
@@ -221,10 +260,15 @@ def main() -> int:
     from common.settings import results_dir
 
     (results_dir() / "live_check.json").write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
-    print(f"Spike: {sp['trucks']} late trucks, {sp['network']['facilities'] + 2} facilities | outcomes {sp['outcomes']}")
-    print(f"  handled with no coordinator: {sp['handled_without_coordinator']:.0%} | one-tap approval: "
-          f"{sp['handled_with_one_tap_approval']:.0%} | wait median {sp['wait_min']['median']} max {sp['wait_min']['max']} min"
-          f" | language detected {sp['language_detected_correctly']} | turn p95 {sp['turn_ms']['p95']} ms")
+    for name, d in (("Normal day", report.get("normal_day")), ("Stress day", sp)):
+        if not d:
+            continue
+        print(f"{name}: {d['trucks']} late trucks, network {d['prebooked_fill']:.0%} pre-booked | outcomes {d['outcomes']}")
+        print(f"  no coordinator {d['handled_without_coordinator']:.0%} | one-tap approval {d['handled_with_one_tap_approval']:.0%}"
+              f" | wait after reaching the dock: median {d['wait_min']['median']} max {d['wait_min']['max']} min"
+              f" | docks used after 11:00 at end {d['slot_use_after_11_at_end']}"
+              f" | could start earlier {len(d['bookings_that_could_start_earlier'])} | language {d['language_detected_correctly']}"
+              f" | turn p95 {d['turn_ms']['p95']} ms")
     for c in report["edges"]:
         print(f"  {'PASS' if c['pass'] else 'FAIL'}  edge: {c['case']}  ({c['detail']})")
     print(f"Race: {rc}")
