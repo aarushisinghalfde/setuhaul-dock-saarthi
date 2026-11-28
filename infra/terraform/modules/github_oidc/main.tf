@@ -87,6 +87,18 @@ data "aws_iam_policy_document" "push" {
     resources = ["*"]
   }
   statement {
+    # First runtime in an account: AgentCore creates its service-linked role on the caller's behalf.
+    # Allowed only for AgentCore service principals, and only that role path.
+    sid       = "AgentCoreServiceLinkedRole"
+    actions   = ["iam:CreateServiceLinkedRole"]
+    resources = ["arn:aws:iam::${var.account_id}:role/aws-service-role/*bedrock-agentcore*"]
+    condition {
+      test     = "StringLike"
+      variable = "iam:AWSServiceName"
+      values   = ["*bedrock-agentcore.amazonaws.com"]
+    }
+  }
+  statement {
     # Create is authorised against runtime/* because the runtime ID (name + random suffix) does not exist yet.
     # The name itself is fixed by scripts/deploy_agentcore.py; update/get/invoke stay scoped to that name below.
     sid       = "AgentRuntimeCreate"
