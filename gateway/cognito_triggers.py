@@ -13,7 +13,11 @@ from __future__ import annotations
 import hashlib
 import secrets
 
-from common.db import DB
+from common.secrets import load_ssm_secrets
+
+load_ssm_secrets()  # DATABASE_URL etc. from SSM SecureString (cold start), as the gateway does
+
+from common.db import DB  # noqa: E402 - after secrets are in the environment
 
 # kept here (not imported from gateway.auth) so the trigger zip stays small: only common/ + psycopg
 ACTIVE_TRIP = ("IN_TRANSIT", "ASSIGNED", "WAITING", "IN_DOCK", "ARRIVED", "AT_GATE")
