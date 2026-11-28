@@ -12,6 +12,7 @@ from typing import Any
 
 from common.settings import get_settings
 
+_QUOTED = re.compile(r"('(?:[^']|'')*')")  # split keeps the literals at odd positions
 _NAMED = re.compile(r"(?<!:):([A-Za-z_][A-Za-z0-9_]*)")
 
 
@@ -86,7 +87,9 @@ class Tx:
     def _sql(self, sql: str) -> str:
         if self.kind == "postgres":
             sql = sql.replace("%", "%%")  # literal % (e.g. LIKE 'x%') must not look like a psycopg placeholder
-            sql = _NAMED.sub(r"%(\1)s", sql)
+            # named params -> psycopg style, but never inside a quoted literal ('DRV010:SHP1010', '11:00')
+            sql = "".join(part if i % 2 else _NAMED.sub(r"%(\1)s", part)
+                          for i, part in enumerate(_QUOTED.split(sql)))
             sql = sql.replace("INSERT OR IGNORE", "INSERT")  # callers add ON CONFLICT DO NOTHING
         return sql
 
