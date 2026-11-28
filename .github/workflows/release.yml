@@ -1,14 +1,14 @@
-# Release the gateway (PayNest pattern): runs ONLY when you approve a release by pushing a version tag
-#     .\scripts\release.ps1 v1.0.0        (or: git tag v1.0.0; git push origin v1.0.0)
-# or by clicking "Run workflow" on main (fallback; the image tag is then the short commit SHA).
-# Ordinary pushes run CI only and never touch AWS. Infrastructure is NOT changed here: Terraform is planned
-# and applied from the engineer's laptop (infra/README.md).
+# Continuous deployment: every push to main runs the full CI as a gate, then builds the gateway image (tagged with
+# the short commit SHA), pushes it to ECR, rolls the Lambda to it and smoke-tests it; the agent is redeployed to
+# AgentCore when its code changed. A version tag (.\scripts\release.ps1 v1.0.0) does the same with a named image
+# tag, for milestones. Infrastructure is NOT changed here: Terraform is planned and applied from the laptop.
 #
 # Signs in to AWS through OIDC (infra/terraform/modules/github_oidc): no AWS keys in GitHub.
 name: Release
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch: {}
 
@@ -16,6 +16,7 @@ permissions:
   id-token: write   # OIDC token for AWS
   contents: read
 
+# Deploys never overlap; if several pushes queue up, only the newest waits (older pending runs are dropped).
 concurrency: {group: release-gateway, cancel-in-progress: false}
 
 env:
@@ -31,29 +32,43 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   agent:
-    # The driver agent on AgentCore Runtime (class zip pattern, ADR-006). If this job fails the gateway still
-    # releases and runs turns in-process (agent_client fallback), so a broken agent never takes chat down.
+    # The driver agent on AgentCore Runtime (class zip pattern, ADR-006). Redeployed only when its code changed
+    # (content hash of what goes in the zip). If this job fails the gateway still releases and runs turns
+    # in-process (agent_client fallback), so a broken agent never takes chat down.
     needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      VERSION: ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
       AGENT_BUCKET: docksaarthi-pilot-agent-artifacts-665651551863
       AGENT_ROLE: arn:aws:iam::665651551863:role/docksaarthi-pilot-agentcore-runtime
     outputs:
-      deployed: ${{ steps.deploy.outcome == 'success' }}
+      deployed: ${{ steps.deploy.outcome == 'success' || steps.hash.outputs.unchanged == 'true' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.12", cache: pip}
-      - run: pip install -r requirements.txt
-      - name: Train the language-ID and ETA-slip models that ship in the zip
-        run: python -m agent.langid --train && python -m models.eta_slip --train
       - uses: aws-actions/configure-aws-credentials@v4
         with: {role-to-assume: "${{ env.ROLE_ARN }}", aws-region: "${{ env.AWS_REGION }}"}
+      - name: Has the agent changed since the deployed zip?
+        id: hash
+        run: |
+          H=$(git ls-files -s agent capacity common config models generator runtime.py scripts/deploy_agentcore.py \
+                infra/docker/requirements-agent.txt requirements.txt | sha256sum | cut -c1-12)
+          echo "version=a-$H" >> "$GITHUB_OUTPUT"
+          CUR=$(aws ssm get-parameter --name /docksaarthi/agentcore_runtime_arn --query Parameter.Value --output text 2>/dev/null || true)
+          if [ -n "$CUR" ] && aws s3api head-object --bucket "$AGENT_BUCKET" --key "agent/a-$H.zip" >/dev/null 2>&1; then
+            echo "unchanged=true" >> "$GITHUB_OUTPUT"; echo "Agent unchanged (a-$H): keeping the deployed runtime." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: steps.hash.outputs.unchanged != 'true'
+        uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - if: steps.hash.outputs.unchanged != 'true'
+        run: pip install -r requirements.txt
+      - name: Train the language-ID and ETA-slip models that ship in the zip
+        if: steps.hash.outputs.unchanged != 'true'
+        run: python -m agent.langid --train && python -m models.eta_slip --train
       - name: Package (arm64, py3.12), upload, create/update the runtime, publish its ARN, smoke-invoke
         id: deploy
-        run: python -m scripts.deploy_agentcore --version "${VERSION::12}" --bucket "$AGENT_BUCKET" --role "$AGENT_ROLE"
+        if: steps.hash.outputs.unchanged != 'true'
+        run: python -m scripts.deploy_agentcore --version "${{ steps.hash.outputs.version }}" --bucket "$AGENT_BUCKET" --role "$AGENT_ROLE"
 
   release:
     needs: [checks, agent]

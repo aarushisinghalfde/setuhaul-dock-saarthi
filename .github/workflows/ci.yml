@@ -3,7 +3,7 @@ name: CI
 # triggers). Jobs for parts that have not landed yet (web/, infra/terraform/) skip instead of failing.
 on:
   push:
-    branches: [main, "feat/**", "fix/**", "ci/**"]
+    branches: ["feat/**", "fix/**", "ci/**"]   # main: run by release.yml as the gate before every deploy
   pull_request:
   workflow_call: {}   # release.yml runs this exact workflow as its gate: one definition of "green"
 

@@ -49,11 +49,14 @@ The budget alerts at USD 5/10/20 by email.
   CLI flags (they changed during 2025-26); Bedrock Haiku availability/inference-profile IDs in ap-south-1;
   Cognito SMS MFA sandbox limits.
 
-## Releases (PayNest pattern, decided 28 Nov)
+## Deploys (continuous deployment from main, decided 28 Nov 19:02)
 - **Infrastructure:** Terraform from the engineer's laptop only (`plan`, review, `apply`). CI runs `fmt`/`validate` but never applies.
-- **CI** (`.github/workflows/ci.yml`): every push and PR; lint, tests, race test, evidence, replay, scenario run, evals, web build, secret scan. Never touches AWS.
-- **Release** (`.github/workflows/release.yml`): only on a version tag (`.\scripts\release.ps1 v1.0.0`) or "Run workflow" on main.
-  Tests, then build the gateway image `:<version>`, push to ECR, roll the Lambda, smoke-test a cold start.
-  `/api/health` reports the version. The tag is the approval.
+- **Every push to `main`** (`.github/workflows/release.yml`): runs the full CI as its gate, then
+  1. redeploys the agent to AgentCore if its code changed (content hash; otherwise kept);
+  2. builds the gateway image `:<short sha>` (web app inside), pushes it to ECR, rolls the Lambda to it, smoke-tests a cold start.
+  `/api/health` reports the version. Deploys never overlap; a newer queued push replaces an older queued one.
+- **Version tags** (`.\scripts\release.ps1 v1.0.0`) do the same with a named image tag, for milestones.
+- **Feature branches / PRs** (`.github/workflows/ci.yml`): checks only, never touch AWS.
+- ECR keeps the newest images only (lifecycle policy), so per-push images don't grow storage cost.
 - AWS sign-in for GitHub is OIDC (`modules/github_oidc`): trusted only for this repo's `v*` tags and `main`, may push to the
   gateway ECR repo and update/invoke the gateway Lambda only.
