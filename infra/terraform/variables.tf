@@ -281,3 +281,15 @@ variable "ecr_force_delete" {
   type        = bool
   default     = true
 }
+
+variable "github_repo" {
+  description = "GitHub owner/repo whose main branch may push the gateway image (OIDC)."
+  type        = string
+  default     = "aarushisinghalfde/setuhaul-dock-saarthi"
+}
+
+variable "create_github_oidc_provider" {
+  description = "Set false if this AWS account already has the token.actions.githubusercontent.com OIDC provider."
+  type        = bool
+  default     = true
+}

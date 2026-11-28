@@ -1,0 +1,64 @@
+name: Gateway image
+# Builds the gateway Lambda container image and pushes it to ECR (ap-south-1) with short-lived OIDC credentials.
+# The image tag is the short commit SHA; put the printed URI into infra/terraform/terraform.tfvars (gateway_image_uri).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "agent/**"
+      - "capacity/**"
+      - "common/**"
+      - "config/**"
+      - "db/**"
+      - "gateway/**"
+      - "models/**"
+      - "scripts/**"
+      - "data/setuhaul/**"
+      - "requirements.txt"
+      - "infra/docker/Dockerfile.lambda"
+      - ".github/workflows/gateway-image.yml"
+
+permissions:
+  id-token: write   # OIDC token for AWS
+  contents: read
+
+concurrency:
+  group: gateway-image
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-south-1
+  ECR_REPOSITORY: docksaarthi-pilot-gateway
+  ROLE_ARN: arn:aws:iam::665651551863:role/docksaarthi-pilot-github-ecr-push
+
+jobs:
+  build-push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push (single-arch v2 manifest, which Lambda requires)
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          TAG="${GITHUB_SHA::7}"
+          URI="$REGISTRY/$ECR_REPOSITORY:$TAG"
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$TAG" >/dev/null 2>&1; then
+            echo "Image $URI already exists (tags are immutable); skipping build."
+          else
+            docker build --platform linux/amd64 --provenance=false -f infra/docker/Dockerfile.lambda -t "$URI" .
+            docker push "$URI"
+          fi
+          echo "### Gateway image" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`gateway_image_uri = \"$URI\"\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "gateway_image_uri = \"$URI\""

@@ -135,13 +135,14 @@ module "ecr" {
   force_delete = var.ecr_force_delete
 }
 
-# Builds the gateway image in AWS (no local Docker needed): infra/scripts/codebuild_gateway.ps1
-module "imagebuild" {
-  source = "./modules/imagebuild"
+# GitHub Actions builds the gateway image and pushes it to ECR (.github/workflows/gateway-image.yml).
+module "github_oidc" {
+  source = "./modules/github_oidc"
 
-  name           = "${local.name}-gateway-build"
-  repository_url = module.ecr.repository_url
-  repository_arn = module.ecr.repository_arn
+  github_repo          = var.github_repo
+  role_name            = "${local.name}-github-ecr-push"
+  repository_arn       = module.ecr.repository_arn
+  create_oidc_provider = var.create_github_oidc_provider
 }
 
 module "cognito" {
