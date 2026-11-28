@@ -34,3 +34,7 @@ crash.log
 var/
 models/*.pkl
 results/*.tmp
+
+# web test output
+web/test-results/
+web/playwright-report/

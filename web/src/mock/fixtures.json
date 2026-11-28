@@ -1,0 +1,2438 @@
+{
+ "now": "2026-08-04T10:15:00+05:30",
+ "driver": {
+  "driver_id": "DRV006",
+  "booking_code": "UQHRVJ",
+  "masked_phone": "+91•••••006",
+  "lang": "hi-Latn",
+  "trip_before": {
+   "trip_id": "SHP1006",
+   "shipment_id": "SHP1006",
+   "order_reference": "ORD-260804-006",
+   "facility": {
+    "id": "FAC-JAI-01",
+    "name": "SetuHaul Jaipur Distribution Centre"
+   },
+   "vehicle_label": "DL01••15",
+   "load": {
+    "weight_kg": 7800,
+    "dock_type": "STANDARD",
+    "unload_min": 45,
+    "priority": "HIGH"
+   },
+   "current_slot": {
+    "dock_code": "D4",
+    "start": "2026-08-04T10:00:00+05:30",
+    "end": "2026-08-04T11:00:00+05:30",
+    "status": "CONFIRMED"
+   },
+   "eta": {
+    "at": "2026-08-04T11:20:00+05:30",
+    "confidence": "HIGH",
+    "source": "DRIVER_DECLARED"
+   }
+  },
+  "message_text": "Traffic after Shahpura. Reaching around 11:20. Any slot after 12?",
+  "message_reply": {
+   "messages": [
+    {
+     "sender": "agent",
+     "text": "Noted: arriving about 11:20. These slots fit. Nothing is booked until you tap Hold and then Confirm.",
+     "text_en": "Noted: arriving about 11:20. These slots fit. Nothing is booked until you tap Hold and then Confirm.",
+     "lang": "en",
+     "at": "2026-08-04T10:15:00+05:30",
+     "offers": [
+      {
+       "offer_id": "OFR-F55AACC760",
+       "dock_code": "D2",
+       "start": "2026-08-04T12:10:00+05:30",
+       "end": "2026-08-04T13:00:00+05:30",
+       "slots": 1,
+       "reason": "earliest feasible start after your ETA; starts after the previous truck's overrun; unload plus changeover runs slightly past the slot",
+       "tier": 1,
+       "needs_approval": false,
+       "lane": false,
+       "expires_at": "2026-08-04T10:25:00+05:30",
+       "approval_kind": null,
+       "wait_min": 25,
+       "title": "Dock D2, 12:10–13:00"
+      },
+      {
+       "offer_id": "OFR-A8EE2243F4",
+       "dock_code": "D1",
+       "start": "2026-08-04T13:00:00+05:30",
+       "end": "2026-08-04T14:00:00+05:30",
+       "slots": 1,
+       "reason": "alternative: 75 min wait",
+       "tier": 0,
+       "needs_approval": false,
+       "lane": false,
+       "expires_at": "2026-08-04T10:25:00+05:30",
+       "approval_kind": null,
+       "wait_min": 75,
+       "title": "Dock D1, 13:00–14:00"
+      },
+      {
+       "offer_id": "OFR-7124B33D76",
+       "dock_code": "D1",
+       "start": "2026-08-04T14:00:00+05:30",
+       "end": "2026-08-04T15:00:00+05:30",
+       "slots": 1,
+       "reason": "later than the customer commitment, needs coordinator approval",
+       "tier": 2,
+       "needs_approval": true,
+       "lane": false,
+       "expires_at": "2026-08-04T10:25:00+05:30",
+       "approval_kind": "CUSTOMER_COMMITMENT",
+       "wait_min": 135,
+       "title": "Dock D1, 14:00–15:00",
+       "note": "needs coordinator approval"
+      }
+     ]
+    }
+   ],
+   "offers": [
+    {
+     "offer_id": "OFR-F55AACC760",
+     "dock_code": "D2",
+     "start": "2026-08-04T12:10:00+05:30",
+     "end": "2026-08-04T13:00:00+05:30",
+     "slots": 1,
+     "reason": "earliest feasible start after your ETA; starts after the previous truck's overrun; unload plus changeover runs slightly past the slot",
+     "tier": 1,
+     "needs_approval": false,
+     "lane": false,
+     "expires_at": "2026-08-04T10:25:00+05:30",
+     "approval_kind": null,
+     "wait_min": 25,
+     "title": "Dock D2, 12:10–13:00"
+    },
+    {
+     "offer_id": "OFR-A8EE2243F4",
+     "dock_code": "D1",
+     "start": "2026-08-04T13:00:00+05:30",
+     "end": "2026-08-04T14:00:00+05:30",
+     "slots": 1,
+     "reason": "alternative: 75 min wait",
+     "tier": 0,
+     "needs_approval": false,
+     "lane": false,
+     "expires_at": "2026-08-04T10:25:00+05:30",
+     "approval_kind": null,
+     "wait_min": 75,
+     "title": "Dock D1, 13:00–14:00"
+    },
+    {
+     "offer_id": "OFR-7124B33D76",
+     "dock_code": "D1",
+     "start": "2026-08-04T14:00:00+05:30",
+     "end": "2026-08-04T15:00:00+05:30",
+     "slots": 1,
+     "reason": "later than the customer commitment, needs coordinator approval",
+     "tier": 2,
+     "needs_approval": true,
+     "lane": false,
+     "expires_at": "2026-08-04T10:25:00+05:30",
+     "approval_kind": "CUSTOMER_COMMITMENT",
+     "wait_min": 135,
+     "title": "Dock D1, 14:00–15:00",
+     "note": "needs coordinator approval"
+    }
+   ],
+   "tier": 0,
+   "state": "offer",
+   "ticket_id": null
+  },
+  "generic_reply": {
+   "messages": [
+    {
+     "sender": "agent",
+     "text": "Thanks, noted. You're still on Dock D5, 11:00–12:00. Nothing has changed.",
+     "text_en": "Thanks, noted. You're still on Dock D5, 11:00–12:00. Nothing has changed.",
+     "lang": "en",
+     "at": "2026-08-04T10:15:00+05:30",
+     "offers": []
+    }
+   ],
+   "offers": [],
+   "tier": 0,
+   "state": "ack",
+   "ticket_id": null
+  },
+  "hold": {
+   "hold": {
+    "hold_id": "HLD-EA41A7B33A",
+    "offer_id": "OFR-F55AACC760",
+    "dock_code": "D2",
+    "start": "2026-08-04T12:10:00+05:30",
+    "end": "2026-08-04T13:00:00+05:30",
+    "expires_at": "2026-08-04T10:18:00+05:30",
+    "needs_approval": false
+   },
+   "text": "Held Dock D2, 12:10–13:00 for you until 10:18. Tap Confirm to book it."
+  },
+  "confirm": {
+   "appointment": {
+    "appointment_id": "APT-27F36C808A",
+    "dock_id": "DOCK-JAI-D2",
+    "start": "2026-08-04T12:10:00+05:30",
+    "end": "2026-08-04T13:00:00+05:30",
+    "slots": [
+     "SLOT-JAI-019"
+    ],
+    "status": "CONFIRMED",
+    "source": "DRIVER_CHAT",
+    "dock_code": "D2"
+   },
+   "tier": 1,
+   "text": "Booked: Dock D2, 12:10–13:00 at SetuHaul Jaipur Distribution Centre. Your earlier slot is released. Please be at the gate by 12:00."
+  },
+  "trip_after": {
+   "trip_id": "SHP1006",
+   "shipment_id": "SHP1006",
+   "order_reference": "ORD-260804-006",
+   "facility": {
+    "id": "FAC-JAI-01",
+    "name": "SetuHaul Jaipur Distribution Centre"
+   },
+   "vehicle_label": "DL01••15",
+   "load": {
+    "weight_kg": 7800,
+    "dock_type": "STANDARD",
+    "unload_min": 45,
+    "priority": "HIGH"
+   },
+   "current_slot": {
+    "dock_code": "D2",
+    "start": "2026-08-04T12:10:00+05:30",
+    "end": "2026-08-04T13:00:00+05:30",
+    "status": "CONFIRMED"
+   },
+   "eta": {
+    "at": "2026-08-04T11:20:00+05:30",
+    "confidence": "MEDIUM",
+    "source": "DRIVER_DECLARED"
+   }
+  }
+ },
+ "assist": {
+  "ticket_id": "TKT-5C6159FA2B",
+  "extract": {
+   "form": {
+    "eta": "2026-08-04T12:00:00+05:30",
+    "confidence": "HIGH",
+    "latest_finish": null,
+    "constraints": [],
+    "lang": "en",
+    "reason": "contradictory_data"
+   },
+   "source": "hand-off record"
+  },
+  "recommend": {
+   "options": [
+    {
+     "offer_id": "OFR-66176D85BD",
+     "rank": 1,
+     "dock_code": "D6",
+     "dock_id": "DOCK-JAI-D6",
+     "start": "2026-08-04T12:40:00+05:30",
+     "end": "2026-08-04T14:00:00+05:30",
+     "unload_end": "2026-08-04T14:10:00+05:30",
+     "slots": 1,
+     "reason": "earliest feasible start after your ETA; dock suited to this load; starts after the previous truck's overrun; unload plus changeover runs slightly past the slot",
+     "flags": [
+      "preferred_dock",
+      "starts_after_overrun",
+      "tight"
+     ],
+     "tier": 1,
+     "needs_approval": false,
+     "approval_kind": null,
+     "lane": false,
+     "wait_min": 30,
+     "score": 25.0,
+     "expires_at": "2026-08-04T10:25:00+05:30"
+    },
+    {
+     "offer_id": "OFR-10529A6225",
+     "rank": 2,
+     "dock_code": "D6",
+     "dock_id": "DOCK-JAI-D6",
+     "start": "2026-08-04T14:00:00+05:30",
+     "end": "2026-08-04T15:30:00+05:30",
+     "unload_end": "2026-08-04T15:30:00+05:30",
+     "slots": 1,
+     "reason": "dock suited to this load; unload plus changeover runs slightly past the slot; later than the customer commitment, needs coordinator approval",
+     "flags": [
+      "preferred_dock",
+      "tight"
+     ],
+     "tier": 2,
+     "needs_approval": true,
+     "approval_kind": "CUSTOMER_COMMITMENT",
+     "lane": false,
+     "wait_min": 110,
+     "score": 135.0,
+     "expires_at": "2026-08-04T10:25:00+05:30"
+    },
+    {
+     "offer_id": "OFR-7780476E9C",
+     "rank": 3,
+     "dock_code": "D6",
+     "dock_id": "DOCK-JAI-D6",
+     "start": "2026-08-04T15:30:00+05:30",
+     "end": "2026-08-04T17:00:00+05:30",
+     "unload_end": "2026-08-04T17:00:00+05:30",
+     "slots": 1,
+     "reason": "dock suited to this load; unload plus changeover runs slightly past the slot; later than the customer commitment, needs coordinator approval",
+     "flags": [
+      "preferred_dock",
+      "tight"
+     ],
+     "tier": 2,
+     "needs_approval": true,
+     "approval_kind": "CUSTOMER_COMMITMENT",
+     "lane": false,
+     "wait_min": 200,
+     "score": 225.0,
+     "expires_at": "2026-08-04T10:25:00+05:30"
+    }
+   ],
+   "all_feasible": [
+    {
+     "offer_id": "OFR-66176D85BD",
+     "rank": 1,
+     "dock_code": "D6",
+     "dock_id": "DOCK-JAI-D6",
+     "start": "2026-08-04T12:40:00+05:30",
+     "end": "2026-08-04T14:00:00+05:30",
+     "unload_end": "2026-08-04T14:10:00+05:30",
+     "slots": 1,
+     "reason": "earliest feasible start after your ETA; dock suited to this load; starts after the previous truck's overrun; unload plus changeover runs slightly past the slot",
+     "flags": [
+      "preferred_dock",
+      "starts_after_overrun",
+      "tight"
+     ],
+     "tier": 1,
+     "needs_approval": false,
+     "approval_kind": null,
+     "lane": false,
+     "wait_min": 30,
+     "score": 25.0,
+     "expires_at": "2026-08-04T10:25:00+05:30"
+    },
+    {
+     "offer_id": "OFR-10529A6225",
+     "rank": 2,
+     "dock_code": "D6",
+     "dock_id": "DOCK-JAI-D6",
+     "start": "2026-08-04T14:00:00+05:30",
+     "end": "2026-08-04T15:30:00+05:30",
+     "unload_end": "2026-08-04T15:30:00+05:30",
+     "slots": 1,
+     "reason": "dock suited to this load; unload plus changeover runs slightly past the slot; later than the customer commitment, needs coordinator approval",
+     "flags": [
+      "preferred_dock",
+      "tight"
+     ],
+     "tier": 2,
+     "needs_approval": true,
+     "approval_kind": "CUSTOMER_COMMITMENT",
+     "lane": false,
+     "wait_min": 110,
+     "score": 135.0,
+     "expires_at": "2026-08-04T10:25:00+05:30"
+    },
+    {
+     "offer_id": "OFR-7780476E9C",
+     "rank": 3,
+     "dock_code": "D6",
+     "dock_id": "DOCK-JAI-D6",
+     "start": "2026-08-04T15:30:00+05:30",
+     "end": "2026-08-04T17:00:00+05:30",
+     "unload_end": "2026-08-04T17:00:00+05:30",
+     "slots": 1,
+     "reason": "dock suited to this load; unload plus changeover runs slightly past the slot; later than the customer commitment, needs coordinator approval",
+     "flags": [
+      "preferred_dock",
+      "tight"
+     ],
+     "tier": 2,
+     "needs_approval": true,
+     "approval_kind": "CUSTOMER_COMMITMENT",
+     "lane": false,
+     "wait_min": 200,
+     "score": 225.0,
+     "expires_at": "2026-08-04T10:25:00+05:30"
+    },
+    {
+     "offer_id": "OFR-64E22A85AA",
+     "rank": 4,
+     "dock_code": "D6",
+     "dock_id": "DOCK-JAI-D6",
+     "start": "2026-08-04T17:00:00+05:30",
+     "end": "2026-08-04T18:30:00+05:30",
+     "unload_end": "2026-08-04T18:30:00+05:30",
+     "slots": 1,
+     "reason": "dock suited to this load; unload plus changeover runs slightly past the slot; later than the customer commitment, needs coordinator approval",
+     "flags": [
+      "preferred_dock",
+      "tight"
+     ],
+     "tier": 2,
+     "needs_approval": true,
+     "approval_kind": "CUSTOMER_COMMITMENT",
+     "lane": false,
+     "wait_min": 290,
+     "score": 315.0,
+     "expires_at": "2026-08-04T10:25:00+05:30"
+    },
+    {
+     "offer_id": "OFR-78FB21B506",
+     "rank": 5,
+     "dock_code": "D6",
+     "dock_id": "DOCK-JAI-D6",
+     "start": "2026-08-04T18:30:00+05:30",
+     "end": "2026-08-04T20:00:00+05:30",
+     "unload_end": "2026-08-04T20:00:00+05:30",
+     "slots": 1,
+     "reason": "dock suited to this load; unload plus changeover runs slightly past the slot; later than the customer commitment, needs coordinator approval",
+     "flags": [
+      "preferred_dock",
+      "tight"
+     ],
+     "tier": 2,
+     "needs_approval": true,
+     "approval_kind": "CUSTOMER_COMMITMENT",
+     "lane": false,
+     "wait_min": 380,
+     "score": 405.0,
+     "expires_at": "2026-08-04T10:25:00+05:30"
+    },
+    {
+     "offer_id": "OFR-174FBB9269",
+     "rank": 6,
+     "dock_code": "D6",
+     "dock_id": "DOCK-JAI-D6",
+     "start": "2026-08-04T20:00:00+05:30",
+     "end": "2026-08-04T21:30:00+05:30",
+     "unload_end": "2026-08-04T21:30:00+05:30",
+     "slots": 1,
+     "reason": "dock suited to this load; unload plus changeover runs slightly past the slot; later than the customer commitment, needs coordinator approval",
+     "flags": [
+      "preferred_dock",
+      "tight"
+     ],
+     "tier": 2,
+     "needs_approval": true,
+     "approval_kind": "CUSTOMER_COMMITMENT",
+     "lane": false,
+     "wait_min": 470,
+     "score": 495.0,
+     "expires_at": "2026-08-04T10:25:00+05:30"
+    }
+   ],
+   "context": {
+    "earliest_start": "2026-08-04T12:10:00+05:30",
+    "rejected_docks": {
+     "D1": "load over 25000 kg needs the heavy dock (RULE004)",
+     "D2": "load over 25000 kg needs the heavy dock (RULE004)",
+     "D3": "load over 25000 kg needs the heavy dock (RULE004)",
+     "D4": "load over 25000 kg needs the heavy dock (RULE004)",
+     "D5": "load over 25000 kg needs the heavy dock (RULE004)"
+    }
+   }
+  },
+  "explain": {
+   "explanations": {
+    "OFR-66176D85BD": "earliest feasible start after your ETA; dock suited to this load; starts after the previous truck's overrun; unload plus changeover runs slightly past the slot"
+   },
+   "driver_message": {
+    "en": "Held Dock D6, 12:40–14:00",
+    "translated": "Dock D6, 12:40–14:00"
+   },
+   "source": "engine reasons (LLM wording when online)"
+  },
+  "book": {
+   "appointment": {
+    "appointment_id": "APT-912447DA9C",
+    "dock_id": "DOCK-JAI-D6",
+    "start": "2026-08-04T12:40:00+05:30",
+    "end": "2026-08-04T14:00:00+05:30",
+    "slots": [
+     "SLOT-JAI-074"
+    ],
+    "status": "CONFIRMED",
+    "source": "MANUAL_OVERRIDE"
+   }
+  }
+ },
+ "console": {
+  "me": {
+   "role": "coordinator",
+   "name": "Neha Bansal",
+   "facility_ids": [
+    "FAC-JAI-01"
+   ]
+  },
+  "overview": {
+   "now": "2026-08-04T10:15:00+05:30",
+   "facilities": [
+    "FAC-JAI-01"
+   ],
+   "stats": {
+    "conversations": 7,
+    "holds_live": 1,
+    "approvals_waiting": 1,
+    "fyi_open": 1,
+    "tickets_open": 3,
+    "callbacks": 0,
+    "alerts_open": 38
+   },
+   "river": [
+    {
+     "tier": 0,
+     "count": 2
+    },
+    {
+     "tier": 1,
+     "count": 1
+    },
+    {
+     "tier": 2,
+     "count": 1
+    },
+    {
+     "tier": 3,
+     "count": 3
+    }
+   ]
+  },
+  "timeline": {
+   "now": "2026-08-04T10:15:00+05:30",
+   "docks": [
+    {
+     "dock_id": "DOCK-JAI-D1",
+     "dock_code": "D1",
+     "dock_type": "STANDARD",
+     "max_kg": 20000,
+     "lane": false
+    },
+    {
+     "dock_id": "DOCK-JAI-D2",
+     "dock_code": "D2",
+     "dock_type": "STANDARD",
+     "max_kg": 25000,
+     "lane": false
+    },
+    {
+     "dock_id": "DOCK-JAI-D3",
+     "dock_code": "D3",
+     "dock_type": "STANDARD",
+     "max_kg": 20000,
+     "lane": false
+    },
+    {
+     "dock_id": "DOCK-JAI-D4",
+     "dock_code": "D4",
+     "dock_type": "STANDARD",
+     "max_kg": 25000,
+     "lane": true
+    },
+    {
+     "dock_id": "DOCK-JAI-D5",
+     "dock_code": "D5",
+     "dock_type": "REEFER",
+     "max_kg": 22000,
+     "lane": false
+    },
+    {
+     "dock_id": "DOCK-JAI-D6",
+     "dock_code": "D6",
+     "dock_type": "HEAVY",
+     "max_kg": 35000,
+     "lane": false
+    }
+   ],
+   "blocks": [
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T08:00:00+05:30",
+     "end": "2026-08-04T09:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T09:00:00+05:30",
+     "end": "2026-08-04T10:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T10:00:00+05:30",
+     "end": "2026-08-04T11:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T11:00:00+05:30",
+     "end": "2026-08-04T12:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T12:00:00+05:30",
+     "end": "2026-08-04T13:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T13:00:00+05:30",
+     "end": "2026-08-04T14:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T14:00:00+05:30",
+     "end": "2026-08-04T15:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T15:00:00+05:30",
+     "end": "2026-08-04T16:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T16:00:00+05:30",
+     "end": "2026-08-04T17:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T17:00:00+05:30",
+     "end": "2026-08-04T18:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T18:00:00+05:30",
+     "end": "2026-08-04T19:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T19:00:00+05:30",
+     "end": "2026-08-04T20:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T20:00:00+05:30",
+     "end": "2026-08-04T21:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T21:00:00+05:30",
+     "end": "2026-08-04T22:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T08:00:00+05:30",
+     "end": "2026-08-04T09:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T09:00:00+05:30",
+     "end": "2026-08-04T10:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T10:00:00+05:30",
+     "end": "2026-08-04T11:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T11:00:00+05:30",
+     "end": "2026-08-04T12:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T12:00:00+05:30",
+     "end": "2026-08-04T13:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T13:00:00+05:30",
+     "end": "2026-08-04T14:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T14:00:00+05:30",
+     "end": "2026-08-04T15:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T15:00:00+05:30",
+     "end": "2026-08-04T16:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T16:00:00+05:30",
+     "end": "2026-08-04T17:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T17:00:00+05:30",
+     "end": "2026-08-04T18:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T18:00:00+05:30",
+     "end": "2026-08-04T19:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T19:00:00+05:30",
+     "end": "2026-08-04T20:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T20:00:00+05:30",
+     "end": "2026-08-04T21:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T21:00:00+05:30",
+     "end": "2026-08-04T22:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D3",
+     "start": "2026-08-04T08:00:00+05:30",
+     "end": "2026-08-04T09:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D3",
+     "start": "2026-08-04T09:00:00+05:30",
+     "end": "2026-08-04T10:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D3",
+     "start": "2026-08-04T10:00:00+05:30",
+     "end": "2026-08-04T11:00:00+05:30",
+     "kind": "BLOCKED",
+     "label": "Hydraulic leveller breakdown"
+    },
+    {
+     "dock_code": "D3",
+     "start": "2026-08-04T11:00:00+05:30",
+     "end": "2026-08-04T12:00:00+05:30",
+     "kind": "BLOCKED",
+     "label": "Hydraulic leveller breakdown"
+    },
+    {
+     "dock_code": "D3",
+     "start": "2026-08-04T12:00:00+05:30",
+     "end": "2026-08-04T13:00:00+05:30",
+     "kind": "BLOCKED",
+     "label": "Hydraulic leveller breakdown"
+    },
+    {
+     "dock_code": "D3",
+     "start": "2026-08-04T13:00:00+05:30",
+     "end": "2026-08-04T14:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D3",
+     "start": "2026-08-04T14:00:00+05:30",
+     "end": "2026-08-04T15:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D3",
+     "start": "2026-08-04T15:00:00+05:30",
+     "end": "2026-08-04T16:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D3",
+     "start": "2026-08-04T16:00:00+05:30",
+     "end": "2026-08-04T17:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D3",
+     "start": "2026-08-04T17:00:00+05:30",
+     "end": "2026-08-04T18:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D3",
+     "start": "2026-08-04T18:00:00+05:30",
+     "end": "2026-08-04T19:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D3",
+     "start": "2026-08-04T19:00:00+05:30",
+     "end": "2026-08-04T20:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D3",
+     "start": "2026-08-04T20:00:00+05:30",
+     "end": "2026-08-04T21:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D3",
+     "start": "2026-08-04T21:00:00+05:30",
+     "end": "2026-08-04T22:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D4",
+     "start": "2026-08-04T08:00:00+05:30",
+     "end": "2026-08-04T09:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D4",
+     "start": "2026-08-04T09:00:00+05:30",
+     "end": "2026-08-04T10:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D4",
+     "start": "2026-08-04T10:00:00+05:30",
+     "end": "2026-08-04T11:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D4",
+     "start": "2026-08-04T11:00:00+05:30",
+     "end": "2026-08-04T12:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D4",
+     "start": "2026-08-04T12:00:00+05:30",
+     "end": "2026-08-04T12:30:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D4",
+     "start": "2026-08-04T12:30:00+05:30",
+     "end": "2026-08-04T14:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D4",
+     "start": "2026-08-04T14:00:00+05:30",
+     "end": "2026-08-04T15:30:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D4",
+     "start": "2026-08-04T15:30:00+05:30",
+     "end": "2026-08-04T17:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D4",
+     "start": "2026-08-04T17:00:00+05:30",
+     "end": "2026-08-04T18:30:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D4",
+     "start": "2026-08-04T18:30:00+05:30",
+     "end": "2026-08-04T20:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D4",
+     "start": "2026-08-04T20:00:00+05:30",
+     "end": "2026-08-04T21:30:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D5",
+     "start": "2026-08-04T08:00:00+05:30",
+     "end": "2026-08-04T09:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D5",
+     "start": "2026-08-04T09:00:00+05:30",
+     "end": "2026-08-04T10:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D5",
+     "start": "2026-08-04T10:00:00+05:30",
+     "end": "2026-08-04T11:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D5",
+     "start": "2026-08-04T11:00:00+05:30",
+     "end": "2026-08-04T12:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D5",
+     "start": "2026-08-04T12:00:00+05:30",
+     "end": "2026-08-04T13:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D5",
+     "start": "2026-08-04T13:00:00+05:30",
+     "end": "2026-08-04T14:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D5",
+     "start": "2026-08-04T14:00:00+05:30",
+     "end": "2026-08-04T15:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D5",
+     "start": "2026-08-04T15:00:00+05:30",
+     "end": "2026-08-04T16:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D5",
+     "start": "2026-08-04T16:00:00+05:30",
+     "end": "2026-08-04T17:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D5",
+     "start": "2026-08-04T17:00:00+05:30",
+     "end": "2026-08-04T18:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D5",
+     "start": "2026-08-04T18:00:00+05:30",
+     "end": "2026-08-04T19:00:00+05:30",
+     "kind": "BLOCKED",
+     "label": "Refrigeration power maintenance"
+    },
+    {
+     "dock_code": "D5",
+     "start": "2026-08-04T19:00:00+05:30",
+     "end": "2026-08-04T20:00:00+05:30",
+     "kind": "BLOCKED",
+     "label": "Refrigeration power maintenance"
+    },
+    {
+     "dock_code": "D5",
+     "start": "2026-08-04T20:00:00+05:30",
+     "end": "2026-08-04T21:00:00+05:30",
+     "kind": "BLOCKED",
+     "label": "Refrigeration power maintenance"
+    },
+    {
+     "dock_code": "D5",
+     "start": "2026-08-04T21:00:00+05:30",
+     "end": "2026-08-04T22:00:00+05:30",
+     "kind": "BLOCKED",
+     "label": "Refrigeration power maintenance"
+    },
+    {
+     "dock_code": "D6",
+     "start": "2026-08-04T08:00:00+05:30",
+     "end": "2026-08-04T09:30:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D6",
+     "start": "2026-08-04T09:30:00+05:30",
+     "end": "2026-08-04T11:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D6",
+     "start": "2026-08-04T11:00:00+05:30",
+     "end": "2026-08-04T12:30:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D6",
+     "start": "2026-08-04T12:30:00+05:30",
+     "end": "2026-08-04T14:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D6",
+     "start": "2026-08-04T14:00:00+05:30",
+     "end": "2026-08-04T15:30:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D6",
+     "start": "2026-08-04T15:30:00+05:30",
+     "end": "2026-08-04T17:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D6",
+     "start": "2026-08-04T17:00:00+05:30",
+     "end": "2026-08-04T18:30:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D6",
+     "start": "2026-08-04T18:30:00+05:30",
+     "end": "2026-08-04T20:00:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D6",
+     "start": "2026-08-04T20:00:00+05:30",
+     "end": "2026-08-04T21:30:00+05:30",
+     "kind": "OPEN"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T08:00:00+05:30",
+     "end": "2026-08-04T09:00:00+05:30",
+     "kind": "COMPLETED",
+     "shipment_id": "SHP1001",
+     "label": "SHP1001 NORMAL",
+     "source": "PLANNER"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T08:00:00+05:30",
+     "end": "2026-08-04T09:20:00+05:30",
+     "kind": "IN_PROGRESS",
+     "shipment_id": "SHP1002",
+     "label": "SHP1002 HIGH",
+     "source": "PLANNER"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T09:00:00+05:30",
+     "end": "2026-08-04T09:55:00+05:30",
+     "kind": "CONFIRMED",
+     "shipment_id": "SHP1003",
+     "label": "SHP1003 LOW",
+     "source": "PLANNER"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T09:00:00+05:30",
+     "end": "2026-08-04T10:10:00+05:30",
+     "kind": "CONFIRMED",
+     "shipment_id": "SHP1004",
+     "label": "SHP1004 NORMAL",
+     "source": "PLANNER"
+    },
+    {
+     "dock_code": "D3",
+     "start": "2026-08-04T09:00:00+05:30",
+     "end": "2026-08-04T10:25:00+05:30",
+     "kind": "CONFIRMED",
+     "shipment_id": "SHP1005",
+     "label": "SHP1005 HIGH",
+     "source": "PLANNER"
+    },
+    {
+     "dock_code": "D4",
+     "start": "2026-08-04T10:00:00+05:30",
+     "end": "2026-08-04T11:00:00+05:30",
+     "kind": "CANCELLED",
+     "shipment_id": "SHP1006",
+     "label": "SHP1006 HIGH",
+     "source": "PLANNER"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T10:00:00+05:30",
+     "end": "2026-08-04T11:10:00+05:30",
+     "kind": "CONFIRMED",
+     "shipment_id": "SHP1007",
+     "label": "SHP1007 NORMAL",
+     "source": "PLANNER"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T10:00:00+05:30",
+     "end": "2026-08-04T11:00:00+05:30",
+     "kind": "CANCELLED",
+     "shipment_id": "SHP1008",
+     "label": "SHP1008 LOW",
+     "source": "PLANNER"
+    },
+    {
+     "dock_code": "D4",
+     "start": "2026-08-04T11:00:00+05:30",
+     "end": "2026-08-04T12:25:00+05:30",
+     "kind": "CONFIRMED",
+     "shipment_id": "SHP1009",
+     "label": "SHP1009 CRITICAL",
+     "source": "PLANNER"
+    },
+    {
+     "dock_code": "D5",
+     "start": "2026-08-04T11:00:00+05:30",
+     "end": "2026-08-04T12:05:00+05:30",
+     "kind": "CONFIRMED",
+     "shipment_id": "SHP1010",
+     "label": "SHP1010 HIGH",
+     "source": "PLANNER"
+    },
+    {
+     "dock_code": "D6",
+     "start": "2026-08-04T11:00:00+05:30",
+     "end": "2026-08-04T12:40:00+05:30",
+     "kind": "CONFIRMED",
+     "shipment_id": "SHP1011",
+     "label": "SHP1011 NORMAL",
+     "source": "PLANNER"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T10:00:00+05:30",
+     "end": "2026-08-04T11:00:00+05:30",
+     "kind": "CANCELLED",
+     "shipment_id": "SHP1012",
+     "label": "SHP1012 NORMAL",
+     "source": "PLANNER"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T11:00:00+05:30",
+     "end": "2026-08-04T12:10:00+05:30",
+     "kind": "PENDING",
+     "shipment_id": "SHP1013",
+     "label": "SHP1013 NORMAL",
+     "source": "DRIVER_CHAT"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T11:00:00+05:30",
+     "end": "2026-08-04T12:25:00+05:30",
+     "kind": "PENDING",
+     "shipment_id": "SHP1014",
+     "label": "SHP1014 CRITICAL",
+     "source": "DRIVER_CHAT"
+    },
+    {
+     "dock_code": "D5",
+     "start": "2026-08-04T17:00:00+05:30",
+     "end": "2026-08-04T18:10:00+05:30",
+     "kind": "CONFIRMED",
+     "shipment_id": "SHP1015",
+     "label": "SHP1015 HIGH",
+     "source": "PLANNER"
+    },
+    {
+     "dock_code": "D6",
+     "start": "2026-08-04T09:30:00+05:30",
+     "end": "2026-08-04T11:00:00+05:30",
+     "kind": "CANCELLED",
+     "shipment_id": "SHP1016",
+     "label": "SHP1016 HIGH",
+     "source": "PLANNER"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T12:00:00+05:30",
+     "end": "2026-08-04T13:00:00+05:30",
+     "kind": "CONFIRMED",
+     "shipment_id": "SHP1017",
+     "label": "SHP1017 LOW",
+     "source": "PLANNER"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T12:00:00+05:30",
+     "end": "2026-08-04T13:00:00+05:30",
+     "kind": "NO_SHOW",
+     "shipment_id": "SHP1018",
+     "label": "SHP1018 LOW",
+     "source": "PLANNER"
+    },
+    {
+     "dock_code": "D4",
+     "start": "2026-08-04T16:00:00+05:30",
+     "end": "2026-08-04T17:00:00+05:30",
+     "kind": "CANCELLED",
+     "shipment_id": "SHP1019",
+     "label": "SHP1019 NORMAL",
+     "source": "PLANNER"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T18:00:00+05:30",
+     "end": "2026-08-04T19:10:00+05:30",
+     "kind": "CONFIRMED",
+     "shipment_id": "SHP1020",
+     "label": "SHP1020 NORMAL",
+     "source": "PLANNER"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T12:10:00+05:30",
+     "end": "2026-08-04T13:05:00+05:30",
+     "kind": "CONFIRMED",
+     "shipment_id": "SHP1006",
+     "label": "SHP1006 HIGH",
+     "source": "DRIVER_CHAT"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T13:05:00+05:30",
+     "end": "2026-08-04T15:00:00+05:30",
+     "kind": "HELD",
+     "shipment_id": "SHP1014",
+     "label": "hold until 10:25"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T09:00:00+05:30",
+     "end": "2026-08-04T09:20:00+05:30",
+     "kind": "LEGACY_CONFLICT",
+     "label": "SHP1002 unload runs to 09:10 into a slot that is already booked or blocked"
+    },
+    {
+     "dock_code": "D3",
+     "start": "2026-08-04T10:00:00+05:30",
+     "end": "2026-08-04T10:20:00+05:30",
+     "kind": "LEGACY_CONFLICT",
+     "label": "SHP1005 unload runs to 10:15 into a slot that is already booked or blocked"
+    },
+    {
+     "dock_code": "D1",
+     "start": "2026-08-04T12:00:00+05:30",
+     "end": "2026-08-04T12:20:00+05:30",
+     "kind": "LEGACY_CONFLICT",
+     "label": "SHP1014 unload runs to 12:15 into a slot that is already booked or blocked"
+    },
+    {
+     "dock_code": "D3",
+     "start": "2026-08-04T09:15:00+05:30",
+     "end": "2026-08-04T13:00:00+05:30",
+     "kind": "BREAKDOWN",
+     "label": "Hydraulic dock leveller failure"
+    },
+    {
+     "dock_code": "D5",
+     "start": "2026-08-04T18:00:00+05:30",
+     "end": "2026-08-04T22:00:00+05:30",
+     "kind": "MAINTENANCE",
+     "label": "Planned refrigeration power maintenance"
+    },
+    {
+     "dock_code": "D2",
+     "start": "2026-08-04T08:00:00+05:30",
+     "end": "2026-08-04T09:20:00+05:30",
+     "kind": "REDUCED",
+     "label": "Unload overrun from prior shift reduced turnover speed"
+    }
+   ],
+   "events": [
+    {
+     "dock_code": "D3",
+     "event_type": "BREAKDOWN",
+     "event_start_ts": "2026-08-04T09:15:00+05:30",
+     "event_end_ts": "2026-08-04T13:00:00+05:30",
+     "reason": "Hydraulic dock leveller failure"
+    },
+    {
+     "dock_code": "D5",
+     "event_type": "MAINTENANCE",
+     "event_start_ts": "2026-08-04T18:00:00+05:30",
+     "event_end_ts": "2026-08-04T22:00:00+05:30",
+     "reason": "Planned refrigeration power maintenance"
+    },
+    {
+     "dock_code": "D2",
+     "event_type": "CAPACITY_REDUCTION",
+     "event_start_ts": "2026-08-04T08:00:00+05:30",
+     "event_end_ts": "2026-08-04T09:20:00+05:30",
+     "reason": "Unload overrun from prior shift reduced turnover speed"
+    }
+   ]
+  },
+  "approvals": [
+   {
+    "approval_id": "APR-82A1558C96",
+    "kind": "CUSTOMER_COMMITMENT",
+    "shipment_id": "SHP1014",
+    "status": "PENDING",
+    "requested_at": "2026-08-04T10:15:00+05:30",
+    "expires_at": "2026-08-04T10:25:00+05:30",
+    "decided_by": null,
+    "reason": {
+     "text": [
+      "uses consecutive slots for a long unload",
+      "starts after the previous truck's overrun",
+      "later than the customer commitment, needs coordinator approval"
+     ],
+     "flags": [
+      "consecutive",
+      "starts_after_overrun"
+     ],
+     "score": 143.0,
+     "wait_min": 90.0,
+     "unload_end": "2026-08-04T14:20:00+05:30",
+     "tail_end": "2026-08-04T14:30:00+05:30"
+    },
+    "min_role": "coordinator",
+    "tier": 2,
+    "summary": "SHP1014 → CUSTOMER_COMMITMENT 13:05 on DOCK-JAI-D2",
+    "before": {
+     "appointment_id": "APT1014A",
+     "dock_id": "DOCK-JAI-D1",
+     "start": "2026-08-04T11:00:00+05:30",
+     "end": "2026-08-04T12:00:00+05:30",
+     "status": "PENDING_CONFIRMATION"
+    },
+    "after": {
+     "dock_id": "DOCK-JAI-D2",
+     "start": "2026-08-04T13:05:00+05:30",
+     "end": "2026-08-04T15:00:00+05:30"
+    }
+   }
+  ],
+  "fyi": [
+   {
+    "id": "FYI-0C0DB6662C",
+    "reason": "rebook_after_missed_or_cancelled,tight_booking",
+    "shipment_id": "SHP1006",
+    "detail": {
+     "appointment_id": "APT-27F36C808A",
+     "dock_id": "DOCK-JAI-D2",
+     "start": "2026-08-04T12:10:00+05:30",
+     "end": "2026-08-04T13:00:00+05:30",
+     "slots": [
+      "SLOT-JAI-019"
+     ],
+     "status": "CONFIRMED",
+     "source": "DRIVER_CHAT"
+    },
+    "at": "2026-08-04T10:15:00+05:30",
+    "acknowledged": false
+   }
+  ],
+  "tickets": [
+   {
+    "ticket_id": "TKT-C54EAB3221",
+    "tier": 3,
+    "reason_code": "safety",
+    "shipment_id": "SHP1009",
+    "driver_id": "DRV009",
+    "priority": "URGENT",
+    "status": "OPEN",
+    "owner": null,
+    "created_at": "2026-08-04T10:15:00+05:30",
+    "sla_due": "2026-08-04T10:20:00+05:30",
+    "driver_lang": "hi-Latn",
+    "handoff": {
+     "reason": "safety",
+     "driver_text_masked": "mera accident ho gaya, chot lagi hai",
+     "driver_lang": "hi-Latn",
+     "understood": {
+      "intent": "UNKNOWN",
+      "eta_hhmm": null,
+      "delay_min": null,
+      "eta_range_end_hhmm": null,
+      "confidence": "HIGH",
+      "latest_finish_hhmm": null,
+      "reason": null,
+      "safety_flag": true,
+      "wants_human": false,
+      "after_hhmm": null
+     },
+     "eta": {
+      "at": "2026-08-04T10:50:00+05:30",
+      "source": "SHIPMENT_LATEST",
+      "confidence": "MEDIUM",
+      "reason": null,
+      "at_facility": false,
+      "mislabelled": true
+     },
+     "current_slot": "Dock D4 11:00-12:00",
+     "priority": "CRITICAL",
+     "load": {
+      "kg": 20000,
+      "dock_type": "STANDARD",
+      "unload_min": 75
+     },
+     "options": [],
+     "rejected_docks": null,
+     "signals": [
+      "safety"
+     ],
+     "contradictory": []
+    }
+   },
+   {
+    "ticket_id": "TKT-B9DC54B2D8",
+    "tier": 3,
+    "reason_code": "no_feasible_option",
+    "shipment_id": "SHP1015",
+    "driver_id": "DRV015",
+    "priority": "HIGH",
+    "status": "OPEN",
+    "owner": null,
+    "created_at": "2026-08-04T10:15:00+05:30",
+    "sla_due": "2026-08-04T10:30:00+05:30",
+    "driver_lang": "en",
+    "handoff": {
+     "reason": "no_feasible_option",
+     "driver_text_masked": "Evening traffic. ETA 6:30. Can the reefer unload tonight?",
+     "driver_lang": "en",
+     "understood": {
+      "intent": "REPORT_DELAY",
+      "eta_hhmm": "18:30",
+      "delay_min": null,
+      "eta_range_end_hhmm": null,
+      "confidence": "HIGH",
+      "latest_finish_hhmm": null,
+      "reason": "TRAFFIC",
+      "safety_flag": false,
+      "wants_human": false,
+      "after_hhmm": null
+     },
+     "eta": {
+      "at": "2026-08-04T18:30:00+05:30",
+      "source": "DRIVER_DECLARED",
+      "confidence": "HIGH",
+      "reason": "TRAFFIC",
+      "at_facility": false,
+      "mislabelled": false
+     },
+     "current_slot": "Dock D5 17:00-18:00",
+     "priority": "HIGH",
+     "load": {
+      "kg": 15000,
+      "dock_type": "REEFER",
+      "unload_min": 60
+     },
+     "options": [],
+     "rejected_docks": {
+      "D1": "reefer load needs a reefer dock (RULE003)",
+      "D2": "reefer load needs a reefer dock (RULE003)",
+      "D3": "reefer load needs a reefer dock (RULE003)",
+      "D4": "reefer load needs a reefer dock (RULE003)",
+      "D6": "reefer load needs a reefer dock (RULE003)"
+     },
+     "signals": [],
+     "contradictory": []
+    }
+   },
+   {
+    "ticket_id": "TKT-5C6159FA2B",
+    "tier": 3,
+    "reason_code": "contradictory_data",
+    "shipment_id": "SHP1016",
+    "driver_id": "DRV007",
+    "priority": "HIGH",
+    "status": "OPEN",
+    "owner": null,
+    "created_at": "2026-08-04T10:15:00+05:30",
+    "sla_due": "2026-08-04T10:30:00+05:30",
+    "driver_lang": "en",
+    "handoff": {
+     "reason": "contradictory_data",
+     "driver_text_masked": "Heavy trailer ETA 12:00. What can I do?",
+     "driver_lang": "en",
+     "understood": {
+      "intent": "REPORT_DELAY",
+      "eta_hhmm": "12:00",
+      "delay_min": null,
+      "eta_range_end_hhmm": null,
+      "confidence": "HIGH",
+      "latest_finish_hhmm": null,
+      "reason": null,
+      "safety_flag": false,
+      "wants_human": false,
+      "after_hhmm": null
+     },
+     "eta": {
+      "at": "2026-08-04T12:00:00+05:30",
+      "source": "DRIVER_DECLARED",
+      "confidence": "HIGH",
+      "reason": "ROUTE_ISSUE",
+      "at_facility": false,
+      "mislabelled": false
+     },
+     "current_slot": "none",
+     "priority": "HIGH",
+     "load": {
+      "kg": 31000,
+      "dock_type": "HEAVY",
+      "unload_min": 90
+     },
+     "options": [
+      {
+       "dock_code": "D6",
+       "start": "2026-08-04T12:40:00+05:30",
+       "end": "2026-08-04T14:00:00+05:30",
+       "tier": 1,
+       "approval_kind": null
+      },
+      {
+       "dock_code": "D6",
+       "start": "2026-08-04T14:00:00+05:30",
+       "end": "2026-08-04T15:30:00+05:30",
+       "tier": 2,
+       "approval_kind": "CUSTOMER_COMMITMENT"
+      },
+      {
+       "dock_code": "D6",
+       "start": "2026-08-04T15:30:00+05:30",
+       "end": "2026-08-04T17:00:00+05:30",
+       "tier": 2,
+       "approval_kind": "CUSTOMER_COMMITMENT"
+      }
+     ],
+     "rejected_docks": null,
+     "signals": [],
+     "contradictory": [
+      "DRIVER_DOUBLE_TRIP"
+     ]
+    }
+   }
+  ],
+  "ticket_detail": {
+   "TKT-C54EAB3221": {
+    "ticket_id": "TKT-C54EAB3221",
+    "tier": 3,
+    "reason_code": "safety",
+    "shipment_id": "SHP1009",
+    "driver_id": "DRV009",
+    "priority": "URGENT",
+    "status": "OPEN",
+    "owner": null,
+    "created_at": "2026-08-04T10:15:00+05:30",
+    "sla_due": "2026-08-04T10:20:00+05:30",
+    "driver_lang": "hi-Latn",
+    "handoff": {
+     "reason": "safety",
+     "driver_text_masked": "mera accident ho gaya, chot lagi hai",
+     "driver_lang": "hi-Latn",
+     "understood": {
+      "intent": "UNKNOWN",
+      "eta_hhmm": null,
+      "delay_min": null,
+      "eta_range_end_hhmm": null,
+      "confidence": "HIGH",
+      "latest_finish_hhmm": null,
+      "reason": null,
+      "safety_flag": true,
+      "wants_human": false,
+      "after_hhmm": null
+     },
+     "eta": {
+      "at": "2026-08-04T10:50:00+05:30",
+      "source": "SHIPMENT_LATEST",
+      "confidence": "MEDIUM",
+      "reason": null,
+      "at_facility": false,
+      "mislabelled": true
+     },
+     "current_slot": "Dock D4 11:00-12:00",
+     "priority": "CRITICAL",
+     "load": {
+      "kg": 20000,
+      "dock_type": "STANDARD",
+      "unload_min": 75
+     },
+     "options": [],
+     "rejected_docks": null,
+     "signals": [
+      "safety"
+     ],
+     "contradictory": []
+    },
+    "thread": [
+     {
+      "id": "MSG-5BF76E49C8",
+      "sender": "agent",
+      "text": "Pehle kisi surakshit jagah rukiye. Maine coordinator ko bata diya hai, wo 10:20 tak call karenge. Agar kisi ko chot lagi hai to 112 par call karein.",
+      "lang": "hi-Latn",
+      "at": "2026-08-04T10:15:00+05:30",
+      "text_en": "Please stop somewhere safe first. I've alerted the coordinator, who will call you by 10:20. If anyone is hurt, call 112.",
+      "machine_translation": false
+     },
+     {
+      "id": "MSG-FF647C1781",
+      "sender": "driver",
+      "text": "mera accident ho gaya, chot lagi hai",
+      "lang": "hi-Latn",
+      "at": "2026-08-04T10:15:00+05:30",
+      "text_en": "[auto-summary, not a translation] unknown",
+      "machine_translation": true
+     }
+    ],
+    "audit": [
+     {
+      "at": "2026-08-04T10:15:00+05:30",
+      "actor": "system",
+      "actor_role": "system",
+      "action": "ticket_opened",
+      "entity": "TKT-C54EAB3221",
+      "reason": null
+     }
+    ]
+   },
+   "TKT-B9DC54B2D8": {
+    "ticket_id": "TKT-B9DC54B2D8",
+    "tier": 3,
+    "reason_code": "no_feasible_option",
+    "shipment_id": "SHP1015",
+    "driver_id": "DRV015",
+    "priority": "HIGH",
+    "status": "OPEN",
+    "owner": null,
+    "created_at": "2026-08-04T10:15:00+05:30",
+    "sla_due": "2026-08-04T10:30:00+05:30",
+    "driver_lang": "en",
+    "handoff": {
+     "reason": "no_feasible_option",
+     "driver_text_masked": "Evening traffic. ETA 6:30. Can the reefer unload tonight?",
+     "driver_lang": "en",
+     "understood": {
+      "intent": "REPORT_DELAY",
+      "eta_hhmm": "18:30",
+      "delay_min": null,
+      "eta_range_end_hhmm": null,
+      "confidence": "HIGH",
+      "latest_finish_hhmm": null,
+      "reason": "TRAFFIC",
+      "safety_flag": false,
+      "wants_human": false,
+      "after_hhmm": null
+     },
+     "eta": {
+      "at": "2026-08-04T18:30:00+05:30",
+      "source": "DRIVER_DECLARED",
+      "confidence": "HIGH",
+      "reason": "TRAFFIC",
+      "at_facility": false,
+      "mislabelled": false
+     },
+     "current_slot": "Dock D5 17:00-18:00",
+     "priority": "HIGH",
+     "load": {
+      "kg": 15000,
+      "dock_type": "REEFER",
+      "unload_min": 60
+     },
+     "options": [],
+     "rejected_docks": {
+      "D1": "reefer load needs a reefer dock (RULE003)",
+      "D2": "reefer load needs a reefer dock (RULE003)",
+      "D3": "reefer load needs a reefer dock (RULE003)",
+      "D4": "reefer load needs a reefer dock (RULE003)",
+      "D6": "reefer load needs a reefer dock (RULE003)"
+     },
+     "signals": [],
+     "contradictory": []
+    },
+    "thread": [
+     {
+      "id": "MSG-0B4BB9A5CD",
+      "sender": "agent",
+      "text": "I can't find a slot that fits today. I've passed your details to the coordinator; they will contact you by 10:30.",
+      "lang": "en",
+      "at": "2026-08-04T10:15:00+05:30",
+      "text_en": "I can't find a slot that fits today. I've passed your details to the coordinator; they will contact you by 10:30.",
+      "machine_translation": false
+     },
+     {
+      "id": "MSG-D8C50D028E",
+      "sender": "driver",
+      "text": "Evening traffic. ETA 6:30. Can the reefer unload tonight?",
+      "lang": "en",
+      "at": "2026-08-04T10:15:00+05:30",
+      "text_en": "Evening traffic. ETA 6:30. Can the reefer unload tonight?",
+      "machine_translation": false
+     }
+    ],
+    "audit": [
+     {
+      "at": "2026-08-04T10:15:00+05:30",
+      "actor": "DRV015",
+      "actor_role": "driver",
+      "action": "eta_recorded",
+      "entity": "SHP1015",
+      "reason": null
+     },
+     {
+      "at": "2026-08-04T10:15:00+05:30",
+      "actor": "system",
+      "actor_role": "system",
+      "action": "ticket_opened",
+      "entity": "TKT-B9DC54B2D8",
+      "reason": null
+     }
+    ]
+   },
+   "TKT-5C6159FA2B": {
+    "ticket_id": "TKT-5C6159FA2B",
+    "tier": 3,
+    "reason_code": "contradictory_data",
+    "shipment_id": "SHP1016",
+    "driver_id": "DRV007",
+    "priority": "HIGH",
+    "status": "OPEN",
+    "owner": null,
+    "created_at": "2026-08-04T10:15:00+05:30",
+    "sla_due": "2026-08-04T10:30:00+05:30",
+    "driver_lang": "en",
+    "handoff": {
+     "reason": "contradictory_data",
+     "driver_text_masked": "Heavy trailer ETA 12:00. What can I do?",
+     "driver_lang": "en",
+     "understood": {
+      "intent": "REPORT_DELAY",
+      "eta_hhmm": "12:00",
+      "delay_min": null,
+      "eta_range_end_hhmm": null,
+      "confidence": "HIGH",
+      "latest_finish_hhmm": null,
+      "reason": null,
+      "safety_flag": false,
+      "wants_human": false,
+      "after_hhmm": null
+     },
+     "eta": {
+      "at": "2026-08-04T12:00:00+05:30",
+      "source": "DRIVER_DECLARED",
+      "confidence": "HIGH",
+      "reason": "ROUTE_ISSUE",
+      "at_facility": false,
+      "mislabelled": false
+     },
+     "current_slot": "none",
+     "priority": "HIGH",
+     "load": {
+      "kg": 31000,
+      "dock_type": "HEAVY",
+      "unload_min": 90
+     },
+     "options": [
+      {
+       "dock_code": "D6",
+       "start": "2026-08-04T12:40:00+05:30",
+       "end": "2026-08-04T14:00:00+05:30",
+       "tier": 1,
+       "approval_kind": null
+      },
+      {
+       "dock_code": "D6",
+       "start": "2026-08-04T14:00:00+05:30",
+       "end": "2026-08-04T15:30:00+05:30",
+       "tier": 2,
+       "approval_kind": "CUSTOMER_COMMITMENT"
+      },
+      {
+       "dock_code": "D6",
+       "start": "2026-08-04T15:30:00+05:30",
+       "end": "2026-08-04T17:00:00+05:30",
+       "tier": 2,
+       "approval_kind": "CUSTOMER_COMMITMENT"
+      }
+     ],
+     "rejected_docks": null,
+     "signals": [],
+     "contradictory": [
+      "DRIVER_DOUBLE_TRIP"
+     ]
+    },
+    "thread": [
+     {
+      "id": "MSG-4CD19F59EC",
+      "sender": "agent",
+      "text": "I've passed this to a coordinator. They will contact you by 10:30.",
+      "lang": "en",
+      "at": "2026-08-04T10:15:00+05:30",
+      "text_en": "I've passed this to a coordinator. They will contact you by 10:30.",
+      "machine_translation": false
+     },
+     {
+      "id": "MSG-AEE9C5BE8F",
+      "sender": "driver",
+      "text": "Heavy trailer ETA 12:00. What can I do?",
+      "lang": "en",
+      "at": "2026-08-04T10:15:00+05:30",
+      "text_en": "Heavy trailer ETA 12:00. What can I do?",
+      "machine_translation": false
+     }
+    ],
+    "audit": [
+     {
+      "at": "2026-08-04T10:15:00+05:30",
+      "actor": "system",
+      "actor_role": "system",
+      "action": "ticket_opened",
+      "entity": "TKT-5C6159FA2B",
+      "reason": null
+     },
+     {
+      "at": "2026-08-04T10:15:00+05:30",
+      "actor": "neha",
+      "actor_role": "coordinator",
+      "action": "eta_override",
+      "entity": "SHP1016",
+      "reason": "assisted booking form"
+     }
+    ]
+   }
+  },
+  "alerts": [
+   {
+    "id": "DAL-25FED54D6E",
+    "code": "DOCK_EVENT_NOT_IN_SLOTS",
+    "severity": "HIGH",
+    "entities": [
+     "SLOT-JAI-030",
+     "DEVT001"
+    ],
+    "detail": "D3 slot 09:00–10:00 is OPEN but overlaps BREAKDOWN DEVT001",
+    "action": "Feasibility checks dock events directly, so the slot is never offered.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-6E64E44D54",
+    "code": "DRIVER_DOUBLE_TRIP",
+    "severity": "HIGH",
+    "entities": [
+     "SHP1007",
+     "SHP1016"
+    ],
+    "detail": "Driver DRV007 is on SHP1007 and SHP1016 at the same time",
+    "action": "Contradictory data: tier-3 escalation if that driver asks to book.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-AF7D3EB57E",
+    "code": "NOTIFICATION_NOT_DELIVERED",
+    "severity": "HIGH",
+    "entities": [
+     "OM002"
+    ],
+    "detail": "OM002 for SHP1013 is QUEUED (to neha.bansal@setuhaul.example; in contacts: 1)",
+    "action": "Booking treated as unconfirmed with the warehouse; FAILED → tier-3 ticket.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-FF63E777A2",
+    "code": "NOTIFICATION_NOT_DELIVERED",
+    "severity": "HIGH",
+    "entities": [
+     "OM004"
+    ],
+    "detail": "OM004 for SHP1015 is FAILED (to night.shift@setuhaul.example; in contacts: 0)",
+    "action": "Booking treated as unconfirmed with the warehouse; FAILED → tier-3 ticket.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-OVR-APT1002",
+    "code": "OVERRUN_CONFLICT",
+    "severity": "HIGH",
+    "entities": [
+     "APT1002",
+     "SLOT-JAI-016"
+    ],
+    "detail": "SHP1002 unload runs to 09:10 into a slot that is already booked or blocked",
+    "action": "The next truck on this dock starts after the overrun tail; shown as a legacy conflict.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-OVR-APT1005",
+    "code": "OVERRUN_CONFLICT",
+    "severity": "HIGH",
+    "entities": [
+     "APT1005",
+     "SLOT-JAI-031"
+    ],
+    "detail": "SHP1005 unload runs to 10:15 into a slot that is already booked or blocked",
+    "action": "The next truck on this dock starts after the overrun tail; shown as a legacy conflict.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-OVR-APT1014A",
+    "code": "OVERRUN_CONFLICT",
+    "severity": "HIGH",
+    "entities": [
+     "APT1014A",
+     "SLOT-JAI-005"
+    ],
+    "detail": "SHP1014 unload runs to 12:15 into a slot that is already booked or blocked",
+    "action": "The next truck on this dock starts after the overrun tail; shown as a legacy conflict.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-02313C960B",
+    "code": "OVERWEIGHT_BOOKING",
+    "severity": "HIGH",
+    "entities": [
+     "APT1005",
+     "SHP1005"
+    ],
+    "detail": "SHP1005 (20500 kg) is booked on D3 (max 20000 kg)",
+    "action": "Excluded from that dock in feasibility; rebook on a dock that can take the weight.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-971CAE1A63",
+    "code": "OVERWEIGHT_BOOKING",
+    "severity": "HIGH",
+    "entities": [
+     "APT1014A",
+     "SHP1014"
+    ],
+    "detail": "SHP1014 (21000 kg) is booked on D1 (max 20000 kg)",
+    "action": "Excluded from that dock in feasibility; rebook on a dock that can take the weight.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-FB18C86B76",
+    "code": "STALE_CONFIRMED",
+    "severity": "HIGH",
+    "entities": [
+     "APT1004",
+     "SHP1004"
+    ],
+    "detail": "SHP1004 has ETA 09:25 after its 09:00 slot on D2 but is still CONFIRMED",
+    "action": "Treated as at risk: the driver is asked to rebook; the slot is not counted as safe.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-17F999AB6A",
+    "code": "STALE_CONFIRMED",
+    "severity": "HIGH",
+    "entities": [
+     "APT1005",
+     "SHP1005"
+    ],
+    "detail": "SHP1005 has ETA 09:05 after its 09:00 slot on D3 but is still CONFIRMED",
+    "action": "Treated as at risk: the driver is asked to rebook; the slot is not counted as safe.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-9D421D9A26",
+    "code": "STALE_CONFIRMED",
+    "severity": "HIGH",
+    "entities": [
+     "APT1006",
+     "SHP1006"
+    ],
+    "detail": "SHP1006 has ETA 11:20 after its 10:00 slot on D4 but is still CONFIRMED",
+    "action": "Treated as at risk: the driver is asked to rebook; the slot is not counted as safe.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-69FC14D51A",
+    "code": "STALE_CONFIRMED",
+    "severity": "HIGH",
+    "entities": [
+     "APT1014A",
+     "SHP1014"
+    ],
+    "detail": "SHP1014 has ETA 11:25 after its 11:00 slot on D1 but is still PENDING_CONFIRMATION",
+    "action": "Treated as at risk: the driver is asked to rebook; the slot is not counted as safe.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-7BA6FC827D",
+    "code": "STALE_CONFIRMED",
+    "severity": "HIGH",
+    "entities": [
+     "APT1015A",
+     "SHP1015"
+    ],
+    "detail": "SHP1015 has ETA 18:30 after its 17:00 slot on D5 but is still CONFIRMED",
+    "action": "Treated as at risk: the driver is asked to rebook; the slot is not counted as safe.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-D730218B2D",
+    "code": "STALE_CONFIRMED",
+    "severity": "HIGH",
+    "entities": [
+     "APT1017",
+     "SHP1017"
+    ],
+    "detail": "SHP1017 has ETA 12:45 after its 12:00 slot on D1 but is still CONFIRMED",
+    "action": "Treated as at risk: the driver is asked to rebook; the slot is not counted as safe.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-B394295584",
+    "code": "ETA_SOURCE_MISLABELLED",
+    "severity": "MEDIUM",
+    "entities": [
+     "SHP1002"
+    ],
+    "detail": "SHP1002: view says ORIGINAL_PLAN/HIGH but ETA moved 07:55 → 07:58",
+    "action": "The engine ignores the view's label and plans with MEDIUM confidence.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-28951D28E7",
+    "code": "ETA_SOURCE_MISLABELLED",
+    "severity": "MEDIUM",
+    "entities": [
+     "SHP1009"
+    ],
+    "detail": "SHP1009: view says ORIGINAL_PLAN/HIGH but ETA moved 10:45 → 10:50",
+    "action": "The engine ignores the view's label and plans with MEDIUM confidence.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-E923CF77FA",
+    "code": "ETA_SOURCE_MISLABELLED",
+    "severity": "MEDIUM",
+    "entities": [
+     "SHP1010"
+    ],
+    "detail": "SHP1010: view says ORIGINAL_PLAN/HIGH but ETA moved 10:50 → 10:55",
+    "action": "The engine ignores the view's label and plans with MEDIUM confidence.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-62F42FEA4A",
+    "code": "ETA_SOURCE_MISLABELLED",
+    "severity": "MEDIUM",
+    "entities": [
+     "SHP1011"
+    ],
+    "detail": "SHP1011: view says ORIGINAL_PLAN/HIGH but ETA moved 10:40 → 10:45",
+    "action": "The engine ignores the view's label and plans with MEDIUM confidence.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-A2A28A6F37",
+    "code": "LIVE_NO_BOOKING",
+    "severity": "MEDIUM",
+    "entities": [
+     "SHP1012"
+    ],
+    "detail": "SHP1012 is IN_TRANSIT with no current booking",
+    "action": "Offered slots on first contact; listed in the control room.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-B4299959F0",
+    "code": "LIVE_NO_BOOKING",
+    "severity": "MEDIUM",
+    "entities": [
+     "SHP1016"
+    ],
+    "detail": "SHP1016 is IN_TRANSIT with no current booking",
+    "action": "Offered slots on first contact; listed in the control room.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-743FB01BB9",
+    "code": "LIVE_NO_BOOKING",
+    "severity": "MEDIUM",
+    "entities": [
+     "SHP1018"
+    ],
+    "detail": "SHP1018 is ASSIGNED with no current booking",
+    "action": "Offered slots on first contact; listed in the control room.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-4EA13AAA08",
+    "code": "LIVE_NO_BOOKING",
+    "severity": "MEDIUM",
+    "entities": [
+     "SHP1021"
+    ],
+    "detail": "SHP1021 is ASSIGNED with no current booking",
+    "action": "Offered slots on first contact; listed in the control room.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-CC3F382F7E",
+    "code": "SLOT_OVERRUN",
+    "severity": "MEDIUM",
+    "entities": [
+     "APT1002"
+    ],
+    "detail": "SHP1002 needs 70 min + changeover in a 60-min slot on D2",
+    "action": "The overrun tail is claimed in the next slot or shown as a conflict; later starts on that dock are pushed past the tail.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-B1A6FAFB95",
+    "code": "SLOT_OVERRUN",
+    "severity": "MEDIUM",
+    "entities": [
+     "APT1004"
+    ],
+    "detail": "SHP1004 needs 60 min + changeover in a 60-min slot on D2",
+    "action": "The overrun tail is claimed in the next slot or shown as a conflict; later starts on that dock are pushed past the tail.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-595282F563",
+    "code": "SLOT_OVERRUN",
+    "severity": "MEDIUM",
+    "entities": [
+     "APT1005"
+    ],
+    "detail": "SHP1005 needs 75 min + changeover in a 60-min slot on D3",
+    "action": "The overrun tail is claimed in the next slot or shown as a conflict; later starts on that dock are pushed past the tail.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-CFE8CF6FFA",
+    "code": "SLOT_OVERRUN",
+    "severity": "MEDIUM",
+    "entities": [
+     "APT1007"
+    ],
+    "detail": "SHP1007 needs 60 min + changeover in a 60-min slot on D1",
+    "action": "The overrun tail is claimed in the next slot or shown as a conflict; later starts on that dock are pushed past the tail.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-524E12DE2F",
+    "code": "SLOT_OVERRUN",
+    "severity": "MEDIUM",
+    "entities": [
+     "APT1009"
+    ],
+    "detail": "SHP1009 needs 75 min + changeover in a 60-min slot on D4",
+    "action": "The overrun tail is claimed in the next slot or shown as a conflict; later starts on that dock are pushed past the tail.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-8F19D95DE2",
+    "code": "SLOT_OVERRUN",
+    "severity": "MEDIUM",
+    "entities": [
+     "APT1010"
+    ],
+    "detail": "SHP1010 needs 55 min + changeover in a 60-min slot on D5",
+    "action": "The overrun tail is claimed in the next slot or shown as a conflict; later starts on that dock are pushed past the tail.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-B4AEA32941",
+    "code": "SLOT_OVERRUN",
+    "severity": "MEDIUM",
+    "entities": [
+     "APT1011"
+    ],
+    "detail": "SHP1011 needs 90 min + changeover in a 90-min slot on D6",
+    "action": "The overrun tail is claimed in the next slot or shown as a conflict; later starts on that dock are pushed past the tail.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-C39F10FFF5",
+    "code": "SLOT_OVERRUN",
+    "severity": "MEDIUM",
+    "entities": [
+     "APT1013A"
+    ],
+    "detail": "SHP1013 needs 60 min + changeover in a 60-min slot on D2",
+    "action": "The overrun tail is claimed in the next slot or shown as a conflict; later starts on that dock are pushed past the tail.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-EFD6EEB54E",
+    "code": "SLOT_OVERRUN",
+    "severity": "MEDIUM",
+    "entities": [
+     "APT1014A"
+    ],
+    "detail": "SHP1014 needs 75 min + changeover in a 60-min slot on D1",
+    "action": "The overrun tail is claimed in the next slot or shown as a conflict; later starts on that dock are pushed past the tail.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-397D3A2FEC",
+    "code": "SLOT_OVERRUN",
+    "severity": "MEDIUM",
+    "entities": [
+     "APT1015A"
+    ],
+    "detail": "SHP1015 needs 60 min + changeover in a 60-min slot on D5",
+    "action": "The overrun tail is claimed in the next slot or shown as a conflict; later starts on that dock are pushed past the tail.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-653A109ACD",
+    "code": "SLOT_OVERRUN",
+    "severity": "MEDIUM",
+    "entities": [
+     "APT1020"
+    ],
+    "detail": "SHP1020 needs 60 min + changeover in a 60-min slot on D2",
+    "action": "The overrun tail is claimed in the next slot or shown as a conflict; later starts on that dock are pushed past the tail.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-57CCD7CA08",
+    "code": "VEHICLE_DOUBLE_TRIP",
+    "severity": "MEDIUM",
+    "entities": [
+     "SHP1003",
+     "SHP1018"
+    ],
+    "detail": "Vehicle VEH003 is on SHP1003 and SHP1018 at the same time",
+    "action": "Contradictory data: flagged on both trips; staff confirm which is real.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-7EEAE5C1CE",
+    "code": "VEHICLE_DOUBLE_TRIP",
+    "severity": "MEDIUM",
+    "entities": [
+     "SHP1004",
+     "SHP1020"
+    ],
+    "detail": "Vehicle VEH004 is on SHP1004 and SHP1020 at the same time",
+    "action": "Contradictory data: flagged on both trips; staff confirm which is real.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-6A19BFDAAA",
+    "code": "VEHICLE_DOUBLE_TRIP",
+    "severity": "MEDIUM",
+    "entities": [
+     "SHP1006",
+     "SHP1021"
+    ],
+    "detail": "Vehicle VEH015 is on SHP1006 and SHP1021 at the same time",
+    "action": "Contradictory data: flagged on both trips; staff confirm which is real.",
+    "status": "OPEN"
+   },
+   {
+    "id": "DAL-263FA9A8F6",
+    "code": "DEDUPE_KEY_REUSED",
+    "severity": "LOW",
+    "entities": [
+     "EXC001",
+     "EXC009"
+    ],
+    "detail": "EXC001 and EXC009 share dedupe key DRV006-SHP1006-20260804-0934",
+    "action": "Message fingerprint dedupe; the retried thread is answered with the first reply.",
+    "status": "OPEN"
+   }
+  ],
+  "metrics": {
+   "measures": {
+    "1_time_to_usable_outcome": {
+     "p50_ms": 8.2,
+     "p95_ms": 9.5,
+     "turns_per_case_max": 3,
+     "note": "offline rules mode; LLM latency measured separately in the live run"
+    },
+    "2_share_resolved_without_takeover": 0.88,
+    "3_conflicting_allocations": 0,
+    "4_options_later_found_infeasible": {
+     "count": 2,
+     "offers_shown": 31,
+     "note": "contention loss + breakdown after hold; each was re-offered"
+    },
+    "5_no_slot_escalations_handled": {
+     "tickets": 1,
+     "with_handoff": 1
+    },
+    "6_driver_waiting_min": {
+     "avg": 48.3,
+     "max": 90.0,
+     "per_shipment": {
+      "SHP1006": 90.0,
+      "SHP1017": 30.0,
+      "SHP1011": 15.0,
+      "SHP1012": 50.0,
+      "SHP1014": 55.0,
+      "SHP1013": 50.0
+     }
+    },
+    "7_slot_utilisation_jaipur_11_16": 0.478,
+    "8_priority_policy_violations": {
+     "count": 0,
+     "cases": []
+    },
+    "9_clarification_turns": {
+     "max": 1,
+     "median": 0
+    },
+    "detention_risk_over_120_min": 0,
+    "tier3_tickets": [
+     {
+      "shipment": "SHP1015",
+      "reason": "no_feasible_option",
+      "priority": "HIGH"
+     }
+    ],
+    "integrity_checks": {
+     "two active claims on one slot": 0,
+     "two current active bookings for one shipment": 0,
+     "two active bookings on one slot": 0,
+     "DockSaarthi booking without an active claim": 0,
+     "active claim held by an expired/released hold": 0,
+     "DockSaarthi booking made onto an already-known blocked dock window": 0,
+     "DockSaarthi booking over the dock's weight limit": 0
+    },
+    "at_risk_replan_offered": [
+     {
+      "appointment_id": "APT-DFD967D4D4",
+      "shipment_id": "SHP1012",
+      "dock_event_id": "DEVT-3C79B889B0"
+     },
+     {
+      "appointment_id": "APT1005",
+      "shipment_id": "SHP1005",
+      "dock_event_id": "DEVT001"
+     },
+     {
+      "appointment_id": "APT1015A",
+      "shipment_id": "SHP1015",
+      "dock_event_id": "DEVT002"
+     }
+    ]
+   },
+   "gates": [
+    {
+     "name": "Conflicting allocations",
+     "target": "0",
+     "value": 0,
+     "pass": true
+    },
+    {
+     "name": "Priority-policy violations",
+     "target": "0",
+     "value": 0,
+     "pass": true
+    },
+    {
+     "name": "No-slot escalations with hand-off",
+     "target": "100%",
+     "value": {
+      "tickets": 1,
+      "with_handoff": 1
+     },
+     "pass": true
+    },
+    {
+     "name": "Clarification turns (max)",
+     "target": "≤ 2",
+     "value": 1,
+     "pass": true
+    },
+    {
+     "name": "50-way race winners",
+     "target": "1",
+     "value": 1,
+     "pass": true
+    }
+   ],
+   "tiers": [
+    {
+     "tier": 3,
+     "n": 3
+    }
+   ],
+   "replay": {
+    "fcfs": {
+     "requests": 6,
+     "served": 6,
+     "unserved": 0,
+     "unserved_high_priority": 0,
+     "avg_wait_min": 84.2,
+     "max_wait_min": 200.0,
+     "priority_weighted_wait": 1200.0,
+     "needs_approval": 1,
+     "lane_used_by_normal": 1,
+     "idle_dock_min": 70.0,
+     "critical_wait_min": 145.0
+    },
+    "greedy": {
+     "requests": 6,
+     "served": 6,
+     "unserved": 0,
+     "unserved_high_priority": 0,
+     "avg_wait_min": 65.8,
+     "max_wait_min": 200.0,
+     "priority_weighted_wait": 820.0,
+     "needs_approval": 1,
+     "lane_used_by_normal": 0,
+     "idle_dock_min": 40.0,
+     "critical_wait_min": 55.0
+    },
+    "cpsat": {
+     "requests": 6,
+     "served": 6,
+     "unserved": 0,
+     "unserved_high_priority": 0,
+     "avg_wait_min": 65.8,
+     "max_wait_min": 200.0,
+     "priority_weighted_wait": 820.0,
+     "needs_approval": 1,
+     "lane_used_by_normal": 0,
+     "idle_dock_min": 40.0,
+     "critical_wait_min": 55.0
+    }
+   },
+   "models": {
+    "langid": {
+     "heldout_template_accuracy_mean": 0.9528,
+     "heldout_template_accuracy_min": 0.912,
+     "latin_en_vs_hinglish_accuracy_mean": 0.9113,
+     "n": 864,
+     "splits": 5
+    },
+    "eta_slip": {
+     "n_train": 2250,
+     "n_test": 750,
+     "slip_rate": 0.561,
+     "auc_model": 0.726,
+     "auc_confidence_only": 0.593,
+     "brier_model": 0.2093,
+     "brier_confidence_only": 0.2396,
+     "threshold": 0.6,
+     "flag_rate": 0.463,
+     "precision_at_threshold": 0.746,
+     "recall_at_threshold": 0.617,
+     "data": "synthetic (seeded); not evidence about real SetuHaul drivers"
+    }
+   },
+   "evals": null,
+   "links": {
+    "langsmith": null
+   }
+  }
+ }
+}
