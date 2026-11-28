@@ -84,7 +84,7 @@ function Testing({ t }: { t: any }) {
       <Note>
         No test or evaluation runs published yet. Run any of them with <code>PUBLISH_DATABASE_URL</code> set (see the
         README): <code>pytest</code>, <code>python -m evals.run</code>, <code>--compare</code>, <code>evals.judge</code>,
-        <code>scripts.live_check</code>.
+        <code>scripts.live_check</code>, <code>scripts.e2e_live</code>.
       </Note>
     )
   const lc = L.live_check?.summary ?? {}
@@ -94,13 +94,14 @@ function Testing({ t }: { t: any }) {
     <>
       <StatStrip>
         <Tile k="Automated tests" v={score(L.tests)} />
+        <Tile k="Live end-to-end checks" v={score(L.e2e)} />
         <Tile k="Golden set" v={score(L.golden_set)} />
         <Tile k="System check gates" v={score(L.live_check)} />
         <Tile k="Judge: replies scoring 8+" v={score(L.judge)} />
       </StatStrip>
       <div className="grid two">
         <Card title="Latest runs" right={<span className="small muted">published runs, newest first</span>}>
-          <Table rows={['tests', 'golden_set', 'model_comparison', 'judge', 'live_check'].filter(k => L[k]).map(k => L[k])}
+          <Table rows={['tests', 'e2e', 'golden_set', 'model_comparison', 'judge', 'live_check'].filter(k => L[k]).map(k => L[k])}
             cols={[{ h: 'Run', c: (r: any) => r.kind.replace('_', ' ') }, { h: 'Variant', c: (r: any) => r.label },
               { h: 'Result', c: (r: any) => <span className={`chip ${ok(r)}`}>{score(r)}</span> },
               { h: 'Version', c: (r: any) => <code>{r.version ?? '-'}</code> }, { h: 'When', c: (r: any) => when(r.at) }]} />
