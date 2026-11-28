@@ -37,5 +37,6 @@
  "ev_STAFF_MESSAGE": "Message from coordinator",
  "sign_in": "Sign in",
  "no_code": "No booking code? Send a code by SMS",
- "choose_trip": "Which trip are you on?"
+ "choose_trip": "Which trip are you on?",
+ "working": "Reading your message and checking dock slots…"
 }

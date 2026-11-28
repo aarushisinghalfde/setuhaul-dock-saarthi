@@ -37,5 +37,6 @@
  "ev_STAFF_MESSAGE": "Coordinator ka message",
  "sign_in": "Sign in karein",
  "no_code": "Booking code nahi hai? SMS se code bhejein",
- "choose_trip": "Aap kaunsi trip par hain?"
+ "choose_trip": "Aap kaunsi trip par hain?",
+ "working": "Aapka message padh rahe hain aur dock slot dekh rahe hain…"
 }

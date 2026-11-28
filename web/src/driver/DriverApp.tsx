@@ -157,7 +157,16 @@ function Chat({ lang, setLang, trip, setTrip, onOut }: {
       setMsgs(m => [...m, ...r.messages.map((x: Message) => ({ ...x, offers: undefined }))])
       setOffers(r.offers ?? [])
       if (r.messages[0]?.lang && r.messages[0].lang !== lang) setLang(r.messages[0].lang)
-    } catch (e) { setErr((e as ApiError).detail) } finally { setBusy(false) }
+    } catch (e) {
+      const a = e as ApiError
+      if (a.status >= 500 || a.status === 0) {
+        // The gateway may have timed out after the agent saved its reply: fetch the conversation instead of failing.
+        await new Promise(res => setTimeout(res, 2500))
+        try { const all = await get<Message[]>('/api/driver/messages'); setMsgs(all.map(x => ({ ...x }))) ; return }
+        catch { /* fall through to the error */ }
+      }
+      setErr(a.detail)
+    } finally { setBusy(false) }
   }
 
   const onHold = async (o: Offer) => {
@@ -233,6 +242,7 @@ function Chat({ lang, setLang, trip, setTrip, onOut }: {
           </div>
         )}
         {feedback === 'done' && <p className="small muted">{t(lang, 'thanks')}</p>}
+        {busy && <p className="small muted" role="status" aria-live="polite">{t(lang, 'working')}</p>}
         <ErrorNote error={err} />
         <div ref={end} />
       </main>
