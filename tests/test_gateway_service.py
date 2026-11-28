@@ -104,3 +104,14 @@ def test_killswitch_and_metrics(db):
     assert out["tier"] == 3
     m = service.metrics(db, NEHA)
     assert "gates" in m
+
+
+def test_live_measures_from_the_database(db):
+    from agent.runtime import handle_message
+
+    handle_message(db, "DRV006", "SHP1006", "Traffic after Shahpura. Reaching around 11:20. Any slot after 12?",
+                   "2026-08-04T10:15:00+05:30", force_rules=True)
+    m = service.live_measures(db)
+    assert m["3_conflicting_allocations"] == 0 and m["integrity_checks"]["failing"] == []
+    assert m["conversations"] == 1 and m["turns"] == 1 and m["1_time_to_usable_outcome"]["p50_ms"] > 0
+    assert m["2_share_resolved_without_takeover"] == 1.0

@@ -488,9 +488,68 @@ def metrics(db: DB, c: dict) -> dict:
     race = read("race_50.json") or {}
     gates.append({"name": "50-way race winners", "target": "1", "value": race.get("winners"), "pass": race.get("winners") == 1})
     tiers_rows = db.query("SELECT tier, COUNT(*) n FROM escalation_tickets GROUP BY tier")
-    return {"measures": m, "gates": gates, "tiers": tiers_rows, "replay": scen.get("replay"),
+    live = live_measures(db)
+    gates = [
+        {"name": "Conflicting allocations (live DB)", "target": "0", "value": live["3_conflicting_allocations"],
+         "pass": live["3_conflicting_allocations"] == 0},
+        {"name": "Turn time p95 (live)", "target": "≤ 10 s", "value": live["1_time_to_usable_outcome"]["p95_ms"],
+         "pass": (live["1_time_to_usable_outcome"]["p95_ms"] or 0) <= 10000},
+        {"name": "Clarification turns max (live)", "target": "≤ 2", "value": live["9_clarification_turns"]["max"],
+         "pass": (live["9_clarification_turns"]["max"] or 0) <= 2},
+        {"name": "Tier-3 tickets with hand-off (live)", "target": "100%", "value": live["5_no_slot_escalations_handled"],
+         "pass": live["5_no_slot_escalations_handled"]["tickets"] == live["5_no_slot_escalations_handled"]["with_handoff"]},
+    ] + [dict(g, name=g["name"] + " (offline run)") for g in gates]
+    return {"measures": live, "measures_offline": m, "gates": gates, "tiers": tiers_rows, "replay": scen.get("replay"),
             "models": {"langid": read("langid_eval.json"), "eta_slip": read("eta_slip_eval.json")},
             "evals": read("eval_report.json"), "links": {"langsmith": None}}
+
+
+def live_measures(db: DB) -> dict:
+    """The brief's 9 measures computed from the live database (what has actually happened in this deployment)."""
+    from scripts import evidence
+
+    turns_ = db.query("SELECT session_key, turn_ms, tier, understand_source, cost_usd FROM agent_turns")
+    ms = sorted(t["turn_ms"] for t in turns_ if t["turn_ms"] is not None)
+
+    def pct(q):
+        return round(ms[min(len(ms) - 1, int(q * len(ms)))], 1) if ms else None
+
+    per_session: dict[str, int] = {}
+    for t in turns_:
+        per_session[t["session_key"]] = per_session.get(t["session_key"], 0) + 1
+    sessions = set(per_session)
+    human = {r["session_key"] for r in db.query("SELECT session_key FROM conversations WHERE mode = 'HUMAN'")}
+    t3 = db.query("SELECT ticket_id, handoff FROM escalation_tickets WHERE tier = 3")
+    ev = evidence.run(db)  # {check name: offending rows}; every list must be empty
+    conflicts = sum(len(v) for v in ev.values())
+    invalid = db.query("""SELECT COUNT(*) n FROM audit_log WHERE action IN ('hold_invalidated', 'slot_taken')""")[0]["n"]
+    shown = db.query("SELECT COALESCE(SUM(offer_count), 0) n FROM agent_turns")[0]["n"]
+    waits = db.query("""SELECT a.appointment_id, sl.slot_start_ts, s.latest_eta_ts FROM appointments a
+                        JOIN appointment_slots sl ON sl.slot_id = a.slot_id JOIN shipments s ON s.shipment_id = a.shipment_id
+                        WHERE a.is_current = 1 AND a.appointment_status IN ('CONFIRMED','PENDING_CONFIRMATION')
+                          AND EXISTS (SELECT 1 FROM audit_log l WHERE l.entity = a.appointment_id
+                                      AND l.action IN ('booking_confirmed','booking_swapped'))""")
+    from common.clock import minutes_between
+
+    wait_min = [max(0, minutes_between(w["latest_eta_ts"], w["slot_start_ts"])) for w in waits if w["latest_eta_ts"]]
+    clar = [r["clarify_count"] for r in db.query("SELECT clarify_count FROM conversations")]
+    return {
+        "1_time_to_usable_outcome": {"p50_ms": pct(0.5), "p95_ms": pct(0.95),
+                                     "turns_per_case_max": max(per_session.values()) if per_session else 0},
+        "2_share_resolved_without_takeover": round(len(sessions - human) / len(sessions), 3) if sessions else None,
+        "3_conflicting_allocations": conflicts,
+        "4_options_later_found_infeasible": {"count": invalid, "offers_shown": shown},
+        "5_no_slot_escalations_handled": {"tickets": len(t3), "with_handoff": sum(1 for r in t3 if r["handoff"])},
+        "6_driver_waiting_min": {"avg": round(sum(wait_min) / len(wait_min), 1) if wait_min else None,
+                                 "max": max(wait_min) if wait_min else None, "bookings": len(wait_min)},
+        "8_priority_policy_violations": {"count": None, "note": "computed by the scenario run and the replay"},
+        "9_clarification_turns": {"max": max(clar) if clar else 0, "median": sorted(clar)[len(clar) // 2] if clar else 0},
+        "conversations": len(sessions), "turns": len(turns_),
+        "llm_share": round(sum(1 for t in turns_ if t["understand_source"] == "llm") / len(turns_), 3) if turns_ else None,
+        "cost_usd_total": round(sum(t["cost_usd"] or 0 for t in turns_), 4),
+        "cost_usd_per_conversation": round(sum(t["cost_usd"] or 0 for t in turns_) / len(sessions), 5) if sessions else None,
+        "integrity_checks": {"run": len(ev), "failing": [k for k, v in ev.items() if v]},
+    }
 
 
 def killswitch(db: DB, c: dict, on: bool) -> dict:
