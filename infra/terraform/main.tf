@@ -135,7 +135,6 @@ module "ecr" {
   force_delete = var.ecr_force_delete
 }
 
-# GitHub Actions (Release workflow, on a v* tag) builds the gateway image, pushes it to ECR and rolls the Lambda.
 # Newest gateway image pushed by the Release workflow (.github/workflows/release.yml, on a v* tag), unless pinned.
 data "aws_ecr_image" "gateway_latest" {
   count           = var.gateway_image_uri == "" ? 1 : 0
@@ -147,6 +146,7 @@ locals {
   gateway_image_uri = var.gateway_image_uri != "" ? var.gateway_image_uri : "${module.ecr.repository_url}@${data.aws_ecr_image.gateway_latest[0].image_digest}"
 }
 
+# GitHub Actions (Release workflow, on a v* tag) builds the gateway image, pushes it to ECR and rolls the Lambda.
 module "github_oidc" {
   source = "./modules/github_oidc"
 
