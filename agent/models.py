@@ -55,8 +55,16 @@ def chat(role: str = "primary"):
         return init_chat_model(cfg["model"], model_provider="openai", base_url="https://openrouter.ai/api/v1",
                                api_key=os.environ.get("OPENROUTER_API_KEY"), **kwargs)
     if cfg["provider"] == "bedrock":
+        # ChatBedrockConverse has no `timeout` / `max_retries` fields: passed as kwargs they are forwarded to the
+        # model as unknown request fields and Bedrock rejects every call (ValidationException). Timeouts and
+        # retries belong to the boto3 client config instead.
+        from botocore.config import Config
+
         return init_chat_model(cfg["model"], model_provider="bedrock_converse",
-                               region_name=os.environ.get("AWS_REGION", "ap-south-1"), **kwargs)
+                               region_name=os.environ.get("AWS_REGION", "ap-south-1"),
+                               temperature=cfg.get("temperature", 0),
+                               config=Config(read_timeout=cfg.get("timeout_s", 6), connect_timeout=3,
+                                             retries={"max_attempts": 1, "mode": "standard"}))
     raise ValueError(cfg["provider"])
 
 

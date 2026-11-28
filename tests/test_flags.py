@@ -37,3 +37,18 @@ def test_turn_uses_the_flagged_order(db):
     assert models.ORDER == ["haiku_in"]
     handle_message(db, "DRV013", "SHP1013", "Reaching 11:40", "2026-08-04T10:15:00+05:30")
     assert models.ORDER == ["gemini_flash", "haiku_in"]
+
+
+def test_bedrock_client_sends_no_unknown_request_fields(monkeypatch):
+    """Regression: timeout/max_retries passed as model kwargs reached Bedrock as extra request fields and every
+    Haiku call failed with ValidationException. They must live in the boto3 client config."""
+    pytest.importorskip("langchain_aws")
+    monkeypatch.setenv("AWS_REGION", "ap-south-1")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "test")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "test")
+    models.chat.cache_clear()
+    client = models.chat("haiku_in")
+    extra = getattr(client, "additional_model_request_fields", None) or {}
+    assert "timeout" not in extra and "max_retries" not in extra, extra
+    assert client.client.meta.config.read_timeout == 5
+    models.chat.cache_clear()
