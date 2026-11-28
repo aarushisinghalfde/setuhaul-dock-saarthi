@@ -65,6 +65,8 @@ class Run:
 
 def scenario(db: DB) -> Run:
     r = Run(db)
+    # the scheduling-tool replay (item 7) is a read-only simulation of the 10:15 snapshot, so take it before any booking
+    r.replay = replay(db, SEED_CASE, NOW, ("fcfs", "greedy", "cpsat"))
     # Order: 1, 4, 2, 3, 5, 7, 6 (contention before the clarified truck books, so two drivers really chase one slot)
     # 1 — driver only asks about options (THR011)
     r.say("1 ask-only", "DRV001", "SHP1017", "What slots are possible after 1 PM if I reach around 12:45?")
@@ -121,10 +123,9 @@ def scenario(db: DB) -> Run:
             again = r.say("5 world changes", "DRV001", "SHP1017", "ok, other options? reaching 13:20")
             if again["offers"]:
                 r.tap("5 world changes", "SHP1017", again["offers"][0], "DRV001")
-    # 7 — scheduling tool: replay FCFS vs greedy on the seed contention (read-only simulation)
-    rep = replay(db, SEED_CASE, NOW, ("fcfs", "greedy", "cpsat"))
-    r.note("7 scheduling tool", "replay on the seed contention case", {k: v["metrics"] for k, v in rep.items()})
-    r.replay = rep
+    # 7 — scheduling tool: the replay was taken on the untouched 10:15 snapshot at the start (see above)
+    r.note("7 scheduling tool", "replay on the seed contention case at 10:15 (before any rebooking)",
+           {k: v["metrics"] for k, v in r.replay.items()})
     # 6 — no feasible slot: reefer after the D5 maintenance window -> tier 3 with hand-off; run ends in escalation
     r.tick(1)
     r.say("6 no feasible slot", "DRV015", "SHP1015", "Evening traffic. ETA 6:30. Can the reefer unload tonight?")

@@ -1,7 +1,7 @@
 {
   "measures": {
     "1_time_to_usable_outcome": {
-      "p50_ms": 9.9,
+      "p50_ms": 10.3,
       "p95_ms": 13.5,
       "turns_per_case_max": 3,
       "note": "offline rules mode; LLM latency measured separately in the live run"
@@ -21,12 +21,12 @@
       "avg": 48.3,
       "max": 90.0,
       "per_shipment": {
-        "SHP1013": 50.0,
-        "SHP1012": 50.0,
+        "SHP1006": 90.0,
         "SHP1017": 30.0,
-        "SHP1011": 15.0,
         "SHP1014": 55.0,
-        "SHP1006": 90.0
+        "SHP1011": 15.0,
+        "SHP1013": 50.0,
+        "SHP1012": 50.0
       }
     },
     "7_slot_utilisation_jaipur_11_16": 0.478,
@@ -57,9 +57,9 @@
     },
     "at_risk_replan_offered": [
       {
-        "appointment_id": "APT-5966CB9104",
+        "appointment_id": "APT-DB0C789EED",
         "shipment_id": "SHP1012",
-        "dock_event_id": "DEVT-176B72F952"
+        "dock_event_id": "DEVT-2DDD50A5A1"
       },
       {
         "appointment_id": "APT1005",
@@ -79,39 +79,39 @@
       "served": 6,
       "unserved": 0,
       "unserved_high_priority": 0,
-      "avg_wait_min": 84.2,
-      "max_wait_min": 200.0,
-      "priority_weighted_wait": 1200.0,
-      "needs_approval": 1,
-      "lane_used_by_normal": 1,
-      "idle_dock_min": 70.0,
-      "critical_wait_min": 145.0
+      "avg_wait_min": 21.7,
+      "max_wait_min": 55.0,
+      "priority_weighted_wait": 370.0,
+      "needs_approval": 0,
+      "lane_used_by_normal": 0,
+      "idle_dock_min": 50.0,
+      "critical_wait_min": 55.0
     },
     "greedy": {
       "requests": 6,
       "served": 6,
       "unserved": 0,
       "unserved_high_priority": 0,
-      "avg_wait_min": 65.8,
-      "max_wait_min": 200.0,
-      "priority_weighted_wait": 820.0,
-      "needs_approval": 1,
+      "avg_wait_min": 25.8,
+      "max_wait_min": 80.0,
+      "priority_weighted_wait": 230.0,
+      "needs_approval": 0,
       "lane_used_by_normal": 0,
-      "idle_dock_min": 40.0,
-      "critical_wait_min": 55.0
+      "idle_dock_min": 35.0,
+      "critical_wait_min": 0.0
     },
     "cpsat": {
       "requests": 6,
       "served": 6,
       "unserved": 0,
       "unserved_high_priority": 0,
-      "avg_wait_min": 65.8,
-      "max_wait_min": 200.0,
-      "priority_weighted_wait": 820.0,
-      "needs_approval": 1,
+      "avg_wait_min": 25.8,
+      "max_wait_min": 80.0,
+      "priority_weighted_wait": 230.0,
+      "needs_approval": 0,
       "lane_used_by_normal": 0,
-      "idle_dock_min": 40.0,
-      "critical_wait_min": 55.0
+      "idle_dock_min": 35.0,
+      "critical_wait_min": 0.0
     }
   }
 }

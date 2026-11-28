@@ -43,7 +43,7 @@
      "at": "2026-08-04T10:15:00+05:30",
      "offers": [
       {
-       "offer_id": "OFR-6D4D6C43D7",
+       "offer_id": "OFR-8277790D84",
        "dock_code": "D2",
        "start": "2026-08-04T12:10:00+05:30",
        "end": "2026-08-04T13:00:00+05:30",
@@ -58,7 +58,7 @@
        "title": "Dock D2, 12:10–13:00"
       },
       {
-       "offer_id": "OFR-47AA47A254",
+       "offer_id": "OFR-818B18F636",
        "dock_code": "D1",
        "start": "2026-08-04T13:00:00+05:30",
        "end": "2026-08-04T14:00:00+05:30",
@@ -73,7 +73,7 @@
        "title": "Dock D1, 13:00–14:00"
       },
       {
-       "offer_id": "OFR-AC4F8A5B62",
+       "offer_id": "OFR-E58E6808C2",
        "dock_code": "D1",
        "start": "2026-08-04T14:00:00+05:30",
        "end": "2026-08-04T15:00:00+05:30",
@@ -93,7 +93,7 @@
    ],
    "offers": [
     {
-     "offer_id": "OFR-6D4D6C43D7",
+     "offer_id": "OFR-8277790D84",
      "dock_code": "D2",
      "start": "2026-08-04T12:10:00+05:30",
      "end": "2026-08-04T13:00:00+05:30",
@@ -108,7 +108,7 @@
      "title": "Dock D2, 12:10–13:00"
     },
     {
-     "offer_id": "OFR-47AA47A254",
+     "offer_id": "OFR-818B18F636",
      "dock_code": "D1",
      "start": "2026-08-04T13:00:00+05:30",
      "end": "2026-08-04T14:00:00+05:30",
@@ -123,7 +123,7 @@
      "title": "Dock D1, 13:00–14:00"
     },
     {
-     "offer_id": "OFR-AC4F8A5B62",
+     "offer_id": "OFR-E58E6808C2",
      "dock_code": "D1",
      "start": "2026-08-04T14:00:00+05:30",
      "end": "2026-08-04T15:00:00+05:30",
@@ -161,8 +161,8 @@
   },
   "hold": {
    "hold": {
-    "hold_id": "HLD-FCEEF0A5DE",
-    "offer_id": "OFR-6D4D6C43D7",
+    "hold_id": "HLD-BBB9C5979C",
+    "offer_id": "OFR-8277790D84",
     "dock_code": "D2",
     "start": "2026-08-04T12:10:00+05:30",
     "end": "2026-08-04T13:00:00+05:30",
@@ -173,7 +173,7 @@
   },
   "confirm": {
    "appointment": {
-    "appointment_id": "APT-F10E5DC24A",
+    "appointment_id": "APT-5F3DD5495D",
     "dock_id": "DOCK-JAI-D2",
     "start": "2026-08-04T12:10:00+05:30",
     "end": "2026-08-04T13:00:00+05:30",
@@ -216,7 +216,7 @@
   }
  },
  "assist": {
-  "ticket_id": "TKT-127D8F7C58",
+  "ticket_id": "TKT-DB5C6A72EA",
   "extract": {
    "form": {
     "eta": "2026-08-04T12:00:00+05:30",
@@ -231,7 +231,7 @@
   "recommend": {
    "options": [
     {
-     "offer_id": "OFR-E05CE1B51E",
+     "offer_id": "OFR-1E41496EED",
      "rank": 1,
      "dock_code": "D6",
      "dock_id": "DOCK-JAI-D6",
@@ -254,7 +254,7 @@
      "expires_at": "2026-08-04T10:25:00+05:30"
     },
     {
-     "offer_id": "OFR-B6F3A83C2D",
+     "offer_id": "OFR-7EAEBFAD44",
      "rank": 2,
      "dock_code": "D6",
      "dock_id": "DOCK-JAI-D6",
@@ -276,7 +276,7 @@
      "expires_at": "2026-08-04T10:25:00+05:30"
     },
     {
-     "offer_id": "OFR-D3F676297A",
+     "offer_id": "OFR-984A5FE750",
      "rank": 3,
      "dock_code": "D6",
      "dock_id": "DOCK-JAI-D6",
@@ -300,7 +300,7 @@
    ],
    "all_feasible": [
     {
-     "offer_id": "OFR-E05CE1B51E",
+     "offer_id": "OFR-1E41496EED",
      "rank": 1,
      "dock_code": "D6",
      "dock_id": "DOCK-JAI-D6",
@@ -323,7 +323,7 @@
      "expires_at": "2026-08-04T10:25:00+05:30"
     },
     {
-     "offer_id": "OFR-B6F3A83C2D",
+     "offer_id": "OFR-7EAEBFAD44",
      "rank": 2,
      "dock_code": "D6",
      "dock_id": "DOCK-JAI-D6",
@@ -345,7 +345,7 @@
      "expires_at": "2026-08-04T10:25:00+05:30"
     },
     {
-     "offer_id": "OFR-D3F676297A",
+     "offer_id": "OFR-984A5FE750",
      "rank": 3,
      "dock_code": "D6",
      "dock_id": "DOCK-JAI-D6",
@@ -367,7 +367,7 @@
      "expires_at": "2026-08-04T10:25:00+05:30"
     },
     {
-     "offer_id": "OFR-3FE9031A73",
+     "offer_id": "OFR-2BFD4E1C27",
      "rank": 4,
      "dock_code": "D6",
      "dock_id": "DOCK-JAI-D6",
@@ -389,7 +389,7 @@
      "expires_at": "2026-08-04T10:25:00+05:30"
     },
     {
-     "offer_id": "OFR-587DA62067",
+     "offer_id": "OFR-E10FAED091",
      "rank": 5,
      "dock_code": "D6",
      "dock_id": "DOCK-JAI-D6",
@@ -411,7 +411,7 @@
      "expires_at": "2026-08-04T10:25:00+05:30"
     },
     {
-     "offer_id": "OFR-929576414A",
+     "offer_id": "OFR-11444C27C5",
      "rank": 6,
      "dock_code": "D6",
      "dock_id": "DOCK-JAI-D6",
@@ -446,7 +446,7 @@
   },
   "explain": {
    "explanations": {
-    "OFR-E05CE1B51E": "earliest feasible start after your ETA; dock suited to this load; starts after the previous truck's overrun; unload plus changeover runs slightly past the slot"
+    "OFR-1E41496EED": "earliest feasible start after your ETA; dock suited to this load; starts after the previous truck's overrun; unload plus changeover runs slightly past the slot"
    },
    "driver_message": {
     "en": "Held Dock D6, 12:40–14:00",
@@ -456,7 +456,7 @@
   },
   "book": {
    "appointment": {
-    "appointment_id": "APT-C0E1A73D0E",
+    "appointment_id": "APT-74B1A2C4BB",
     "dock_id": "DOCK-JAI-D6",
     "start": "2026-08-04T12:40:00+05:30",
     "end": "2026-08-04T14:00:00+05:30",
@@ -1285,7 +1285,7 @@
   },
   "approvals": [
    {
-    "approval_id": "APR-66E404B8A7",
+    "approval_id": "APR-3DFB3EEF4E",
     "kind": "CUSTOMER_COMMITMENT",
     "shipment_id": "SHP1014",
     "status": "PENDING",
@@ -1326,11 +1326,11 @@
   ],
   "fyi": [
    {
-    "id": "FYI-0C301AA82F",
+    "id": "FYI-6F239FD2E3",
     "reason": "rebook_after_missed_or_cancelled,tight_booking",
     "shipment_id": "SHP1006",
     "detail": {
-     "appointment_id": "APT-F10E5DC24A",
+     "appointment_id": "APT-5F3DD5495D",
      "dock_id": "DOCK-JAI-D2",
      "start": "2026-08-04T12:10:00+05:30",
      "end": "2026-08-04T13:00:00+05:30",
@@ -1346,7 +1346,7 @@
   ],
   "tickets": [
    {
-    "ticket_id": "TKT-238042C411",
+    "ticket_id": "TKT-57A0AB107E",
     "tier": 3,
     "reason_code": "safety",
     "shipment_id": "SHP1009",
@@ -1397,7 +1397,7 @@
     }
    },
    {
-    "ticket_id": "TKT-019075D515",
+    "ticket_id": "TKT-F7E1981EB3",
     "tier": 3,
     "reason_code": "no_feasible_option",
     "shipment_id": "SHP1015",
@@ -1452,7 +1452,7 @@
     }
    },
    {
-    "ticket_id": "TKT-127D8F7C58",
+    "ticket_id": "TKT-DB5C6A72EA",
     "tier": 3,
     "reason_code": "contradictory_data",
     "shipment_id": "SHP1016",
@@ -1526,8 +1526,8 @@
    }
   ],
   "ticket_detail": {
-   "TKT-238042C411": {
-    "ticket_id": "TKT-238042C411",
+   "TKT-57A0AB107E": {
+    "ticket_id": "TKT-57A0AB107E",
     "tier": 3,
     "reason_code": "safety",
     "shipment_id": "SHP1009",
@@ -1578,7 +1578,7 @@
     },
     "thread": [
      {
-      "id": "MSG-95562F65F0",
+      "id": "MSG-A204E89954",
       "sender": "driver",
       "text": "mera accident ho gaya, chot lagi hai",
       "lang": "hi-Latn",
@@ -1587,7 +1587,7 @@
       "machine_translation": true
      },
      {
-      "id": "MSG-C0E18696AB",
+      "id": "MSG-ADCA217897",
       "sender": "agent",
       "text": "Pehle kisi surakshit jagah rukiye. Maine coordinator ko bata diya hai, wo 10:20 tak call karenge. Agar kisi ko chot lagi hai to 112 par call karein.",
       "lang": "hi-Latn",
@@ -1602,13 +1602,13 @@
       "actor": "system",
       "actor_role": "system",
       "action": "ticket_opened",
-      "entity": "TKT-238042C411",
+      "entity": "TKT-57A0AB107E",
       "reason": null
      }
     ]
    },
-   "TKT-019075D515": {
-    "ticket_id": "TKT-019075D515",
+   "TKT-F7E1981EB3": {
+    "ticket_id": "TKT-F7E1981EB3",
     "tier": 3,
     "reason_code": "no_feasible_option",
     "shipment_id": "SHP1015",
@@ -1663,21 +1663,21 @@
     },
     "thread": [
      {
-      "id": "MSG-01DD7BB648",
-      "sender": "driver",
-      "text": "Evening traffic. ETA 6:30. Can the reefer unload tonight?",
-      "lang": "en",
-      "at": "2026-08-04T10:15:00+05:30",
-      "text_en": "Evening traffic. ETA 6:30. Can the reefer unload tonight?",
-      "machine_translation": false
-     },
-     {
-      "id": "MSG-3EB98F9F87",
+      "id": "MSG-3997801EAC",
       "sender": "agent",
       "text": "I can't find a slot that fits today. I've passed your details to the coordinator; they will contact you by 10:30.",
       "lang": "en",
       "at": "2026-08-04T10:15:00+05:30",
       "text_en": "I can't find a slot that fits today. I've passed your details to the coordinator; they will contact you by 10:30.",
+      "machine_translation": false
+     },
+     {
+      "id": "MSG-B23B0170BC",
+      "sender": "driver",
+      "text": "Evening traffic. ETA 6:30. Can the reefer unload tonight?",
+      "lang": "en",
+      "at": "2026-08-04T10:15:00+05:30",
+      "text_en": "Evening traffic. ETA 6:30. Can the reefer unload tonight?",
       "machine_translation": false
      }
     ],
@@ -1695,13 +1695,13 @@
       "actor": "system",
       "actor_role": "system",
       "action": "ticket_opened",
-      "entity": "TKT-019075D515",
+      "entity": "TKT-F7E1981EB3",
       "reason": null
      }
     ]
    },
-   "TKT-127D8F7C58": {
-    "ticket_id": "TKT-127D8F7C58",
+   "TKT-DB5C6A72EA": {
+    "ticket_id": "TKT-DB5C6A72EA",
     "tier": 3,
     "reason_code": "contradictory_data",
     "shipment_id": "SHP1016",
@@ -1774,7 +1774,7 @@
     },
     "thread": [
      {
-      "id": "MSG-72566F154B",
+      "id": "MSG-C2784FE03D",
       "sender": "driver",
       "text": "Heavy trailer ETA 12:00. What can I do?",
       "lang": "en",
@@ -1783,7 +1783,7 @@
       "machine_translation": false
      },
      {
-      "id": "MSG-75675354DD",
+      "id": "MSG-CFA843EC8A",
       "sender": "agent",
       "text": "I've passed this to a coordinator. They will contact you by 10:30.",
       "lang": "en",
@@ -1798,7 +1798,7 @@
       "actor": "system",
       "actor_role": "system",
       "action": "ticket_opened",
-      "entity": "TKT-127D8F7C58",
+      "entity": "TKT-DB5C6A72EA",
       "reason": null
      },
      {
@@ -2252,7 +2252,7 @@
   "metrics": {
    "measures": {
     "1_time_to_usable_outcome": {
-     "p50_ms": 9.9,
+     "p50_ms": 10.3,
      "p95_ms": 13.5,
      "turns_per_case_max": 3,
      "note": "offline rules mode; LLM latency measured separately in the live run"
@@ -2272,12 +2272,12 @@
      "avg": 48.3,
      "max": 90.0,
      "per_shipment": {
-      "SHP1013": 50.0,
-      "SHP1012": 50.0,
+      "SHP1006": 90.0,
       "SHP1017": 30.0,
-      "SHP1011": 15.0,
       "SHP1014": 55.0,
-      "SHP1006": 90.0
+      "SHP1011": 15.0,
+      "SHP1013": 50.0,
+      "SHP1012": 50.0
      }
     },
     "7_slot_utilisation_jaipur_11_16": 0.478,
@@ -2308,9 +2308,9 @@
     },
     "at_risk_replan_offered": [
      {
-      "appointment_id": "APT-5966CB9104",
+      "appointment_id": "APT-DB0C789EED",
       "shipment_id": "SHP1012",
-      "dock_event_id": "DEVT-176B72F952"
+      "dock_event_id": "DEVT-2DDD50A5A1"
      },
      {
       "appointment_id": "APT1005",
@@ -2371,39 +2371,39 @@
      "served": 6,
      "unserved": 0,
      "unserved_high_priority": 0,
-     "avg_wait_min": 84.2,
-     "max_wait_min": 200.0,
-     "priority_weighted_wait": 1200.0,
-     "needs_approval": 1,
-     "lane_used_by_normal": 1,
-     "idle_dock_min": 70.0,
-     "critical_wait_min": 145.0
+     "avg_wait_min": 21.7,
+     "max_wait_min": 55.0,
+     "priority_weighted_wait": 370.0,
+     "needs_approval": 0,
+     "lane_used_by_normal": 0,
+     "idle_dock_min": 50.0,
+     "critical_wait_min": 55.0
     },
     "greedy": {
      "requests": 6,
      "served": 6,
      "unserved": 0,
      "unserved_high_priority": 0,
-     "avg_wait_min": 65.8,
-     "max_wait_min": 200.0,
-     "priority_weighted_wait": 820.0,
-     "needs_approval": 1,
+     "avg_wait_min": 25.8,
+     "max_wait_min": 80.0,
+     "priority_weighted_wait": 230.0,
+     "needs_approval": 0,
      "lane_used_by_normal": 0,
-     "idle_dock_min": 40.0,
-     "critical_wait_min": 55.0
+     "idle_dock_min": 35.0,
+     "critical_wait_min": 0.0
     },
     "cpsat": {
      "requests": 6,
      "served": 6,
      "unserved": 0,
      "unserved_high_priority": 0,
-     "avg_wait_min": 65.8,
-     "max_wait_min": 200.0,
-     "priority_weighted_wait": 820.0,
-     "needs_approval": 1,
+     "avg_wait_min": 25.8,
+     "max_wait_min": 80.0,
+     "priority_weighted_wait": 230.0,
+     "needs_approval": 0,
      "lane_used_by_normal": 0,
-     "idle_dock_min": 40.0,
-     "critical_wait_min": 55.0
+     "idle_dock_min": 35.0,
+     "critical_wait_min": 0.0
     }
    },
    "models": {
