@@ -11,4 +11,6 @@ COPY gateway ${LAMBDA_TASK_ROOT}/gateway
 COPY models ${LAMBDA_TASK_ROOT}/models
 COPY scripts ${LAMBDA_TASK_ROOT}/scripts
 COPY data/setuhaul ${LAMBDA_TASK_ROOT}/data/setuhaul
+# Train the two small models at build time (Lambda code is read-only at runtime; the .pkl files are git-ignored).
+RUN cd ${LAMBDA_TASK_ROOT} && mkdir -p results && python -m agent.langid --train && python -m models.eta_slip --train && rm -rf results
 CMD ["gateway.lambda_handler.handler"]

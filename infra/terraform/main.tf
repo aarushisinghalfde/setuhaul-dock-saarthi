@@ -135,6 +135,15 @@ module "ecr" {
   force_delete = var.ecr_force_delete
 }
 
+# Builds the gateway image in AWS (no local Docker needed): infra/scripts/codebuild_gateway.ps1
+module "imagebuild" {
+  source = "./modules/imagebuild"
+
+  name           = "${local.name}-gateway-build"
+  repository_url = module.ecr.repository_url
+  repository_arn = module.ecr.repository_arn
+}
+
 module "cognito" {
   source = "./modules/cognito"
 
