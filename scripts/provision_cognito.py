@@ -26,10 +26,10 @@ def _random_password() -> str:
     return core + "aA1!"
 
 
-def ensure_user(cip, pool: str, username: str, group: str, phone: str | None) -> str:
-    attrs = [{"Name": "phone_number", "Value": phone}] if phone and phone.startswith("+") else []
+def ensure_user(cip, pool: str, username: str, group: str) -> str:
+    # No phone or other personal data in Cognito: the gateway sends sign-in SMS from the database (one copy of PII).
     try:
-        cip.admin_create_user(UserPoolId=pool, Username=username, MessageAction="SUPPRESS", UserAttributes=attrs)
+        cip.admin_create_user(UserPoolId=pool, Username=username, MessageAction="SUPPRESS")
         created = True
     except cip.exceptions.UsernameExistsException:
         created = False
@@ -48,14 +48,14 @@ def main() -> None:
     a = ap.parse_args()
     cip = boto3.client("cognito-idp", region_name=a.region)
     db = DB()
-    drivers = db.query("SELECT driver_id, phone FROM driver_accounts WHERE active = 1 ORDER BY driver_id")
-    staff = db.query("SELECT username, role, phone FROM staff_accounts WHERE active = 1 ORDER BY username")
+    drivers = db.query("SELECT driver_id FROM driver_accounts WHERE active = 1 ORDER BY driver_id")
+    staff = db.query("SELECT username, role FROM staff_accounts WHERE active = 1 ORDER BY username")
     with db.tx() as t:
         for d in drivers:
-            sub = ensure_user(cip, a.pool, d["driver_id"], "driver", d["phone"])
+            sub = ensure_user(cip, a.pool, d["driver_id"], "driver")
             t.run("UPDATE driver_accounts SET cognito_sub = :s WHERE driver_id = :d", {"s": sub, "d": d["driver_id"]})
         for s in staff:
-            sub = ensure_user(cip, a.pool, s["username"], s["role"], s["phone"])
+            sub = ensure_user(cip, a.pool, s["username"], s["role"])
             t.run("UPDATE staff_accounts SET cognito_sub = :s WHERE username = :u", {"s": sub, "u": s["username"]})
     print(json.dumps({"drivers": len(drivers), "staff": len(staff)}))
 

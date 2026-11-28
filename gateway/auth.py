@@ -133,8 +133,10 @@ def _send_sms(phone: str | None, text: str) -> None:
 
     import boto3
 
-    if not phone:
+    digits = "".join(ch for ch in (phone or "") if ch.isdigit())
+    if len(digits) < 10:
         raise AuthError("No phone number on file. Use your password instead.", 400)
+    phone = "+" + digits if (phone or "").strip().startswith("+") else "+91" + digits[-10:]  # E.164 for SNS
     try:
         boto3.client("sns", region_name=os.environ.get("AWS_REGION", "ap-south-1")).publish(
             PhoneNumber=phone, Message=text, MessageAttributes={
