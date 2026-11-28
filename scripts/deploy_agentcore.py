@@ -58,7 +58,10 @@ def build(version: str) -> Path:
     req_file.write_text("\n".join([r for r in reqs if r.strip() and not r.startswith("#")
                                    and not any(r.lower().startswith(p) for p in PINNED)] + pins) + "\n", encoding="utf-8")
     subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--target", str(BUILD),
-                    "--platform", "manylinux2014_aarch64", "--implementation", "cp", "--python-version", "3.12",
+                    # AgentCore runs Amazon Linux 2023 (glibc 2.34): newer wheels (numpy 2, scikit-learn) ship only
+                    # manylinux_2_28 for aarch64, so accept every tag up to 2_34, not just manylinux2014 (2_17).
+                    "--platform", "manylinux2014_aarch64", "--platform", "manylinux_2_28_aarch64",
+                    "--platform", "manylinux_2_34_aarch64", "--implementation", "cp", "--python-version", "3.12",
                     "--only-binary=:all:", "-r", str(req_file)], check=True)
     for junk in BUILD.rglob("__pycache__"):
         shutil.rmtree(junk, ignore_errors=True)
