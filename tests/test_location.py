@@ -67,4 +67,4 @@ def test_gate_in_beats_route_and_route_expires(db):
 
 
 def test_haversine_sane():
-    assert 230 < route.haversine_km(26.91, 75.79, 28.46, 77.03) < 240  # Jaipur - Gurugram
+    assert 200 < route.haversine_km(26.91, 75.79, 28.46, 77.03) < 220  # Jaipur - Gurugram, straight line ~211 km
