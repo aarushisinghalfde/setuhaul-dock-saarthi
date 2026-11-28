@@ -9,7 +9,7 @@ import json
 import os
 import subprocess
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 
 def _version() -> str | None:
@@ -34,7 +34,7 @@ def publish(kind: str, label: str, summary: dict, passed: int | None = None, tot
         t.run("""INSERT INTO eval_runs (run_id, kind, label, at, version, passed, total, summary)
                  VALUES (:id, :k, :l, :at, :v, :p, :n, :s)""",
               {"id": f"EVR-{uuid.uuid4().hex[:10]}", "k": kind, "l": label[:120],
-               "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "v": _version(),
+               "at": datetime.now(UTC).isoformat(timespec="seconds"), "v": _version(),
                "p": passed, "n": total, "s": json.dumps(summary, ensure_ascii=False, default=str)})
     print(f"published {kind} ({label}) to the console")
     return True
