@@ -423,7 +423,9 @@ def _lambda_event(event, context):
     """EventBridge Scheduler payloads ({"job": "warm"|"sweep"|"tick"}) arrive without HTTP."""
     job = (event or {}).get("job")
     if job == "warm":
-        return {"ok": True}
+        from agent.warm import warm_up
+
+        return {"ok": True, **warm_up()}  # keeps this container warm; a fresh one loads everything here
     if job == "sweep":
         return engine.sweep(db(), service.now_of(db()))
     if job == "tick":

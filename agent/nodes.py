@@ -341,7 +341,12 @@ def respond(st: dict) -> dict:
     text = i18n.render(key, lang, **facts)
     st["reply_en"] = i18n.render(key, "en", **facts)
     st["reply_source"] = "template"
-    if not st.get("force_rules"):
+    import time
+
+    from common.config import load as _load
+
+    slow = time.perf_counter() - st.get("t0", time.perf_counter()) > _load("models").get("reword_if_under_s", 12)
+    if not st.get("force_rules") and not slow:
         try:
             from agent import models
             from agent.understand import _prompt

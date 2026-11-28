@@ -8,6 +8,9 @@ from common.secrets import load_ssm_secrets
 load_ssm_secrets()
 
 from gateway.main import handler as _handler  # noqa: E402 - after secrets are in the environment
+from agent.warm import warm_up  # noqa: E402
+
+warm_up()  # cold start pays for Presidio/spaCy, the two small models, the DB connection and the LLM clients, not turn 1
 
 
 def handler(event, context):

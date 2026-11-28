@@ -15,7 +15,11 @@ ACTIONS = {"clarify": nodes.clarify, "offer": nodes.offer, "status": nodes.statu
 
 
 def run_turn(state: dict) -> dict:
+    from agent import models
+
     trace = []
+    state["t0"] = time.perf_counter()
+    models.USAGE.clear()
 
     def step(name, fn):
         t0 = time.perf_counter()
@@ -36,6 +40,8 @@ def run_turn(state: dict) -> dict:
     step("respond", nodes.respond)
     step("persist", nodes.persist)
     state["trace"] = trace
+    state["llm_calls"] = list(models.USAGE)
+    state["turn_ms"] = round((time.perf_counter() - state["t0"]) * 1000, 1)
     return state
 
 
