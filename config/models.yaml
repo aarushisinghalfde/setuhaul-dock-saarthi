@@ -1,9 +1,9 @@
 # Model routing (ADR-003). Keys come from env/SSM, never from this file.
 primary:   {provider: openrouter, model: "google/gemini-2.5-flash", timeout_s: 6, temperature: 0}
-secondary: {provider: bedrock, model: "in.anthropic.claude-haiku-4-5-20251001-v1:0", timeout_s: 5, temperature: 0}
+secondary: {provider: openrouter, model: "anthropic/claude-haiku-4.5", timeout_s: 5, temperature: 0}
 # rewording the template reply is optional polish: short budget, no fallback model
 reword:    {provider: openrouter, model: "google/gemini-2.5-flash", timeout_s: 4, temperature: 0}
-judge:     {provider: bedrock, model: "in.anthropic.claude-haiku-4-5-20251001-v1:0", timeout_s: 20, temperature: 0}
+judge:     {provider: openrouter, model: "anthropic/claude-haiku-4.5", timeout_s: 20, temperature: 0}
 turn_cap_s: 25          # API Gateway cuts at 30 s; understand <= 11 s, reword <= 4 s, rest is DB work
 reword_if_under_s: 12   # skip rewording when the turn is already slow
 prompt_version: v1
@@ -16,12 +16,16 @@ prompt_version: v1
 # Unknown names are ignored (fail safe to the default). Every turn's trace records which model actually answered.
 catalogue:
   gemini_flash: {provider: openrouter, model: "google/gemini-2.5-flash", timeout_s: 6, temperature: 0}
+  haiku_openrouter: {provider: openrouter, model: "anthropic/claude-haiku-4.5", timeout_s: 5, temperature: 0}
   haiku_in:     {provider: bedrock, model: "in.anthropic.claude-haiku-4-5-20251001-v1:0", timeout_s: 5, temperature: 0}
   haiku_global: {provider: bedrock, model: "global.anthropic.claude-haiku-4-5-20251001-v1:0", timeout_s: 5, temperature: 0}
-understand_order: [gemini_flash, haiku_in]
+# Backup is Haiku through OpenRouter: Bedrock rejects every call on this account (account-level
+# "Operation not allowed", 28 Nov; AWS Support case). Switch back to haiku_in with the llm_order flag once lifted.
+understand_order: [gemini_flash, haiku_openrouter]
 
 # List prices in USD per million tokens (check the provider pages before quoting a client).
 prices_per_mtok:
   "google/gemini-2.5-flash": {input: 0.30, output: 2.50}
   "in.anthropic.claude-haiku-4-5-20251001-v1:0": {input: 1.00, output: 5.00}
   "global.anthropic.claude-haiku-4-5-20251001-v1:0": {input: 1.00, output: 5.00}
+  "anthropic/claude-haiku-4.5": {input: 1.00, output: 5.00}
