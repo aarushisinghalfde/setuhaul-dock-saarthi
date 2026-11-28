@@ -88,7 +88,7 @@ def structured(schema, prompt: str):
             _record(role, t0, True, raw.get("raw"))
             return raw["parsed"]
         except Exception as e:  # noqa: BLE001 - fall through to the next model, then to rules
-            _record(role, t0, False, error=type(e).__name__)
+            _record(role, t0, False, error=f"{type(e).__name__}: {e}"[:300])
             last = e
     raise ModelUnavailable(str(last))
 
@@ -104,7 +104,7 @@ def text(prompt: str, role: str = "reword") -> str:
         _record(role, t0, True, msg)
         return msg.content
     except Exception as e:  # noqa: BLE001
-        _record(role, t0, False, error=type(e).__name__)
+        _record(role, t0, False, error=f"{type(e).__name__}: {e}"[:300])
         raise ModelUnavailable(str(e)) from e
 
 

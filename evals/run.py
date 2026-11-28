@@ -142,7 +142,9 @@ def compare(names: list[str]) -> dict:
     table = [{"model": n, "pass": f"{r['passed']}/{r['cases']}", "model_answered": f"{r['llm_answered']}/{r['cases']}",
               "eta_extracted": r["by_check"].get("eta_extracted"), "route": r["by_check"].get("route"),
               "model_ms_p50": r["model_ms_p50"], "model_ms_p95": r["model_ms_p95"],
-              "cost_usd_28_cases": r["cost_usd_total"], "errors": r["model_errors"]} for n, r in reps.items()]
+              "cost_usd_28_cases": r["cost_usd_total"], "errors": r["model_errors"],
+              "failed_cases": [f"{f['id']} {[k for k, v in f['checks'].items() if not v]} {f['text'][:50]!r} -> {f['branch']}"
+                               for f in r["failures"]]} for n, r in reps.items()]
     out = {"table": table, "reports": reps}
     (results_dir() / "model_comparison.json").write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
     return out
