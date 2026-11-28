@@ -84,6 +84,7 @@ def understand(st: dict) -> dict:
             source = "llm"
         except Exception as e:  # noqa: BLE001 - model down or fake mode: deterministic parser
             log.info("understand fallback", extra={"reason": type(e).__name__})
+            st["understand_error"] = f"{type(e).__name__}: {e}"[:200]
             u = rule_understand(st["text"], ref_hour)
     else:
         u = rule_understand(st["text"], ref_hour)

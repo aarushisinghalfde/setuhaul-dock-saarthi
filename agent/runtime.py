@@ -22,7 +22,8 @@ def handle_message(db: DB, driver_id: str, shipment_id: str, text: str, now: str
         "reply": st["reply_text"], "reply_en": st["reply_en"], "lang": st["lang"], "reply_key": st["reply_key"],
         "offers": st.get("offers", []), "branch": st["branch"], "tier": st.get("tier", 0),
         "ticket_id": st.get("ticket_id"), "understood": st["u"].model_dump() if st.get("u") else None,
-        "understand_source": st.get("understand_source"), "reply_source": st.get("reply_source"),
+        "understand_source": st.get("understand_source"), "understand_error": st.get("understand_error"),
+        "reply_source": st.get("reply_source"),
         "lang_detect": st.get("lang_detect"), "pii_found": st.get("pii_found"), "trace": st.get("trace"),
         "signals": sorted(st.get("signals", set())), "eta_risk": st.get("eta_risk"),
     }

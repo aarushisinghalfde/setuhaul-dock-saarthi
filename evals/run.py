@@ -99,7 +99,9 @@ def run(mode: str = "rules", model: str | None = None, write: bool = True) -> di
         results.append({"id": c["id"], "text": c["text"], "branch": r["branch"], "lang": r["lang"], "ms": round(ms, 1),
                         "checks": checks, "pass": all(checks.values()), "reply": r["reply"],
                         "understand_source": r.get("understand_source"),
-                        "model_ms": [u["ms"] for u in calls], "model_errors": [u["error"] for u in calls if not u["ok"]],
+                        "model_ms": [u["ms"] for u in calls],
+                        "model_errors": [u["error"] for u in calls if not u["ok"]]
+                        + ([r["understand_error"]] if r.get("understand_error") and not calls else []),
                         "cost_usd": cost_usd(list(models.USAGE)) if mode == "llm" else 0.0})
     by_check: dict[str, list[bool]] = {}
     for r in results:
@@ -131,6 +133,10 @@ def run(mode: str = "rules", model: str | None = None, write: bool = True) -> di
 
 def compare(names: list[str]) -> dict:
     """Same golden set, one model at a time (needs keys/AWS). Writes results/model_comparison.json."""
+    from common.settings import get_settings
+
+    if get_settings().llm_fake:
+        raise SystemExit("LLM_FAKE=1: no model would be called. Set LLM_FAKE=0 (and the keys) first.")
     reps = {n: run("llm", model=n, write=False) for n in names}
     reps["rules (no model)"] = run("rules", write=False)
     table = [{"model": n, "pass": f"{r['passed']}/{r['cases']}", "model_answered": f"{r['llm_answered']}/{r['cases']}",
