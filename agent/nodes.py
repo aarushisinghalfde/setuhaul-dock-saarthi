@@ -8,6 +8,7 @@ import hashlib
 import json
 import unicodedata
 
+from agent import context as convctx
 from agent import guards, i18n, langid, pii
 from agent.understand import Understanding, llm_understand, rule_understand
 from capacity import engine, repo, tiers
@@ -36,11 +37,13 @@ def load_context(st: dict) -> dict:
                   {"k": st["session_key"], "d": st["driver_id"], "s": st["shipment_id"],
                    "l": (drv or {}).get("preferred_lang") or "en", "now": now})
             conv = t.one("SELECT * FROM conversations WHERE session_key = :k", {"k": st["session_key"]})
+        history = t.all("""SELECT sender, text_masked, payload, at FROM conversation_messages WHERE session_key = :k
+                           ORDER BY at, message_id""", {"k": st["session_key"]})
         kill = t.one("SELECT value FROM settings_flags WHERE name = 'killswitch'")
         contradictory = [a for a in t.all("SELECT code, entities FROM data_alerts WHERE status = 'OPEN' AND code IN "
                                           "('DRIVER_DOUBLE_TRIP','VEHICLE_DOUBLE_TRIP')")
                          if st["shipment_id"] in json.loads(a["entities"])]
-    st.update(shipment=s, facility=fac, driver_name=(drv or {}).get("driver_name", ""), conv=conv,
+    st.update(shipment=s, facility=fac, driver_name=(drv or {}).get("driver_name", ""), conv=conv, history=history,
               lang=conv["lang"], state=json.loads(conv["state_json"] or "{}"),
               killswitch=(kill or {}).get("value") == "on",
               contradictory=[a["code"] for a in contradictory if a["code"] == "DRIVER_DOUBLE_TRIP"])
@@ -72,7 +75,8 @@ def understand(st: dict) -> dict:
         try:
             ctx = {"now": st["now"][11:16], "current_slot": _slot_text(st["shipment"]),
                    "facility": st["facility"]["facility_name"]}
-            u = llm_understand(st["text_masked"], ctx)
+            facts = convctx.facts_text(st["state"], st["shipment"], st["conv"]["stage"], st["conv"]["mode"])
+            u = llm_understand(st["text_masked"], ctx, facts=facts, conversation=convctx.transcript(st["history"]))
             source = "llm"
         except Exception as e:  # noqa: BLE001 - model down or fake mode: deterministic parser
             log.info("understand fallback", extra={"reason": type(e).__name__})
@@ -83,8 +87,23 @@ def understand(st: dict) -> dict:
     pending = st["state"].get("pending_guess")
     if pending and not u.eta_hhmm and _is_yes(st["text"]):
         u.eta_hhmm, u.intent, u.confidence = pending, "REPORT_DELAY", "MEDIUM"
+    # "30 min later than that": code adds the minutes to the arrival time given earlier (the model never computes it)
+    if u.relative_min is not None and not u.eta_hhmm:
+        last = st["state"].get("last_eta")
+        if last:
+            u.eta_hhmm = add_minutes(_hm_to_ts(st["now"], last), int(u.relative_min))[11:16]
+            u.intent = "REPORT_DELAY"
+        else:
+            u.delay_min, u.intent = int(u.relative_min), "REPORT_DELAY"  # nothing to anchor to: ask (clarify)
     if u.safety_flag:
         st["signals"].add("safety")  # escalate-only
+    # facts the rest of the conversation can refer back to
+    if u.reason and u.reason not in st["state"].setdefault("reasons", []):
+        st["state"]["reasons"].append(u.reason)
+    if u.latest_finish_hhmm:
+        st["state"]["latest_finish"] = u.latest_finish_hhmm
+    elif st["state"].get("latest_finish") and u.intent in ("REPORT_DELAY", "ASK_SLOT_OPTIONS"):
+        u.latest_finish_hhmm = st["state"]["latest_finish"]  # a constraint stated earlier still applies
     st["u"], st["understand_source"] = u, source
     return st
 
@@ -115,6 +134,8 @@ def route(st: dict) -> str:
     if st["killswitch"]:
         st["escalate_reason"] = "killswitch"
         return "escalate"
+    if u.offer_choice and st["state"].get("last_offers_full") and u.intent not in ("REPORT_DELAY", "REQUEST_HUMAN"):
+        return "choose"
     if u.intent == "REQUEST_HUMAN":
         return "callback"
     if u.intent == "ON_TIME":
@@ -185,6 +206,7 @@ def record_eta(st: dict) -> str | None:
         engine.audit(t, st["driver_id"], "driver", "eta_recorded", st["shipment_id"],
                      after={"eta": eta, "confidence": conf, "risk": st.get("eta_risk")}, now=now)
     st["state"].pop("pending_guess", None)
+    st["state"]["last_eta"] = eta[11:16]
     return eta
 
 
@@ -204,6 +226,9 @@ def offer(st: dict) -> dict:
     res = engine.offer(st["db"], st["shipment_id"], st["session_key"], now, latest_finish=lf, not_before=nb,
                        only_before=only_before)
     st["offers"], st["offer_ctx"] = res["offers"], res["context"]
+    st["state"]["last_offers_full"] = res["offers"]
+    st["state"]["last_offers"] = [{"n": i, "dock": o["dock_code"], "start": o["start"][11:16], "end": o["end"][11:16]}
+                                  for i, o in enumerate(res["offers"], 1)]
     if not res["offers"]:
         if only_before:
             return _reply(st, "no_earlier", dock=appt["dock_code"], start=appt["slot_start_ts"][11:16],
@@ -216,6 +241,20 @@ def offer(st: dict) -> dict:
     if u.intent == "EARLY_ARRIVAL" and not only_before and appt:
         return _reply(st, "options_missed", start=appt["slot_start_ts"][11:16])
     return _reply(st, key, eta=eta_txt)
+
+
+def choose(st: dict) -> dict:
+    """The driver typed which option they want ("the second one"). Typing never books: show that card again so they
+    can tap Hold. If the options have expired or the number does not exist, offer fresh options instead."""
+    n = int(st["u"].offer_choice)
+    shown = st["state"].get("last_offers_full") or []
+    pick = shown[n - 1] if 1 <= n <= len(shown) else None
+    if not pick or (pick.get("expires_at") and pick["expires_at"] <= st["now"]):
+        st["u"].intent = "ASK_SLOT_OPTIONS"
+        return offer(st)
+    st["offers"] = [pick]
+    st["stage"] = "OFFERED"
+    return _reply(st, "choose_tap", n=n, dock=pick["dock_code"], start=pick["start"][11:16], end=pick["end"][11:16])
 
 
 def status(st: dict) -> dict:

@@ -25,5 +25,6 @@
  "fallback": "I can help with a delay, your slot time, or dock options. What's happening?",
  "duplicate": "Got it, I already have this message. {previous}",
  "killswitch": "Automatic rescheduling is paused right now. A coordinator will handle your request by {sla}.",
- "options_missed": "Your {start} slot has passed. These are the next free slots. Nothing is booked until you tap Hold and then Confirm."
+ "options_missed": "Your {start} slot has passed. These are the next free slots. Nothing is booked until you tap Hold and then Confirm.",
+ "choose_tap": "Option {n}: {dock} {start}-{end}. Tap Hold to keep it for you, then Confirm. Typing alone does not book it."
 }

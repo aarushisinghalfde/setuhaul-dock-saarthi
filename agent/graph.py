@@ -11,7 +11,7 @@ from agent import nodes
 
 ACTIONS = {"clarify": nodes.clarify, "offer": nodes.offer, "status": nodes.status, "ack": nodes.ack,
            "policy": nodes.policy, "cancelled": nodes.cancelled, "callback": nodes.callback,
-           "escalate": nodes.escalate, "duplicate": nodes.duplicate}
+           "escalate": nodes.escalate, "duplicate": nodes.duplicate, "choose": nodes.choose}
 
 
 def run_turn(state: dict) -> dict:
