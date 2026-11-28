@@ -98,13 +98,18 @@ variable "gateway_timeout_s" {
 }
 
 variable "agent_mode" {
-  description = "Value of AGENT_MODE for the gateway: 'agentcore' (normal) or the in-Lambda fallback flag (ADR-006). The exact fallback value is defined by the gateway code."
+  description = "AGENT_MODE for the gateway: 'agentcore' (use the runtime whose ARN the release wrote to SSM; in-process if none or on error) or 'inprocess' (kill switch, ADR-006)."
   type        = string
   default     = "agentcore"
+
+  validation {
+    condition     = contains(["agentcore", "inprocess"], var.agent_mode)
+    error_message = "agent_mode must be agentcore or inprocess."
+  }
 }
 
 variable "agentcore_runtime_arn" {
-  description = "AgentCore runtime ARN printed by scripts/deploy_agent.sh. Empty on the first apply; the invoke permission is only added once this is set."
+  description = "Optional pin. Normally empty: the release creates docksaarthi_agent and writes its ARN to SSM, and the gateway may invoke only docksaarthi_agent-*."
   type        = string
   default     = ""
 

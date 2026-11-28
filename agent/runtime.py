@@ -13,11 +13,11 @@ from common.db import DB
 
 
 def handle_message(db: DB, driver_id: str, shipment_id: str, text: str, now: str | None = None,
-                   force_rules: bool = False, external_id: str | None = None) -> dict:
+                   force_rules: bool = False, external_id: str | None = None, pii_extra: list | None = None) -> dict:
     now = now or Clock(db).now()
     st = run_turn({"db": db, "driver_id": driver_id, "shipment_id": shipment_id, "text": text, "now": now,
                    "session_key": f"{driver_id}:{shipment_id}", "force_rules": force_rules,
-                   "external_id": external_id})
+                   "external_id": external_id, "pii_extra": pii_extra or []})
     return {
         "reply": st["reply_text"], "reply_en": st["reply_en"], "lang": st["lang"], "reply_key": st["reply_key"],
         "offers": st.get("offers", []), "branch": st["branch"], "tier": st.get("tier", 0),
@@ -39,11 +39,14 @@ try:  # AgentCore Runtime wrapper (only present in the deployed image)
 
     @app.entrypoint
     def invoke(payload: dict, context=None) -> dict:
+        if payload.get("ping"):  # release smoke + warmer: loads models and checks the DB, writes nothing
+            from agent.warm import warm_up
+
+            return {"reply": "pong", "warm": warm_up(force=True)}
         # driver_id / shipment_id come from the gateway's verified JWT claims, never from user text
         return handle_message(DB(), payload["driver_id"], payload["shipment_id"], payload["text"],
-                              external_id=payload.get("message_id"))
+                              now=payload.get("now"), external_id=payload.get("message_id"),
+                              pii_extra=payload.get("pii_extra"))
 
-    if __name__ == "__main__":
-        app.run()
 except ImportError:  # local / tests
     app = None

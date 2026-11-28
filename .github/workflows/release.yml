@@ -37,8 +37,34 @@ jobs:
       - name: Unit, integration and race tests (no release unless they pass)
         run: pytest -m "not slow" -q
 
-  release:
+  agent:
+    # The driver agent on AgentCore Runtime (class zip pattern, ADR-006). If this job fails the gateway still
+    # releases and runs turns in-process (agent_client fallback), so a broken agent never takes chat down.
     needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      VERSION: ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+      AGENT_BUCKET: docksaarthi-pilot-agent-artifacts-665651551863
+      AGENT_ROLE: arn:aws:iam::665651551863:role/docksaarthi-pilot-agentcore-runtime
+    outputs:
+      deployed: ${{ steps.deploy.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt
+      - name: Train the language-ID and ETA-slip models that ship in the zip
+        run: python -m agent.langid --train && python -m models.eta_slip --train
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: {role-to-assume: "${{ env.ROLE_ARN }}", aws-region: "${{ env.AWS_REGION }}"}
+      - name: Package (arm64, py3.12), upload, create/update the runtime, publish its ARN, smoke-invoke
+        id: deploy
+        run: python -m scripts.deploy_agentcore --version "${VERSION::12}" --bucket "$AGENT_BUCKET" --role "$AGENT_ROLE"
+
+  release:
+    needs: [test, agent]
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -101,3 +127,4 @@ jobs:
         run: |
           echo "### Release ${VERSION}" >> "$GITHUB_STEP_SUMMARY"
           echo "Image \`${{ steps.img.outputs.uri }}\`, Lambda deployed: ${{ steps.roll.outputs.deployed }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Agent on AgentCore deployed: ${{ needs.agent.outputs.deployed }} (false = gateway runs turns in-process)" >> "$GITHUB_STEP_SUMMARY"

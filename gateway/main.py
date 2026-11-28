@@ -21,7 +21,7 @@ from capacity import engine
 from common.db import DB
 from common.logs import get_logger, new_request_id, request_id
 from common.settings import get_settings
-from gateway import auth, rbac, service
+from gateway import agent_client, auth, rbac, service
 
 log = get_logger("gateway")
 app = FastAPI(title="DockSaarthi gateway", version="1.0.0", docs_url="/api/docs", openapi_url="/api/openapi.json")
@@ -150,7 +150,8 @@ IK = Header(None, alias="Idempotency-Key")
 def health():
     st = get_settings()
     return {"ok": True, "version": os.environ.get("APP_VERSION", app.version), "region": "ap-south-1", "clock_now": service.now_of(db()),
-            "mode": {"auth": st.auth_mode, "llm_fake": st.llm_fake}}
+            "mode": {"auth": st.auth_mode, "llm_fake": st.llm_fake, "agent": agent_client.mode()},
+            "last_turn": dict(agent_client.LAST)}
 
 
 @app.post("/api/auth/driver/signin")

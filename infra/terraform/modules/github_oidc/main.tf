@@ -74,6 +74,50 @@ data "aws_iam_policy_document" "push" {
     ]
     resources = [var.lambda_function_arn]
   }
+
+  # ---- agent release: upload the zip, create/update runtime docksaarthi_agent, publish its ARN, smoke-invoke
+  statement {
+    sid       = "AgentZipUpload"
+    actions   = ["s3:PutObject", "s3:GetObject", "s3:AbortMultipartUpload"]
+    resources = ["arn:aws:s3:::${var.agent_bucket}/agent/*"]
+  }
+  statement {
+    sid       = "AgentRuntimeList"
+    actions   = ["bedrock-agentcore:ListAgentRuntimes"]
+    resources = ["*"]
+  }
+  statement {
+    sid = "AgentRuntimeDeployThisAgentOnly"
+    actions = [
+      "bedrock-agentcore:CreateAgentRuntime", "bedrock-agentcore:UpdateAgentRuntime",
+      "bedrock-agentcore:GetAgentRuntime", "bedrock-agentcore:InvokeAgentRuntime",
+    ]
+    resources = [
+      "arn:aws:bedrock-agentcore:${var.region}:${var.account_id}:runtime/docksaarthi_agent-*",
+      "arn:aws:bedrock-agentcore:${var.region}:${var.account_id}:runtime/docksaarthi_agent-*/*",
+    ]
+  }
+  statement {
+    # creating a runtime also creates its workload identity
+    sid       = "AgentWorkloadIdentity"
+    actions   = ["bedrock-agentcore:CreateWorkloadIdentity", "bedrock-agentcore:GetWorkloadIdentity", "bedrock-agentcore:UpdateWorkloadIdentity"]
+    resources = ["arn:aws:bedrock-agentcore:${var.region}:${var.account_id}:workload-identity-directory/*"]
+  }
+  statement {
+    sid       = "PassAgentRoleToAgentCoreOnly"
+    actions   = ["iam:PassRole"]
+    resources = [var.agent_runtime_role_arn]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["bedrock-agentcore.amazonaws.com"]
+    }
+  }
+  statement {
+    sid       = "PublishAgentArn"
+    actions   = ["ssm:PutParameter", "ssm:GetParameter"]
+    resources = ["arn:aws:ssm:${var.region}:${var.account_id}:parameter${var.agent_arn_parameter}"]
+  }
 }
 
 resource "aws_iam_role_policy" "push" {

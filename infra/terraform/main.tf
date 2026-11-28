@@ -88,23 +88,24 @@ locals {
   }
 
   gateway_env = merge(local.common_env, {
-    COGNITO_USER_POOL_ID          = module.cognito.user_pool_id
-    COGNITO_APP_CLIENT_ID         = module.cognito.spa_client_id
-    AGENT_MODE                    = var.agent_mode
-    AGENTCORE_RUNTIME_ARN         = var.agentcore_runtime_arn
-    LLM_PRIMARY                   = var.llm_primary
-    LLM_SECONDARY                 = var.llm_secondary
-    LLM_FAKE                      = "0"
-    PRESIDIO_ENABLED              = "1"
-    LANGSMITH_TRACING             = "true"
-    LANGSMITH_PROJECT             = var.langsmith_project
-    OPENROUTER_API_KEY_SSM_PARAM  = local.ssm_names["openrouter_api_key"]
-    LANGSMITH_API_KEY_SSM_PARAM   = local.ssm_names["langsmith_api_key"]
-    CLOUDFRONT_SECRET_SSM_PARAM   = local.ssm_names["cloudfront_origin_secret"]
+    COGNITO_USER_POOL_ID            = module.cognito.user_pool_id
+    COGNITO_APP_CLIENT_ID           = module.cognito.spa_client_id
+    AGENT_MODE                      = var.agent_mode
+    AGENTCORE_RUNTIME_ARN           = var.agentcore_runtime_arn
+    AGENTCORE_RUNTIME_ARN_SSM_PARAM = "${local.ssm_prefix}/agentcore_runtime_arn" # written by the release
+    LLM_PRIMARY                     = var.llm_primary
+    LLM_SECONDARY                   = var.llm_secondary
+    LLM_FAKE                        = "0"
+    PRESIDIO_ENABLED                = "1"
+    LANGSMITH_TRACING               = "true"
+    LANGSMITH_PROJECT               = var.langsmith_project
+    OPENROUTER_API_KEY_SSM_PARAM    = local.ssm_names["openrouter_api_key"]
+    LANGSMITH_API_KEY_SSM_PARAM     = local.ssm_names["langsmith_api_key"]
+    CLOUDFRONT_SECRET_SSM_PARAM     = local.ssm_names["cloudfront_origin_secret"]
     # Only enforced behind CloudFront; without it API Gateway is the public entry (JWT + throttling still apply).
-    ORIGIN_SECRET_HEADER          = var.cloudfront_enabled ? var.origin_secret_header_name : ""
-    COGNITO_DOMAIN_URL            = local.cognito_domain_url
-    METRIC_NAMESPACE              = "DockSaarthi"
+    ORIGIN_SECRET_HEADER            = var.cloudfront_enabled ? var.origin_secret_header_name : ""
+    COGNITO_DOMAIN_URL              = local.cognito_domain_url
+    METRIC_NAMESPACE                = "DockSaarthi"
   })
 }
 
@@ -160,6 +161,13 @@ module "github_oidc" {
   repository_arn       = module.ecr.repository_arn
   create_oidc_provider = var.create_github_oidc_provider
   lambda_function_arn  = "arn:aws:lambda:${var.region}:${local.account_id}:function:${local.gateway_function_name}"
+
+  # agent release (scripts/deploy_agentcore.py)
+  region                 = var.region
+  account_id             = local.account_id
+  agent_bucket           = module.agentcore.artifact_bucket
+  agent_runtime_role_arn = module.agentcore.runtime_role_arn
+  agent_arn_parameter    = "${local.ssm_prefix}/agentcore_runtime_arn"
 }
 
 module "cognito" {

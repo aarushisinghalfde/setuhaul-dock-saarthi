@@ -47,7 +47,9 @@ class Finding:
     text: str
 
 
-def find(text: str, known_names: list[str] | None = None) -> list[Finding]:
+def find(text: str, known_names: list[str] | None = None, extra: list | None = None) -> list[Finding]:
+    """`extra`: [kind, start, end] spans found upstream (the gateway's Presidio pass when the agent runs on AgentCore,
+    whose zip carries no spaCy). Applied after the regex layer, only where nothing was found yet."""
     found: list[Finding] = []
     taken: list[tuple[int, int]] = []
 
@@ -69,13 +71,23 @@ def find(text: str, known_names: list[str] | None = None) -> list[Finding]:
                 if free(m.start(), m.end()):
                     found.append(Finding("PERSON", m.start(), m.end(), m.group(0)))
                     taken.append((m.start(), m.end()))
+    for kind, a, b in extra or []:
+        a, b = int(a), int(b)
+        if 0 <= a < b <= len(text) and free(a, b):
+            found.append(Finding(str(kind)[:20], a, b, text[a:b]))
+            taken.append((a, b))
     found.extend(_presidio(text, taken))
     return sorted(found, key=lambda f: f.start)
 
 
-def mask(text: str, known_names: list[str] | None = None) -> tuple[str, dict[str, str]]:
+def presidio_spans(text: str) -> list[list]:
+    """Presidio findings as [kind, start, end] for a downstream agent (no text leaves with them)."""
+    return [[f.kind, f.start, f.end] for f in _presidio(text, [])]
+
+
+def mask(text: str, known_names: list[str] | None = None, extra: list | None = None) -> tuple[str, dict[str, str]]:
     """Returns (masked_text, mapping placeholder -> original). The mapping stays server-side only."""
-    findings = find(text, known_names)
+    findings = find(text, known_names, extra)
     counters: dict[str, int] = {}
     mapping: dict[str, str] = {}
     out, last = [], 0

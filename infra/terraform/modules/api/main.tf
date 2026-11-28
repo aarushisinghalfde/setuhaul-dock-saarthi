@@ -63,13 +63,15 @@ data "aws_iam_policy_document" "lambda" {
       values   = ["DockSaarthi"]
     }
   }
-  dynamic "statement" {
-    for_each = var.agentcore_runtime_arn == "" ? [] : [1]
-    content {
-      sid       = "InvokeAgent"
-      actions   = ["bedrock-agentcore:InvokeAgentRuntime"]
-      resources = [var.agentcore_runtime_arn, "${var.agentcore_runtime_arn}/*"]
-    }
+  statement {
+    # The release (scripts/deploy_agentcore.py) creates runtime docksaarthi_agent-<id> and writes its ARN to SSM;
+    # only that runtime can be invoked. A pinned ARN in tfvars narrows it further.
+    sid     = "InvokeAgent"
+    actions = ["bedrock-agentcore:InvokeAgentRuntime"]
+    resources = var.agentcore_runtime_arn != "" ? [var.agentcore_runtime_arn, "${var.agentcore_runtime_arn}/*"] : [
+      "arn:aws:bedrock-agentcore:${var.region}:${var.account_id}:runtime/docksaarthi_agent-*",
+      "arn:aws:bedrock-agentcore:${var.region}:${var.account_id}:runtime/docksaarthi_agent-*/*",
+    ]
   }
 }
 

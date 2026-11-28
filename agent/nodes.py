@@ -57,7 +57,8 @@ def guard_input(st: dict) -> dict:
     if method in ("script", "model") and conf >= 0.8:
         st["lang"] = lang  # profile + script auto-switch
     st["lang_detect"] = {"lang": lang, "confidence": conf, "method": method}
-    masked, mapping = pii.mask(text, known_names=[st["driver_name"]] if st["driver_name"] else [])
+    masked, mapping = pii.mask(text, known_names=[st["driver_name"]] if st["driver_name"] else [],
+                               extra=st.get("pii_extra"))
     st["text_masked"], st["pii_found"] = masked, sorted({k.split("_")[0].strip("<") for k in mapping})
     st["signals"] = set(tiers.lexicon_hits(text))
     st["injection"] = guards.injection_suspected(text)

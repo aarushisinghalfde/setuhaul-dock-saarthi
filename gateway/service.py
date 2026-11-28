@@ -50,7 +50,9 @@ def send_message(db: DB, c: dict, text: str, now: str | None = None) -> dict:
     if not text or len(text) > 1000:
         raise engine.EngineError("message must be 1-1000 characters")
     now = now or now_of(db)
-    r = handle_message(db, c["driver_id"], c["shipment_id"], text, now)
+    from gateway import agent_client
+
+    r = agent_client.run(db, c["driver_id"], c["shipment_id"], text, now)
     return {"messages": [{"sender": "agent", "text": r["reply"], "text_en": r["reply_en"], "lang": r["lang"], "at": now,
                           "offers": [_card(o, r["lang"]) for o in r["offers"]]}],
             "offers": [_card(o, r["lang"]) for o in r["offers"]], "tier": r["tier"], "state": r["branch"],

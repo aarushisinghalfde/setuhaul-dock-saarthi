@@ -22,3 +22,19 @@ variable "lambda_function_arn" {
   description = "Gateway Lambda the workflow may update (deploy) and invoke (smoke test)."
   type        = string
 }
+
+# Agent release (scripts/deploy_agentcore.py in release.yml)
+variable "region" { type = string }
+variable "account_id" { type = string }
+variable "agent_bucket" {
+  description = "S3 bucket for agent zips (the workflow may write agent/* only)."
+  type        = string
+}
+variable "agent_runtime_role_arn" {
+  description = "Execution role the workflow may pass to AgentCore (and only to AgentCore)."
+  type        = string
+}
+variable "agent_arn_parameter" {
+  description = "SSM parameter the workflow writes the runtime ARN to, e.g. /docksaarthi/agentcore_runtime_arn."
+  type        = string
+}
