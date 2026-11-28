@@ -150,8 +150,9 @@ def _row(db: DB, rid: str, n: int, r: dict, now: str) -> dict:
     res = agent_client.run(db, did, sid, text, now, message_id=f"{rid}-{n}")
     ms = (time.perf_counter() - t0) * 1000
     outcome, detail = res.get("branch"), (res.get("reply") or "")[:200]
-    c = res.get("confidence")
-    conf = f"confidence {c['score']} ({c['band']}: {'; '.join(r['why'] for r in c['reasons']) or 'no doubts'}) | " if c else ""
+    cf = res.get("confidence")
+    why = "; ".join(x["why"] for x in cf["reasons"]) if cf else ""
+    conf = f"confidence {cf['score']} ({cf['band']}: {why or 'no doubts'}) | " if cf else ""
     offers = res.get("offers") or []
     if r.get("location") and offers and not res.get("ticket_id"):
         from datetime import UTC, datetime
