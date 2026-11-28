@@ -11,5 +11,6 @@ infra/terraform/.terraform
 *.tfstate*
 *.tfvars
 backend.hcl
-results
+results/*
+!results/*.json
 var

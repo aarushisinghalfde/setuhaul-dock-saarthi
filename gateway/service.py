@@ -642,7 +642,7 @@ def metrics(db: DB, c: dict) -> dict:
             "testing": safe("testing", lambda: testing(db)), "ops": safe("ops", lambda: ops_breakdown(db)),
             "section_errors": errors,
             "models": {"langid": read("langid_eval.json"), "eta_slip": read("eta_slip_eval.json")},
-            "evals": read("eval_report.json"), "links": {"langsmith": None}}
+            "evals": read("eval_report.json"), "links": {"langsmith": (_langsmith_base() or "")[:-2] or None}}
 
 
 def ops_breakdown(db: DB) -> dict:
@@ -845,7 +845,45 @@ def _turn_out(r: dict) -> dict:
     out = dict(r)
     for k in ("understood", "pii_found", "signals", "steps", "llm_calls"):
         out[k] = json.loads(r[k]) if r.get(k) else ([] if k != "understood" else None)
+    out["links"] = trace_links(r.get("request_id"), r.get("langsmith_run_id"))
     return out
+
+
+_LS_BASE: list = []  # cached "https://smith.langchain.com/o/<org>/projects/p/<project>/r/" (one lookup per container)
+
+
+def _langsmith_base() -> str | None:
+    if not _LS_BASE:
+        base = None
+        try:
+            import os
+
+            from langsmith import Client  # type: ignore[import-not-found]
+
+            if os.environ.get("LANGSMITH_API_KEY"):
+                cl = Client()
+                pid = cl.read_project(project_name=os.environ.get("LANGSMITH_PROJECT", "docksaarthi")).id
+                base = f"{cl._host_url}/o/{cl._get_tenant_id()}/projects/p/{pid}/r/"  # noqa: SLF001 - SDK's own URL parts
+        except Exception:  # noqa: BLE001 - a missing link must never break the console
+            log.warning("langsmith link unavailable")
+        _LS_BASE.append(base)
+    return _LS_BASE[0]
+
+
+def trace_links(rid: str | None, run_id: str | None) -> dict:
+    """One request ID ties the console turn to CloudWatch (gateway and AgentCore logs) and to the LangSmith run."""
+    import os
+    from urllib.parse import quote
+
+    region = os.environ.get("AWS_REGION")
+    group = os.environ.get("AWS_LAMBDA_LOG_GROUP_NAME")
+    cw = None
+    if region and group and rid and rid != "-":
+        enc = lambda v: quote(quote(v, safe=""), safe="").replace("%", "$")  # noqa: E731 - CloudWatch console encoding
+        cw = (f"https://{region}.console.aws.amazon.com/cloudwatch/home?region={region}#logsV2:log-groups/log-group/"
+              f"{enc(group)}/log-events$3FfilterPattern$3D{enc(chr(34) + rid + chr(34))}")
+    base = _langsmith_base() if run_id else None
+    return {"request_id": rid, "cloudwatch": cw, "langsmith": f"{base}{run_id}?poll=true" if base and run_id else None}
 
 
 def conversations(db: DB, c: dict, limit: int = 100) -> list[dict]:

@@ -44,6 +44,10 @@ try:  # AgentCore Runtime wrapper (only present in the deployed image)
             from agent.warm import warm_up
 
             return {"reply": "pong", "warm": warm_up(force=True)}
+        if payload.get("request_id"):  # carry the gateway's request ID into this container's logs and the turn row
+            from common.logs import request_id
+
+            request_id.set(str(payload["request_id"])[:64])
         # driver_id / shipment_id come from the gateway's verified JWT claims, never from user text
         missing = [k for k in ("driver_id", "shipment_id", "text") if not payload.get(k)]
         if missing:  # e.g. a console test with {"prompt": ...}: say what is expected instead of a bare 500

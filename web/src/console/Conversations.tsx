@@ -120,6 +120,15 @@ function TurnView({ it }: { it: any }) {
           </p>
         </div>
       )}
+      {t.links && (
+        <p className="small muted" style={{ margin: '.35rem 0 0' }}>
+          Trace{' '}
+          {t.links.langsmith ? <a href={t.links.langsmith} target="_blank" rel="noreferrer">LangSmith ↗</a> : 'LangSmith -'}
+          {' · '}
+          {t.links.cloudwatch ? <a href={t.links.cloudwatch} target="_blank" rel="noreferrer">CloudWatch logs ↗</a> : 'logs -'}
+          {t.links.request_id && <> · request <code>{t.links.request_id.slice(0, 12)}</code></>}
+        </p>
+      )}
     </div>
   )
 }

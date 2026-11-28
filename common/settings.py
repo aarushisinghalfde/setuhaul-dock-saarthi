@@ -60,5 +60,8 @@ def get_settings() -> Settings:
 def results_dir() -> Path:
     """Where evidence files go. Tests point RESULTS_DIR at a temp dir so they never rewrite tracked results."""
     p = Path(_env("RESULTS_DIR", str(ROOT / "results")))
-    p.mkdir(parents=True, exist_ok=True)
+    try:
+        p.mkdir(parents=True, exist_ok=True)
+    except OSError:  # read-only image (Lambda /var/task): reading bundled results still works; writes go to RESULTS_DIR
+        pass
     return p

@@ -173,6 +173,7 @@ python -m evals.run                # golden sets in 4 languages; --compare compa
 | Design detail | [HLD](docs/architecture/HLD.md) · [LLD](docs/architecture/LLD.md) · [ADRs](docs/architecture/ADRs.md) · [API contract](docs/architecture/API-CONTRACT.md) |
 | Conversation flows | [docs/loops/](docs/loops/) |
 | Evaluation plan | [docs/engineering/eval-plan.md](docs/engineering/eval-plan.md) |
+| LangSmith traces (project `docksaarthi`, sign-in needed) | https://smith.langchain.com/o/9d205431-5282-478c-abbf-514429bf431f/a/docksaarthi |
 | Status, evidence, open items | [docs/PROGRESS.md](docs/PROGRESS.md) · [docs/BUILD-REPORT.md](docs/BUILD-REPORT.md) |
 | Cloud deployment | [infra/README.md](infra/README.md) |
 

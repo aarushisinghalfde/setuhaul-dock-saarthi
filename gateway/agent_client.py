@@ -17,6 +17,7 @@ import time
 from agent import pii
 from agent.runtime import handle_message
 from common.db import DB
+from common.logs import request_id
 
 log = logging.getLogger("docksaarthi.agent_client")
 _CLIENT = None
@@ -79,7 +80,8 @@ def run(db: DB, driver_id: str, shipment_id: str, text: str, now: str, message_i
     if mode() == "agentcore":
         t0 = time.perf_counter()
         payload = {"driver_id": driver_id, "shipment_id": shipment_id, "text": text, "now": now,
-                   "message_id": message_id, "pii_extra": pii.presidio_spans(text)}
+                   "message_id": message_id, "pii_extra": pii.presidio_spans(text),
+                   "request_id": request_id.get()}  # same ID in gateway logs, AgentCore logs, the turn row and LangSmith
         try:
             out = _invoke_agentcore(payload)
             LAST.update(where="agentcore", ms=round((time.perf_counter() - t0) * 1000), error=None)

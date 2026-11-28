@@ -18,5 +18,7 @@ COPY data/setuhaul ${LAMBDA_TASK_ROOT}/data/setuhaul
 # Built React app (npm run build in web/ first; the Release workflow does it). Served by the gateway while CloudFront is off.
 COPY web/dist ${LAMBDA_TASK_ROOT}/web_dist
 # Train the two small models at build time (Lambda code is read-only at runtime; the .pkl files are git-ignored).
-RUN cd ${LAMBDA_TASK_ROOT} && mkdir -p results && python -m agent.langid --train && python -m models.eta_slip --train && rm -rf results
+RUN cd ${LAMBDA_TASK_ROOT} && RESULTS_DIR=/tmp/train-results python -m agent.langid --train && RESULTS_DIR=/tmp/train-results python -m models.eta_slip --train
+# Offline evidence (scenario run, race, replay, evals) shown as the reference on the Metrics page; read-only at runtime
+COPY results ${LAMBDA_TASK_ROOT}/results
 CMD ["gateway.lambda_handler.handler"]
