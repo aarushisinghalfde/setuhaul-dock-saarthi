@@ -5,27 +5,40 @@ Hindi, Hinglish or Punjabi and gets a dock slot that is never promised to two tr
 and words replies; a deterministic engine decides feasibility, holds and bookings; people handle what the brief
 reserves for people (safety, penalties, no-slot cases, contradictory data).
 
-> **Status (28 Nov 2026):** built and evaluated locally. **No cloud resource has been deployed.**
-> Phases land as one squash commit each, tagged `m0`, `m1`, `m2`, `m3`, `m4`, `m6`, `m8`.
+> **Status (28 Nov 2026):** runs locally (offline, one command) and live on AWS ap-south-1 (Lambda + API Gateway +
+> Cognito + AgentCore, Supabase Postgres). Every push to `main` is tested, built and deployed (`infra/README.md`).
 
-## Run it locally
+## Run it locally (for reviewers)
+
+**Option A: Docker, one command, no keys, no AWS** (Docker Desktop):
 ```bash
-python -m venv .venv && . .venv/bin/activate          # Python 3.12 (also tested on 3.13)
-pip install -r requirements-dev.txt
-cp .env.example .env                                   # dummy values; set LOCAL_JWT_SECRET (>= 32 bytes)
-python -m scripts.load_seed                            # SQLite at var/docksaarthi.db (snapshot + migrations + audit)
-pytest -q                                              # 126 tests incl. 10/50-way race + negative control
-python -m scenarios.run                                # must-show 1-7 -> results/scenario_run.json + transcript
-python -m evals.run                                    # 28-case golden set (4 languages) -> results/eval_report.json
-python -m scripts.evidence                             # integrity queries (must be empty)
-python -m scripts.replay                               # FCFS vs greedy vs CP-SAT -> results/replay.json
-uvicorn gateway.main:app --reload                      # API on :8000 (docs at /api/docs)
-cd web && npm install && npm run dev                   # UI on :5173 (driver /driver, staff /console)
-cd web && npm run dev:mock                             # UI demo mode, no backend
-docker compose up -d --build --wait                    # Postgres + Redis + gateway + scheduler + web
+docker compose up --build
 ```
-Demo logins are dummy local values: driver `DRV006` + its booking code (`trip_codes` table; the OTP is shown in
-local mode), staff `neha` / `anita` / `admin` with `LOCAL_STAFF_PASSWORD` (default `change-me-staff`).
+Open **http://localhost:3000/driver** (driver chat) and **http://localhost:3000/console** (staff console).
+`docker compose logs gateway` prints the demo logins: each driver ID with its booking code, and the staff accounts
+(`neha`, `rohit`, `anita`, `admin`; password `change-me-staff`). Every start reloads fresh demo data.
+The model is a deterministic offline stand-in (`LLM_FAKE=1`); to use the real one, copy `.env.example` to `.env`
+and set `LLM_FAKE=0` and `OPENROUTER_API_KEY`.
+
+**Option B: Python + Node, no Docker** (Python 3.12, Node 20):
+```bash
+python -m venv .venv && . .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+python -m scripts.load_seed                          # SQLite demo DB + prints the demo logins
+uvicorn gateway.main:app --reload                    # API on :8000 (docs at /api/docs)
+cd web && npm install && npm run dev                 # UI on :5173 (/driver, /console)
+```
+`cd web && npm run dev:mock` shows the UI with recorded engine output and no backend at all.
+
+**See the evidence** (each writes to `results/`):
+```bash
+pytest -q                          # 145 tests incl. a 50-way race on one slot + negative control
+python -m scripts.live_check       # dummy-data system check: normal day + stress day, 4 languages, edge cases
+python -m scenarios.run            # the brief's must-show scenarios 1-7 + transcript
+python -m evals.run                # golden set in 4 languages
+python -m scripts.evidence         # integrity queries (must all be empty)
+python -m scripts.replay           # FCFS vs greedy vs CP-SAT allocator comparison
+```
 
 ## What is where
 | Path | What |
@@ -42,12 +55,11 @@ local mode), staff `neha` / `anita` / `admin` with `LOCAL_STAFF_PASSWORD` (defau
 ## Verification status (honest)
 | Part | Status |
 |---|---|
-| Capacity engine, race proof, allocator, data audit, seed loader (SQLite) | **Verified**: pytest |
-| Agent offline (rules mode), i18n, PII recognizers, language ID, ETA-slip model, scenario run, golden set 28/28 | **Verified**: pytest + reports in `results/` |
-| Gateway service layer, auth, RBAC route coverage | **Verified**: pytest |
-| Web UI (demo mode) | **Verified**: esbuild bundle + 8/8 Playwright specs in Chromium. `tsc`/`vite build` not run here |
-| FastAPI/Mangum layer, LangGraph wiring, LLM calls (OpenRouter/Bedrock), Presidio, CP-SAT, Postgres path, Cognito triggers, AgentCore wrapper | **Written, unverified here** (packages/network unavailable in the build sandbox). Run `pytest` + `docker compose up` locally first |
-| Terraform + deploy scripts | **Written, not validated or applied** (no terraform binary here). CI runs `terraform validate` |
+| Capacity engine, race proof, allocator, data audit, agent (rules mode), i18n, PII, language ID, auth, RBAC | **Verified**: 145 pytest on Windows + CI |
+| Postgres path: seed, migrations, every console/driver read path, dummy-data check, 50-way race | **Verified** in CI on Postgres 16 |
+| AWS: Lambda gateway + web, API Gateway, Cognito sign-in (driver + staff), console, CI/CD | **Live** (28 Nov) |
+| AgentCore runtime, live LLM quality (Gemini vs Haiku), load test | **In progress** (see docs/PROGRESS.md) |
+| `docker compose up` after the 28 Nov simplification (no Redis/Presidio containers) | Written; run it once before the demo |
 
 ## Library versions
 Tested in the build sandbox (28 Nov 2026): Python 3.13 · numpy 2.5.3 · scikit-learn 1.9.1 · pydantic 2.13.5 ·

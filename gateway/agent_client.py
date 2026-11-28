@@ -29,7 +29,7 @@ def runtime_arn() -> str:
 
 def mode() -> str:
     m = os.environ.get("AGENT_MODE", "auto").lower()
-    if m == "inprocess" or not runtime_arn():
+    if m in ("inprocess", "local") or not runtime_arn():
         return "inprocess"
     return "agentcore"
 

@@ -1,33 +1,45 @@
-# Local stack (local-first rule): everything runs and is evaluated here before any cloud deploy.
-#   docker compose up -d --build --wait
+# Run the whole demo locally, offline, with one command (no API keys, no AWS):
+#     docker compose up --build
+# then open  http://localhost:3000/driver  (driver chat)  and  http://localhost:3000/console  (staff console).
+# The gateway prints the demo logins when it starts (docker compose logs gateway).
+# Optional: create .env from .env.example to change settings, e.g. LLM_FAKE=0 + OPENROUTER_API_KEY for the real model.
+x-app-env: &app-env
+  APP_ENV: local
+  AUTH_MODE: local
+  LOCAL_JWT_SECRET: local-demo-only-not-a-secret-0123456789abcdef
+  DATABASE_URL: postgresql://docksaarthi:docksaarthi@postgres:5432/docksaarthi
+  SCENARIO_CLOCK: pinned
+  SCENARIO_NOW: "2026-08-04T10:15:00+05:30"
+  LLM_FAKE: "1"
+  PRESIDIO_ENABLED: "0"
+  AGENT_MODE: inprocess
+  LANGSMITH_TRACING: "false"
+
 services:
   postgres:
-    image: postgres:17
+    image: postgres:16
     environment: {POSTGRES_USER: docksaarthi, POSTGRES_PASSWORD: docksaarthi, POSTGRES_DB: docksaarthi}
     ports: ["5432:5432"]
     healthcheck: {test: ["CMD-SHELL", "pg_isready -U docksaarthi"], interval: 3s, retries: 20}
-  redis:
-    image: redis:7
-    ports: ["6379:6379"]
-  presidio:
-    image: mcr.microsoft.com/presidio-analyzer:latest
-    ports: ["5002:3000"]
+
   gateway:
     build: .
-    command: sh -c "python -m scripts.load_seed && uvicorn gateway.main:app --host 0.0.0.0 --port 8000"
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://docksaarthi:docksaarthi@postgres:5432/docksaarthi
-      REDIS_URL: redis://redis:6379/0
+    # fresh demo data on every start (the brief's snapshot + DockSaarthi tables), then the API on :8000
+    command: sh -c "python -m scripts.load_seed --quiet && uvicorn gateway.main:app --host 0.0.0.0 --port 8000"
+    environment: *app-env
+    env_file: {path: .env, required: false}
     ports: ["8000:8000"]
-    depends_on: {postgres: {condition: service_healthy}, redis: {condition: service_started}}
+    depends_on: {postgres: {condition: service_healthy}}
+    healthcheck: {test: ["CMD-SHELL", "python -c \"import urllib.request;urllib.request.urlopen('http://localhost:8000/api/health')\""], interval: 5s, retries: 40}
+
   scheduler:
     build: .
-    command: python -m scripts.scheduler_loop     # 1-min sweep + contention tick (EventBridge locally)
-    env_file: .env
-    environment: {DATABASE_URL: "postgresql://docksaarthi:docksaarthi@postgres:5432/docksaarthi"}
-    depends_on: {gateway: {condition: service_started}}
+    command: python -m scripts.scheduler_loop     # 1-min hold expiry + contention tick (EventBridge in the cloud)
+    environment: *app-env
+    env_file: {path: .env, required: false}
+    depends_on: {gateway: {condition: service_healthy}}
+
   web:
     build: ./web
     ports: ["3000:80"]
-    depends_on: {gateway: {condition: service_started}}
+    depends_on: {gateway: {condition: service_healthy}}

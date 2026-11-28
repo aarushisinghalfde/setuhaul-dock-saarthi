@@ -212,13 +212,32 @@ def create_accounts(t) -> dict:
     return {"drivers": n, "staff": len(staff)}
 
 
+def demo_logins(db: DB) -> str:
+    """The local demo accounts (dummy passwords from env; booking codes from this database)."""
+    rows = db.query("""SELECT c.driver_id, c.shipment_id, c.code, s.current_status, s.priority_code
+                       FROM trip_codes c JOIN shipments s ON s.shipment_id = c.shipment_id
+                       WHERE c.revoked_at IS NULL AND s.current_status IN ('IN_TRANSIT', 'WAITING', 'ASSIGNED')
+                       ORDER BY c.driver_id, c.shipment_id""")
+    lines = ["", "Demo logins (local database)", "  Driver app  /driver : driver ID + booking code",
+             *[f"    {r['driver_id']}  {r['code']}   ({r['shipment_id']}, {r['current_status'].lower()}, "
+               f"{r['priority_code'].lower()})" for r in rows],
+             f"  Console /console : neha (coordinator, Jaipur), rohit (coordinator, Gurugram), anita (shift manager),"
+             f" admin  -  password {os.getenv('LOCAL_STAFF_PASSWORD', 'change-me-staff')}", ""]
+    return "\n".join(lines)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--reset", action="store_true", default=True)
     ap.add_argument("--now", default=None)
+    ap.add_argument("--quiet", action="store_true", help="print only the demo logins")
     a = ap.parse_args()
-    s = build(DB(), reset=a.reset, now=a.now)
-    print(json.dumps(s, indent=2))
+    db = DB()
+    s = build(db, reset=a.reset, now=a.now)
+    if not a.quiet:
+        print(json.dumps(s, indent=2))
+    if os.getenv("APP_ENV", "local") == "local":
+        print(demo_logins(db))
 
 
 if __name__ == "__main__":
