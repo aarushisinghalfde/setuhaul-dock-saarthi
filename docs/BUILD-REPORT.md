@@ -1,5 +1,15 @@
 # DockSaarthi build report
 
+> **As built (29 Nov 2026).** This document records the design as planned. Where the build differs, the current
+> truth is in [ARCHITECTURE.md](ARCHITECTURE.md) and the deviations table in [PROGRESS.md](PROGRESS.md):
+> - **Region and data:** AWS **ap-southeast-2 (Sydney)**, not ap-south-1; **Supabase Postgres**, not Neon; no Redis or
+>   Upstash (history and state live in Postgres).
+> - **Models:** **OpenRouter** Gemini 2.5 Flash (Claude Haiku backup); the Bedrock path stays in the code but was
+>   blocked on the accounts used.
+> - **Hosting:** the gateway Lambda serves the web app through API Gateway (CloudFront off); the agent runs on the
+>   **AgentCore Runtime**, with an in-process fallback.
+
+
 **As of:** Sat 28 Nov 2026, ~09:45 IST · **Deadline:** Sun 29 Nov 23:59 IST
 **State:** built and evaluated locally, one squash commit per phase (tags `m0`–`m8`). **Nothing is deployed** (user rule:
 build everything, stop before deploying resources). Every number below comes from a file in `results/`, produced by the

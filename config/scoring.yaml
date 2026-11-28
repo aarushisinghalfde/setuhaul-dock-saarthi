@@ -12,8 +12,8 @@ eta_confidence_buffer_min: {HIGH: 0, MEDIUM: 15, LOW: 30}
 max_options: 3
 priority_rank: {CRITICAL: 0, HIGH: 1, NORMAL: 2, LOW: 3}
 long_load_min: 60          # unload minutes above which a load is "long"
-# Consignee commitment (brief p.9): a CRITICAL/HIGH load starting later than its original appointment
+# Consignee commitment (brief p.9): any load starting later than its original appointment
 # start + this window needs coordinator approval (tier 2).
-commitment_window_min: {CRITICAL: 120, HIGH: 180}
+commitment_window_min: {CRITICAL: 120, HIGH: 180, NORMAL: 240, LOW: 360}
 # A normal load may take a lane slot only if no long load that still needs a slot could use it.
 lane_guard_horizon_min: 90

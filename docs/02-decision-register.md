@@ -185,3 +185,8 @@ Each row gives the **answer**, the **reason** and the **evidence** the brief ask
   - **Declined, or no answer before the timeout** → the hold is released, **nothing is booked**, and the driver is asked to **choose another slot** from fresh compatible options. The system never books the specialised slot by default, and never moves the driver to a slot they did not pick.
   - A matching (reefer/heavy) load that later needs the dock keeps priority, through a coordinator-approved bump.
   - **Until the operator switches the rule on**, normal loads see and book standard-dock slots only.
+
+## Policy note: lateness thresholds and swaps
+- A slot starting more than **120 / 180 / 240 / 360 min** after the original appointment (CRITICAL / HIGH / NORMAL / LOW, `config/scoring.yaml`) needs coordinator approval (tier 2). Timeout → tier-3 ticket, so a person contacts the driver. The slot is never booked silently.
+- **Recommended next (not built):** tell the consignee proactively when a delivery will slip past its commitment, and attach detention/penalty facts to the ticket (money stays with people, brief p.9).
+- **Swaps:** a coordinator proposes swapping two confirmed bookings at one facility. The engine checks both trucks fit the other's dock and time; the swap is atomic and happens only on approval.

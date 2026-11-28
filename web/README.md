@@ -7,7 +7,7 @@ React 19 + Vite + TypeScript. No router library (path matching): `/driver` (defa
 | `npm install` | install (generates `package-lock.json`) |
 | `npm run dev` | dev server on :5173, `/api` proxied to the gateway on :8000 |
 | `npm run dev:mock` | **demo mode**: no backend; replays responses recorded from the real engine (`src/mock/fixtures.json`) |
-| `npm run build` | `tsc --noEmit` + production build to `dist/` (S3 + CloudFront in the cloud) |
+| `npm run build` | `tsc --noEmit` + production build to `dist/` (served by the gateway Lambda in the cloud; S3 + CloudFront optional) |
 | `npm run test:e2e` | Playwright: driver flow on a Pixel 5 viewport, console on desktop, against demo mode |
 
 **Demo logins (mock and local backend):** driver `DRV006` + booking code from `fixtures.json` (`driver.booking_code`), OTP shown on screen

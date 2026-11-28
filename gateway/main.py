@@ -357,6 +357,12 @@ def c_eta(body: dict = Body(...), key: str | None = IK, c: dict = Depends(guard(
                                                                       body.get("source", "OPS_OVERRIDE"), body.get("reason", "")))
 
 
+@app.post("/api/console/swaps")
+def c_swap(body: dict = Body(...), key: str | None = IK, c: dict = Depends(guard("POST /api/console/swaps"))):
+    return idempotent(f"swap:{key}", key, lambda: service.propose_swap(db(), c, body["shipment_a"], body["shipment_b"],
+                                                                     body.get("why", "")))
+
+
 @app.post("/api/console/dock-events")
 def c_dock_event(body: dict = Body(...), key: str | None = IK, c: dict = Depends(guard("POST /api/console/dock-events"))):
     return idempotent(f"dockevt:{key}", key, lambda: service.dock_event(db(), c, body["dock_id"], body["event_type"],

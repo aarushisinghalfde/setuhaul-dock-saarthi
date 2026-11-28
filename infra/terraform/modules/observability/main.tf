@@ -208,3 +208,51 @@ resource "aws_cloudwatch_metric_alarm" "escalation_spike" {
   alarm_actions       = [aws_sns_topic.alarms.arn]
   ok_actions          = [aws_sns_topic.alarms.arn]
 }
+
+# ---------------------------------------------------------------------------------------------- dashboard + turn alarm
+# Per-turn metrics come from Embedded Metric Format lines (agent/turnlog.py::emit_metrics), namespace DockSaarthi.
+data "aws_region" "dash" {}
+
+resource "aws_cloudwatch_dashboard" "ops" {
+  dashboard_name = "${var.name}-ops"
+  dashboard_body = jsonencode({
+    widgets = [
+      { type = "metric", x = 0, y = 0, width = 12, height = 6, properties = {
+        title = "Turn time p50 / p95 (ms)", region = data.aws_region.dash.name, view = "timeSeries", period = 300,
+        metrics = [["DockSaarthi", "TurnMs", "Host", "lambda", { stat = "p50", label = "p50 in-process" }],
+          ["...", { stat = "p95", label = "p95 in-process" }],
+          ["DockSaarthi", "TurnMs", "Host", "agentcore", { stat = "p50", label = "p50 AgentCore" }],
+          ["...", { stat = "p95", label = "p95 AgentCore" }]] } },
+      { type = "metric", x = 12, y = 0, width = 12, height = 6, properties = {
+        title = "Turns, tier-3 hand-offs, model errors", region = data.aws_region.dash.name, view = "timeSeries", period = 300, stat = "Sum",
+        metrics = [["DockSaarthi", "Turns", "Host", "lambda"], ["DockSaarthi", "Turns", "Host", "agentcore"],
+          ["DockSaarthi", "Tier3", "Host", "lambda"], ["DockSaarthi", "Tier3", "Host", "agentcore"],
+          ["DockSaarthi", "ModelErrors", "Host", "lambda"], ["DockSaarthi", "ModelErrors", "Host", "agentcore"]] } },
+      { type = "metric", x = 0, y = 6, width = 12, height = 6, properties = {
+        title = "Model cost (USD) and tokens", region = data.aws_region.dash.name, view = "timeSeries", period = 3600, stat = "Sum",
+        metrics = [["DockSaarthi", "CostUSD", "Host", "lambda"], ["DockSaarthi", "CostUSD", "Host", "agentcore"],
+          ["DockSaarthi", "InputTokens", "Host", "lambda", { yAxis = "right" }], ["DockSaarthi", "OutputTokens", "Host", "lambda", { yAxis = "right" }]] } },
+      { type = "metric", x = 12, y = 6, width = 12, height = 6, properties = {
+        title = "Gateway Lambda errors and duration", region = data.aws_region.dash.name, view = "timeSeries", period = 300,
+        metrics = [["AWS/Lambda", "Errors", "FunctionName", var.gateway_function_name, { stat = "Sum" }],
+          ["AWS/Lambda", "Duration", "FunctionName", var.gateway_function_name, { stat = "p95", yAxis = "right" }]] } }
+    ]
+  })
+}
+
+resource "aws_cloudwatch_metric_alarm" "turn_p95_slow" {
+  alarm_name          = "${var.name}-turn-p95-over-10s"
+  alarm_description   = "Driver turn p95 above 10 s for 15 minutes (brief target: a usable answer in seconds)."
+  namespace           = "DockSaarthi"
+  metric_name         = "TurnMs"
+  dimensions          = { Host = "lambda" }
+  extended_statistic  = "p95"
+  period              = 300
+  evaluation_periods  = 3
+  threshold           = 10000
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
+}
+
+output "dashboard_name" { value = aws_cloudwatch_dashboard.ops.dashboard_name }

@@ -57,6 +57,14 @@ ready hand-off record.
 - **Our own small models:** a language-ID classifier (95.3% on held-out data) and an ETA-slip risk model
   (AUC 0.726 vs 0.593 baseline), used only to add a safety buffer.
 - **Runtime model switching.** Model order and canaries are flags that staff can change without a deploy.
+- **Trace linking.** Every turn in the console links to its LangSmith run and its CloudWatch logs. One request ID is
+  carried from the gateway into AgentCore, the turn record and LangSmith.
+- **Lateness thresholds for every priority.** A slot more than 120 / 180 / 240 / 360 min (CRITICAL / HIGH / NORMAL /
+  LOW) after the original appointment needs coordinator approval. It is never booked silently.
+- **Coordinator swaps.** In Approvals, propose swapping two confirmed bookings (e.g. a CRITICAL load into a NORMAL
+  load's earlier slot). The engine checks both fit, and the swap is atomic and happens only on approval.
+- **CloudWatch ops dashboard.** Per-turn metrics (latency, tier-3 hand-offs, model errors, cost, tokens) are
+  written as embedded metrics, with a p95 > 10 s alarm.
 
 ### Measured on the live pilot
 | Measure | Result |
@@ -73,14 +81,11 @@ ready hand-off record.
   **OpenRouter (Gemini 2.5 Flash, with Claude Haiku as backup)**. The Bedrock path stays in the code: the Bedrock
   models are in `config/models.yaml`, and the client in `agent/models.py` uses botocore. Switching back is a config
   or runtime-flag change once access is granted.
-- **AgentCore.** The agent runs **in-process in the gateway Lambda** today. The AgentCore pieces are built and
-  ready but not yet live:
-  - the runtime entry (`runtime.py`);
-  - the IAM role and artifact bucket (Terraform `modules/agentcore`);
-  - the packaging and deploy script (`scripts/deploy_agentcore.py`);
-  - a CI job behind the `AGENTCORE_ENABLED` flag.
-  The gateway switches with `AGENT_MODE=agentcore` and falls back to in-process if the runtime fails. OpenRouter
-  works from AgentCore too.
+- **AgentCore.** Since 29 Nov the gateway routes driver turns to the **AgentCore Runtime** (`docksaarthi_agent`,
+  `AGENT_MODE=agentcore`). The entry point is `runtime.py`, deployed by CI (`scripts/deploy_agentcore.py`), with
+  Terraform for the role and bucket. If AgentCore fails, the gateway runs the same agent code in-process, so the
+  driver always gets an answer. OpenRouter is called from inside AgentCore. Step-level traces are in LangSmith and the
+  console, not in AgentCore's OpenTelemetry view (not instrumented).
 - **CloudFront** was waiting on account verification, so API Gateway serves both the app and the API.
   `enable_cloudfront` turns CloudFront on later.
 
@@ -109,7 +114,7 @@ You need **either** Docker Desktop **or** Python 3.12 + Node 20. No AWS account 
 ```bash
 git clone https://github.com/aarushisinghalfde/setuhaul-dock-saarthi.git
 cd setuhaul-dock-saarthi
-docker compose up --build
+docker compose up --build              # older Docker: docker-compose up --build
 ```
 - Open **http://localhost:3000/driver** and **http://localhost:3000/console**.
 - `docker compose logs gateway` prints the demo logins: driver IDs with their booking codes, plus the staff
@@ -176,6 +181,7 @@ python -m evals.run                # golden sets in 4 languages; --compare compa
 | LangSmith traces (project `docksaarthi`, sign-in needed) | https://smith.langchain.com/o/9d205431-5282-478c-abbf-514429bf431f/a/docksaarthi |
 | Status, evidence, open items | [docs/PROGRESS.md](docs/PROGRESS.md) · [docs/BUILD-REPORT.md](docs/BUILD-REPORT.md) |
 | Cloud deployment | [infra/README.md](infra/README.md) |
+| Manual QA cases and demo script | [docs/QA-TEST-CASES.md](docs/QA-TEST-CASES.md) · [docs/DEMO-SCRIPT.md](docs/DEMO-SCRIPT.md) |
 
 ## Library versions
 Python 3.12 (CI) / 3.13 · FastAPI · LangGraph · OR-Tools (CP-SAT) · Presidio + spaCy `en_core_web_sm` ·

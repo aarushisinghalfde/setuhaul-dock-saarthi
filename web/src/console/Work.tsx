@@ -22,6 +22,7 @@ export function Approvals({ role }: { role: Role }) {
   return (
     <div className="grid">
       <ErrorNote error={err} />
+      <ProposeSwap onDone={load} />
       {!open.length && <Note>No approvals waiting. Tier-2 requests (after 21:00, swaps, customer commitments) appear here.</Note>}
       {open.map(a => (
         <Card key={a.approval_id} title={<>{a.summary}</>} right={<span className="chip t2">{a.kind} · until {hhmm(a.expires_at)}</span>}>
@@ -77,6 +78,37 @@ export function Alerts() {
         { h: 'Code', c: r => <span className="small">{r.code}</span> }, { h: 'What we found', c: r => r.detail },
         { h: 'How it is guarded', c: r => <span className="small muted">{r.action}</span> },
         { h: '', c: r => r.status === 'OPEN' ? <button onClick={() => post(`/api/console/alerts/${r.id}/ack`).then(load)}>Ack</button> : <span className="small muted">acked</span> }]} />
+    </Card>
+  )
+}
+
+
+// Propose a swap of two confirmed bookings (e.g. a CRITICAL load into a NORMAL load's earlier slot). The engine checks
+// both trucks fit the other's dock and time; nothing moves until the approval below is granted.
+function ProposeSwap({ onDone }: { onDone: () => void }) {
+  const [a, setA] = useState('')
+  const [b, setB] = useState('')
+  const [why, setWhy] = useState('')
+  const [msg, setMsg] = useState<string | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const submit = async () => {
+    setErr(null); setMsg(null)
+    try {
+      const r = await post<any>('/api/console/swaps', { shipment_a: a.trim().toUpperCase(), shipment_b: b.trim().toUpperCase(), why })
+      setMsg(`${r.summary}: waiting for approval below.`); setA(''); setB(''); setWhy(''); onDone()
+    } catch (e) { setErr((e as ApiError).detail) }
+  }
+  return (
+    <Card title="Propose a swap" right={<span className="small muted">two confirmed bookings, same facility</span>}>
+      <ErrorNote error={err} />
+      {msg && <Note>{msg}</Note>}
+      <div className="row" style={{ gap: '.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <div><label htmlFor="sw-a">Trip A</label><input id="sw-a" placeholder="SHP1014" value={a} onChange={e => setA(e.target.value)} /></div>
+        <div><label htmlFor="sw-b">Trip B</label><input id="sw-b" placeholder="SHP1013" value={b} onChange={e => setB(e.target.value)} /></div>
+        <div style={{ flex: 1, minWidth: 220 }}><label htmlFor="sw-why">Reason</label>
+          <input id="sw-why" placeholder="CRITICAL load needs the earlier slot" value={why} onChange={e => setWhy(e.target.value)} /></div>
+        <button className="primary" disabled={!a || !b || !why.trim()} onClick={submit}>Propose swap</button>
+      </div>
     </Card>
   )
 }

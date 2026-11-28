@@ -1,5 +1,15 @@
 # Architecture Decision Records (compact; one section per ADR)
 
+> **As built (29 Nov 2026).** This document records the design as planned. Where the build differs, the current
+> truth is in [ARCHITECTURE.md](../ARCHITECTURE.md) and the deviations table in [PROGRESS.md](../PROGRESS.md):
+> - **Region and data:** AWS **ap-southeast-2 (Sydney)**, not ap-south-1; **Supabase Postgres**, not Neon; no Redis or
+>   Upstash (history and state live in Postgres).
+> - **Models:** **OpenRouter** Gemini 2.5 Flash (Claude Haiku backup); the Bedrock path stays in the code but was
+>   blocked on the accounts used.
+> - **Hosting:** the gateway Lambda serves the web app through API Gateway (CloudFront off); the agent runs on the
+>   **AgentCore Runtime**, with an in-process fallback.
+
+
 Format: Context · Options · Decision · Justification · Trade-offs · Consequences. Status: **Accepted (pending final approval gate)** unless noted.
 
 ## ADR-001: The LLM never allocates; the deterministic capacity engine decides
@@ -145,3 +155,20 @@ Format: Context · Options · Decision · Justification · Trade-offs · Consequ
     - pass its role to AgentCore only;
     - write the one SSM parameter.
 - **Trade-off:** one extra network hop per turn, which the latency gate watches. A broken agent release never takes chat down.
+
+
+## ADR-023: As-built hosting and providers (29 Nov 2026)
+- **Context:**
+  - Bedrock model access was blocked on both AWS accounts (account verification; then a use-case form and quota);
+  - the verified account is region-locked to Sydney by organisation policy;
+  - CloudFront awaited account verification.
+- **Decision:**
+  - deploy everything in **ap-southeast-2**;
+  - **Supabase Postgres** (Sydney); **OpenRouter** (Gemini 2.5 Flash primary, Claude Haiku backup);
+  - the gateway serves the SPA through API Gateway;
+  - the agent runs on the **AgentCore Runtime** (`AGENT_MODE=agentcore`) with an in-process fallback;
+  - Terraform from the laptop, code from CI (OIDC).
+- **Consequences:**
+  - model and host are config switches (`config/models.yaml`, runtime flags, `AGENT_MODE`, `enable_cloudfront`), so
+    Bedrock and CloudFront can be switched on without code changes once access is granted;
+  - no Redis: conversation state and history live in Postgres.

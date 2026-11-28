@@ -39,6 +39,7 @@ routes:
   "POST /api/console/assist/{ticket_id}/explain":   {roles: [coordinator, shift_manager, admin], scope: facility}
   "POST /api/console/assist/{ticket_id}/book":      {roles: [coordinator, shift_manager, admin], scope: facility}
   "POST /api/console/eta-override":           {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/swaps":                  {roles: [coordinator, shift_manager, admin], scope: facility}
   "POST /api/console/dock-events":            {roles: [shift_manager, admin], scope: facility}
   "GET /api/console/alerts":                  {roles: [coordinator, shift_manager, admin], scope: facility}
   "POST /api/console/alerts/{alert_id}/ack":  {roles: [coordinator, shift_manager, admin], scope: facility}

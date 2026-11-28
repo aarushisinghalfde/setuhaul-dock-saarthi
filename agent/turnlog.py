@@ -76,6 +76,7 @@ def record(state: dict, run=None) -> str | None:
         "langsmith_run_id": str(getattr(run, "id", "")) or None if run is not None else None,
         "text_masked": state.get("text_masked"), "reply_text": state.get("reply_text"),
     }
+    emit_metrics(row, state)
     if run is not None:
         with contextlib.suppress(Exception):
             run.end(outputs={"text_masked": row["text_masked"], "branch": row["branch"], "tier": row["tier"],
@@ -94,3 +95,29 @@ def record(state: dict, run=None) -> str | None:
     except Exception as e:  # noqa: BLE001 - tracing never breaks a turn
         log.warning("turn not recorded", extra={"error": type(e).__name__})
         return None
+
+
+def emit_metrics(row: dict, state: dict) -> None:
+    """One CloudWatch Embedded Metric Format line per turn (stdout -> CloudWatch turns it into metrics, no API calls).
+    Namespace DockSaarthi; dimensions keep cardinality low (host + branch). Never includes driver text."""
+    if os.environ.get("EMF_METRICS", "1") != "1" or not os.environ.get("AWS_REGION"):
+        return
+    with contextlib.suppress(Exception):
+        import time as _t
+
+        host = "agentcore" if os.environ.get("AGENTCORE_RUNTIME") or not os.environ.get("AWS_LAMBDA_FUNCTION_NAME") else "lambda"
+        calls = state.get("llm_calls") or []
+        doc = {
+            "_aws": {"Timestamp": int(_t.time() * 1000), "CloudWatchMetrics": [{
+                "Namespace": "DockSaarthi", "Dimensions": [["Host"], ["Host", "Branch"]],
+                "Metrics": [{"Name": "TurnMs", "Unit": "Milliseconds"}, {"Name": "Turns", "Unit": "Count"},
+                            {"Name": "Tier3", "Unit": "Count"}, {"Name": "ModelErrors", "Unit": "Count"},
+                            {"Name": "CostUSD", "Unit": "None"}, {"Name": "InputTokens", "Unit": "Count"},
+                            {"Name": "OutputTokens", "Unit": "Count"}]}]},
+            "Host": host, "Branch": row.get("branch") or "unknown",
+            "TurnMs": float(row.get("turn_ms") or 0), "Turns": 1, "Tier3": 1 if (row.get("tier") or 0) >= 3 else 0,
+            "ModelErrors": sum(1 for c in calls if not c.get("ok", True)), "CostUSD": float(row.get("cost_usd") or 0),
+            "InputTokens": int(row.get("input_tokens") or 0), "OutputTokens": int(row.get("output_tokens") or 0),
+            "request_id": row.get("request_id"),
+        }
+        print(json.dumps(doc), flush=True)

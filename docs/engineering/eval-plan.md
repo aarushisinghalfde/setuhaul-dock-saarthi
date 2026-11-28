@@ -1,5 +1,15 @@
 # DockSaarthi: Evaluation and PII Plan (living)
 
+> **As built (29 Nov 2026).** This document records the design as planned. Where the build differs, the current
+> truth is in [ARCHITECTURE.md](../ARCHITECTURE.md) and the deviations table in [PROGRESS.md](../PROGRESS.md):
+> - **Region and data:** AWS **ap-southeast-2 (Sydney)**, not ap-south-1; **Supabase Postgres**, not Neon; no Redis or
+>   Upstash (history and state live in Postgres).
+> - **Models:** **OpenRouter** Gemini 2.5 Flash (Claude Haiku backup); the Bedrock path stays in the code but was
+>   blocked on the accounts used.
+> - **Hosting:** the gateway Lambda serves the web app through API Gateway (CloudFront off); the agent runs on the
+>   **AgentCore Runtime**, with an in-process fallback.
+
+
 Updated 27 Nov 2026 19:20 IST. Method: **evals start from real failures**, and gates are numeric. Everything is first evaluated **locally**; nothing moves on until the gates pass.
 
 ## 1. Layers (what proves what)

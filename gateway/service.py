@@ -548,6 +548,30 @@ def assist_book(db: DB, c: dict, ticket_id: str, offer_id: str, override_reason:
 
 
 # ------------------------------------------------------------------------------------------- ops controls
+def propose_swap(db: DB, c: dict, shipment_a: str, shipment_b: str, why: str) -> dict:
+    """Coordinator proposes swapping two confirmed bookings at their facility (e.g. a CRITICAL load into a NORMAL
+    load's earlier slot). The engine checks both trucks fit the other's dock and time; the swap itself happens only
+    when an approval is granted (tier 2, atomic)."""
+    if shipment_a == shipment_b:
+        raise engine.EngineError("pick two different trips")
+    if not (why or "").strip():
+        raise engine.EngineError("a reason is required for a swap")
+    appts = []
+    for sid in (shipment_a, shipment_b):
+        r = db.query("""SELECT a.appointment_id, s.destination_facility_id AS f FROM appointments a
+                        JOIN shipments s ON s.shipment_id = a.shipment_id
+                        WHERE a.shipment_id = :s AND a.is_current = 1 AND a.appointment_status IN ('CONFIRMED', 'PENDING_CONFIRMATION')""",
+                     {"s": sid})
+        if not r:
+            raise engine.NotFound(f"{sid} has no current booking")
+        _facs(db, c, r[0]["f"])
+        appts.append(r[0])
+    if appts[0]["f"] != appts[1]["f"]:
+        raise engine.EngineError("both trips must be at the same facility")
+    return engine.request_swap(db, appts[0]["appointment_id"], appts[1]["appointment_id"], c.get("username") or "staff",
+                               now_of(db), why.strip()[:300])
+
+
 def eta_override(db: DB, c: dict, shipment_id: str, eta: str, source: str, reason: str, confidence: str = "HIGH") -> dict:
     src = {"OPS_OVERRIDE": "OPERATIONS_OVERRIDE"}.get(source, source)
     if src not in ("OPERATIONS_OVERRIDE", "WAREHOUSE_ESTIMATE"):
