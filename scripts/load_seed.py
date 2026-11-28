@@ -1,0 +1,204 @@
+"""Build the working database from the supplied SetuHaul snapshot (unchanged) + DockSaarthi migrations.
+
+Steps: seed SQL → migrations → scenario clock → facility config → D4 lane regrid → claims for the seed's
+active bookings (overruns spill into the next slot or raise a conflict alert) → trip codes (seed 42) →
+driver/staff accounts (local dev passwords from env, hashed) → data audit.
+
+    python -m scripts.load_seed            # SQLite at var/docksaarthi.db (DATABASE_URL overrides)
+    python -m scripts.load_seed --reset    # drop and rebuild
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import random
+import re
+import secrets
+from pathlib import Path
+
+from capacity import alerts, repo
+from capacity.engine import _claim
+from common.clock import add_minutes
+from common.db import DB, IntegrityError
+from common.logs import get_logger
+from common.settings import ROOT, get_settings
+
+log = get_logger("load_seed")
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L look-alikes
+LANE_DOCK = "DOCK-JAI-D4"
+PREFERRED_LANG = {"DRV005": "pa", "DRV011": "hi", "DRV013": "hi", "DRV014": "hi-Latn", "DRV006": "hi-Latn",
+                  "DRV003": "hi", "DRV008": "hi", "DRV015": "hi-Latn", "DRV012": "en", "DRV007": "en"}
+
+
+def hash_password(pw: str, salt: bytes | None = None) -> str:
+    salt = salt or secrets.token_bytes(16)
+    dk = hashlib.scrypt(pw.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
+    return f"scrypt${salt.hex()}${dk.hex()}"
+
+
+def verify_password(pw: str, stored: str | None) -> bool:
+    if not stored or not stored.startswith("scrypt$"):
+        return False
+    _, salt, dk = stored.split("$")
+    return secrets.compare_digest(hash_password(pw, bytes.fromhex(salt)).split("$")[2], dk)
+
+
+def _pg_dialect(sql: str) -> str:
+    """The snapshot is SQLite SQL; these edits make it load on Postgres (verified only on SQLite here)."""
+    sql = sql.replace("BEGIN TRANSACTION;", "BEGIN;")
+    sql = re.sub(r"PRAGMA[^;]*;", "", sql)
+    return sql
+
+
+def build(db: DB, reset: bool = False, now: str | None = None) -> dict:
+    st = get_settings()
+    now = now or st.scenario_now
+    if reset and db.kind == "sqlite":
+        path = Path(db.url.split("sqlite:///", 1)[1])
+        for suffix in ("", "-wal", "-shm"):
+            Path(str(path) + suffix).unlink(missing_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
+    seed = (st.data_dir / "setuhaul_schema_and_seed.sql").read_text(encoding="utf-8")
+    # the snapshot is a .dump (INSERTs interleaved with CREATEs), so load it with FK checks off, then verify
+    db.executescript("PRAGMA foreign_keys = OFF;\n" + seed if db.kind == "sqlite" else _pg_dialect(seed))
+    if db.kind == "sqlite":
+        bad = db.query("PRAGMA foreign_key_check")
+        if bad:
+            raise RuntimeError(f"seed has foreign-key violations: {bad[:5]}")
+    for mig in sorted((ROOT / "db" / "migrations").glob("*.sql")):
+        db.executescript(mig.read_text(encoding="utf-8"))
+    summary: dict = {}
+    with db.tx() as t:
+        t.run("INSERT INTO scenario_clock (id, mode, pinned_at, offset_s) VALUES (1, 'pinned', :p, 0)", {"p": now})
+        for f in t.all("SELECT facility_id FROM facilities"):
+            t.run("INSERT INTO facility_config (facility_id, lane_dock_id) VALUES (:f, :lane)",
+                  {"f": f["facility_id"], "lane": LANE_DOCK if f["facility_id"] == "FAC-JAI-01" else None})
+        summary["regrid"] = regrid_lane(t, now)
+        summary["claims"] = claim_seed_bookings(t, now)
+        summary["trip_codes"] = issue_trip_codes(t, now)
+        summary["accounts"] = create_accounts(t)
+        summary["alerts"] = len(alerts.run_audit(t, now))
+        t.run("INSERT INTO settings_flags (name, value) VALUES ('killswitch', 'off')")
+    log.info("seed loaded", extra={"summary": summary})
+    return summary
+
+
+def regrid_lane(t, now: str) -> dict:
+    """D4 becomes the long-load lane (ADR-014): from 12:00, a 30-min buffer slot (absorbs the seed's SHP1009 overrun
+    without wasting a lane slot), then 90-min slots 12:30–21:30. The old 60-min slots are CLOSED, not deleted."""
+    old = t.all("""SELECT slot_id FROM appointment_slots WHERE dock_id = :d AND slot_start_ts >= :from
+                   AND slot_status = 'OPEN'""", {"d": LANE_DOCK, "from": repo.day_time(now, "12:00")})
+    live = t.all(f"""SELECT a.slot_id FROM appointments a WHERE a.appointment_status IN {repo.ACTIVE_APPT!r}
+                     AND a.slot_id IN (SELECT slot_id FROM appointment_slots WHERE dock_id = :d
+                     AND slot_start_ts >= :from)""", {"d": LANE_DOCK, "from": repo.day_time(now, "12:00")})
+    if live:
+        raise RuntimeError(f"lane regrid would orphan live bookings: {live}")
+    for r in old:
+        t.run("UPDATE appointment_slots SET slot_status = 'CLOSED', block_reason = :r WHERE slot_id = :s",
+              {"s": r["slot_id"], "r": "Regridded: D4 long-load lane (DockSaarthi ADR-014)"})
+    starts = [("12:00", 30)] + [(None, 90)] * 6
+    t0 = repo.day_time(now, "12:00")
+    created = []
+    for i, (_, length) in enumerate(starts, start=1):
+        sid = f"SLOT-JAI-D4L-{i:02d}"
+        end = add_minutes(t0, length)
+        t.run("""INSERT INTO appointment_slots (slot_id, facility_id, dock_id, slot_start_ts, slot_end_ts, slot_status,
+                 block_reason, created_at) VALUES (:s, 'FAC-JAI-01', :d, :a, :b, 'OPEN', NULL, :now)""",
+              {"s": sid, "d": LANE_DOCK, "a": t0, "b": end, "now": now})
+        created.append((sid, t0[11:16], end[11:16]))
+        t0 = end
+    return {"closed": len(old), "created": created}
+
+
+def claim_seed_bookings(t, now: str) -> dict:
+    """Claims for every active seed booking. If unload + changeover overruns the slot, also claim the next slot
+    on that dock (CONSECUTIVE); if that slot is taken, raise OVERRUN_CONFLICT (legacy conflict on the Gantt)."""
+    rows = t.all(f"""SELECT a.appointment_id, a.shipment_id, a.slot_id, sl.dock_id, sl.slot_start_ts, sl.slot_end_ts,
+                            s.expected_unload_min, s.destination_facility_id AS fac
+                     FROM appointments a JOIN appointment_slots sl ON sl.slot_id = a.slot_id
+                     JOIN shipments s ON s.shipment_id = a.shipment_id
+                     WHERE a.is_current = 1 AND a.appointment_status IN {repo.ACTIVE_APPT!r}
+                     ORDER BY sl.slot_start_ts""")
+    plan = []
+    for r in rows:
+        fac = repo.facility(t, r["fac"])
+        start = r["slot_start_ts"]
+        tail = add_minutes(start, int(r["expected_unload_min"]) + int(fac["changeover_min"]))
+        plan.append((r, start, tail))
+        _claim(t, [r["slot_id"]], "APPOINTMENT", r["appointment_id"], r["shipment_id"], start, tail, now)
+    spill, conflicts = 0, []
+    for r, start, tail in plan:
+        unload_end = add_minutes(start, int(r["expected_unload_min"]))
+        if unload_end <= r["slot_end_ts"]:
+            continue  # only the changeover spills: later starts on this dock are pushed past the tail (no claim)
+        nxt = t.one("""SELECT slot_id, slot_status, slot_start_ts FROM appointment_slots
+                       WHERE dock_id = :d AND slot_start_ts = :e""", {"d": r["dock_id"], "e": r["slot_end_ts"]})
+        if nxt and nxt["slot_status"] == "OPEN":
+            try:
+                _claim(t, [nxt["slot_id"]], "APPOINTMENT", r["appointment_id"], r["shipment_id"], start, tail, now)
+                t.run("UPDATE slot_claims SET claim_kind = 'CONSECUTIVE' WHERE holder_id = :h",
+                      {"h": r["appointment_id"]})
+                spill += 1
+                continue
+            except IntegrityError:
+                pass
+        conflicts.append(r["appointment_id"])
+        ent = json.dumps([r["appointment_id"], nxt["slot_id"] if nxt else None])
+        t.run("""INSERT INTO data_alerts (alert_id, code, severity, facility_id, entities, detail, action, status, detected_at)
+                 VALUES (:id, 'OVERRUN_CONFLICT', 'HIGH', :f, :e, :d, :a, 'OPEN', :now)""",
+              {"id": f"DAL-OVR-{r['appointment_id']}", "f": r["fac"], "e": ent,
+               "d": f"{r['shipment_id']} unload runs to {unload_end[11:16]} into a slot that is already booked or blocked",
+               "a": "The next truck on this dock starts after the overrun tail; shown as a legacy conflict.",
+               "now": now})
+    return {"claimed": len(plan), "spill_claimed": spill, "conflicts": conflicts}
+
+
+def issue_trip_codes(t, now: str) -> int:
+    rng = random.Random(42)
+    n = 0
+    for s in t.all("SELECT shipment_id, order_reference, driver_id, current_status FROM shipments ORDER BY shipment_id"):
+        code = "".join(rng.choice(CODE_ALPHABET) for _ in range(6))
+        revoked = now if s["current_status"] in repo.TERMINAL_SHIPMENT else None
+        t.run("""INSERT INTO trip_codes (code, shipment_id, order_reference, driver_id, issued_at, revoked_at)
+                 VALUES (:c, :s, :o, :d, :now, :rev)""",
+              {"c": code, "s": s["shipment_id"], "o": s["order_reference"], "d": s["driver_id"], "now": now,
+               "rev": revoked})
+        n += 1
+    return n
+
+
+def create_accounts(t) -> dict:
+    """Local/demo accounts. Passwords come from env (dummy defaults); only hashes are stored, never committed."""
+    drv_pw = os.getenv("LOCAL_DRIVER_PASSWORD", "change-me-driver")
+    staff_pw = os.getenv("LOCAL_STAFF_PASSWORD", "change-me-staff")
+    drv_hash, staff_hash = hash_password(drv_pw), hash_password(staff_pw)
+    n = 0
+    for d in t.all("SELECT driver_id, phone FROM drivers"):
+        t.run("""INSERT INTO driver_accounts (driver_id, phone, preferred_lang, password_hash)
+                 VALUES (:d, :p, :l, :h)""",
+              {"d": d["driver_id"], "p": d["phone"], "l": PREFERRED_LANG.get(d["driver_id"], "en"), "h": drv_hash})
+        n += 1
+    staff = [("neha", "CON001", "Neha Bansal", "coordinator", ["FAC-JAI-01"], "+91-141-5001101"),
+             ("anita", "CON003", "Anita Joshi", "shift_manager", ["FAC-JAI-01"], "+91-141-5001103"),
+             ("rohit", "CON004", "Rohit Arora", "coordinator", ["FAC-GGN-01"], "+91-124-5001201"),
+             ("admin", None, "DockSaarthi Admin", "admin", ["*"], None)]
+    for u, cid, name, role, facs, phone in staff:
+        t.run("""INSERT INTO staff_accounts (username, contact_id, display_name, role, facility_ids, phone, password_hash)
+                 VALUES (:u, :c, :n, :r, :f, :p, :h)""",
+              {"u": u, "c": cid, "n": name, "r": role, "f": json.dumps(facs), "p": phone, "h": staff_hash})
+    return {"drivers": n, "staff": len(staff)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--reset", action="store_true", default=True)
+    ap.add_argument("--now", default=None)
+    a = ap.parse_args()
+    s = build(DB(), reset=a.reset, now=a.now)
+    print(json.dumps(s, indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,14 @@
+# Per-facility settings (LLD §2 facility_config). Changeover measured from facility_checkins:
+# dock-in -> unload start 3-5 min, unload end -> gate-out 8 min => 8-13 min turnover (docs/requirements/brief-conformance.md).
+defaults:
+  changeover_min: 10
+  gate_to_dock_min: 10
+  driver_hold_s: 180
+  system_hold_s: 600
+  contention_window_s: 60      # demo; production 300
+  lane_slot_min: 90
+  last_new_start: "21:00"      # RULE005: later starts need approval
+  owned_by_setuhaul: 1
+facilities:
+  FAC-JAI-01: {lane_dock_id: DOCK-JAI-D4}
+  FAC-GGN-01: {changeover_min: 10, gate_to_dock_min: 7}

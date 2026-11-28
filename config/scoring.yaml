@@ -1,0 +1,19 @@
+# Transparent per-driver option score (lower is better). Brief p.10: start with a simple dispatch rule and a transparent score.
+weights:
+  wait_min: 1.0            # minutes between planning ETA (+gate-to-dock) and slot start
+  needs_approval: 30       # after-hours, bump, customer commitment
+  others_moved: 20
+  tight: 5                 # unload+changeover overflows the slot
+  lane_used_by_normal: 15  # a normal load taking a D4 lane slot
+  preferred_dock: -10      # long loads on the lane / 25 t docks
+  extra_slots: 8           # each extra consecutive slot consumed
+  idle_min: 0.5            # dock minutes left idle inside the block after our tail (slot utilisation)
+eta_confidence_buffer_min: {HIGH: 0, MEDIUM: 15, LOW: 30}
+max_options: 3
+priority_rank: {CRITICAL: 0, HIGH: 1, NORMAL: 2, LOW: 3}
+long_load_min: 60          # unload minutes above which a load is "long"
+# Consignee commitment (brief p.9): a CRITICAL/HIGH load starting later than its original appointment
+# start + this window needs coordinator approval (tier 2).
+commitment_window_min: {CRITICAL: 120, HIGH: 180}
+# A normal load may take a lane slot only if no long load that still needs a slot could use it.
+lane_guard_horizon_min: 90

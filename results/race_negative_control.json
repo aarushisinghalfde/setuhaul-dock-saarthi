@@ -1,0 +1,8 @@
+{
+  "contenders": 10,
+  "winners": 10,
+  "slot_taken": 0,
+  "errors": 0,
+  "double_claimed_slots": 1,
+  "engine": "sqlite, unique claim index DROPPED"
+}

@@ -1,0 +1,25 @@
+# Exception tiers (ADR-005). Code decides; the LLM safety flag can only escalate.
+# 0 normal | 1 book & inform (FYI flag) | 2 needs approval | 3 human escalation
+tier3:
+  - no_feasible_option
+  - safety
+  - penalty_or_compensation
+  - regulated_or_emergency_load
+  - contradictory_data
+  - notification_failure
+  - clarify_exhausted
+  - driver_silent
+  - model_unavailable_no_options
+tier2:
+  - bump_or_swap_confirmed
+  - after_hours_start
+  - moves_other_truck
+  - third_party_facility
+  - customer_commitment_broken
+tier1:
+  - rebook_after_missed_or_cancelled
+  - low_confidence_eta
+  - early_arrival
+  - lane_used_by_normal_load
+  - tight_booking
+  - duplicate_absorbed

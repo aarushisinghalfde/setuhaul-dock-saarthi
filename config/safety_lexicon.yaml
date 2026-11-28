@@ -1,0 +1,44 @@
+# NFKC-normalised, lower-cased substring match; any hit => tier 3 (escalate-only). en / hi / hi-Latn / pa.
+safety:
+  - accident
+  - injured
+  - injury
+  - hurt
+  - bleeding
+  - fire
+  - fatigue
+  - too tired
+  - sleepy
+  - fainted
+  - hospital
+  - ambulance
+  - durghatna        # durghatna (hi-Latn: accident)
+  - chot             # chot (hi-Latn: injury)
+  - ghayal
+  - neend
+  - "दुर्घटना"
+  - "चोट"
+  - "घायल"
+  - "एक्सीडेंट"
+  - "अस्पताल"
+  - "ਹਾਦਸਾ"
+  - "ਸੱਟ"
+  - "ਜ਼ਖਮੀ"
+  - "ਹਸਪਤਾਲ"
+penalty:
+  - compensation
+  - penalty
+  - detention charge
+  - refund
+  - claim
+  - jurmana
+  - harjana
+  - "जुर्माना"
+  - "हर्जाना"
+  - "ਜੁਰਮਾਨਾ"
+regulated:
+  - hazmat
+  - hazardous
+  - explosive
+  - chemical leak
+  - "खतरनाक"

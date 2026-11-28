@@ -1,0 +1,8 @@
+{
+  "contenders": 50,
+  "winners": 1,
+  "slot_taken": 49,
+  "errors": 0,
+  "double_claimed_slots": 0,
+  "engine": "sqlite (BEGIN IMMEDIATE + unique partial index)"
+}
