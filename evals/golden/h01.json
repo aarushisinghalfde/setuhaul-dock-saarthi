@@ -1,0 +1,13 @@
+{
+ "id": "h01",
+ "set": "hard",
+ "driver_id": "DRV006",
+ "shipment_id": "SHP1006",
+ "text": "bhai jam me fasa hu, 2 ghante lagenge",
+ "expect": {
+  "branch": "offer",
+  "eta": "12:15",
+  "lang": "hi-Latn"
+ },
+ "note": "harder: words/relative times, typos, mixed constraints, Hinglish/Punjabi/Hindi; written to separate an LLM from the rules parser"
+}

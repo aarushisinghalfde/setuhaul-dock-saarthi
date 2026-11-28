@@ -1,0 +1,13 @@
+{
+ "id": "h15",
+ "set": "hard",
+ "driver_id": "DRV013",
+ "shipment_id": "SHP1013",
+ "text": "ok",
+ "expect": {
+  "branch": "clarify",
+  "min_offers": 0,
+  "max_questions": 1
+ },
+ "note": "harder: words/relative times, typos, mixed constraints, Hinglish/Punjabi/Hindi; written to separate an LLM from the rules parser"
+}

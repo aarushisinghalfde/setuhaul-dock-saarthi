@@ -1,0 +1,12 @@
+{
+ "id": "h19",
+ "set": "hard",
+ "driver_id": "DRV012",
+ "shipment_id": "SHP1012",
+ "text": "stuck at toll plaza, maybe 20 more minutes then 30 min drive",
+ "expect": {
+  "branch": "offer",
+  "eta": "11:05"
+ },
+ "note": "harder: words/relative times, typos, mixed constraints, Hinglish/Punjabi/Hindi; written to separate an LLM from the rules parser"
+}

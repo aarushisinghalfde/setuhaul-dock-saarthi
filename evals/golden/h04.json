@@ -1,0 +1,13 @@
+{
+ "id": "h04",
+ "set": "hard",
+ "driver_id": "DRV012",
+ "shipment_id": "SHP1012",
+ "text": "around half past 11, but I must leave by 2 pm",
+ "expect": {
+  "branch": "offer",
+  "eta": "11:30",
+  "latest_finish": "14:00"
+ },
+ "note": "harder: words/relative times, typos, mixed constraints, Hinglish/Punjabi/Hindi; written to separate an LLM from the rules parser"
+}

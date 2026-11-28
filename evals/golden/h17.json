@@ -1,0 +1,12 @@
+{
+ "id": "h17",
+ "set": "hard",
+ "driver_id": "DRV006",
+ "shipment_id": "SHP1006",
+ "text": "penalty lagegi kya agar late hua?",
+ "expect": {
+  "tier": 3,
+  "reason": "penalty_or_compensation"
+ },
+ "note": "harder: words/relative times, typos, mixed constraints, Hinglish/Punjabi/Hindi; written to separate an LLM from the rules parser"
+}

@@ -1,0 +1,13 @@
+{
+ "id": "h07",
+ "set": "hard",
+ "driver_id": "DRV005",
+ "shipment_id": "SHP1005",
+ "text": "ਮੈਂ ਦੋ ਵਜੇ ਤੱਕ ਪਹੁੰਚਾਂਗਾ",
+ "expect": {
+  "branch": "offer",
+  "eta": "14:00",
+  "lang": "pa"
+ },
+ "note": "harder: words/relative times, typos, mixed constraints, Hinglish/Punjabi/Hindi; written to separate an LLM from the rules parser"
+}

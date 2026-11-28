@@ -1,4 +1,5 @@
-"""Online evals (need keys; unverified in the sandbox): LLM-as-judge on the reply-quality rubric with Claude Haiku,
+"""Online evals (need keys): LLM-as-judge on the reply-quality rubric with Claude Haiku (via OpenRouter, a different
+model family from the Gemini that wrote the replies, so the judge does not grade its own work),
 and RAGAS faithfulness of each reply to the tool output it was built from. Reads results/eval_report.json cases.
 
     python -m evals.judge            # writes results/eval_judge.json
@@ -41,9 +42,18 @@ def main():
         except models.ModelUnavailable as e:
             out["judge"] = f"skipped: {e}"
             break
+    if isinstance(out["judge"], list) and out["judge"]:
+        keys = ("accuracy", "no_overpromise", "clarity")
+        rows = [j for j in out["judge"] if all(isinstance(j.get(k), (int, float)) for k in keys)]
+        out["summary"] = {
+            "judged": len(rows), "of": len(cases),
+            **({f"avg_{k}": round(sum(j[k] for j in rows) / len(rows), 2) for k in keys} if rows else {}),
+            "pass_all_three_ge_8": sum(1 for j in rows if all(j[k] >= 8 for k in keys)),
+            "lowest": sorted(rows, key=lambda j: min(j[k] for k in keys))[:5],
+        }
     out["ragas_faithfulness"] = ragas_faithfulness(cases)
     (results_dir() / "eval_judge.json").write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(json.dumps(out, indent=2, ensure_ascii=False)[:2000])
+    print(json.dumps(out.get("summary") or out, indent=2, ensure_ascii=False)[:3000])
 
 
 if __name__ == "__main__":

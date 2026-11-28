@@ -1,4 +1,4 @@
-"""Eval harness: golden set (28 cases, 4 languages) scored by code evaluators, offline and deterministic.
+"""Eval harness: golden set (28 core + 20 hard cases, 4 languages) scored by code evaluators, offline and deterministic.
 Each case runs on a fresh copy of the seeded DB. Online extras (need keys; skipped offline, reported as such):
 LLM judge on the reply-quality rubric (Claude Haiku) and RAGAS faithfulness of replies to tool output.
 
@@ -96,7 +96,7 @@ def run(mode: str = "rules", model: str | None = None, write: bool = True) -> di
         ms = (time.perf_counter() - t0) * 1000
         calls = [u for u in models.USAGE if u["role"] not in ("reword",)]
         checks = evaluate(c, r, db)
-        results.append({"id": c["id"], "text": c["text"], "branch": r["branch"], "lang": r["lang"], "ms": round(ms, 1),
+        results.append({"id": c["id"], "set": c.get("set", "core"), "text": c["text"], "branch": r["branch"], "lang": r["lang"], "ms": round(ms, 1),
                         "checks": checks, "pass": all(checks.values()), "reply": r["reply"],
                         "understand_source": r.get("understand_source"),
                         "model_ms": [u["ms"] for u in calls],
@@ -112,6 +112,8 @@ def run(mode: str = "rules", model: str | None = None, write: bool = True) -> di
         "mode": mode, "model": model or ("default order" if mode == "llm" else None),
         "cases": len(results), "passed": sum(r["pass"] for r in results),
         "llm_answered": sum(1 for r in results if r["understand_source"] == "llm"),
+        "by_set": {st: f"{sum(r['pass'] for r in results if r['set'] == st)}/{sum(1 for r in results if r['set'] == st)}"
+                   for st in sorted({r["set"] for r in results})},
         "model_errors": sorted({e for r in results for e in r["model_errors"]}),
         "model_ms_p50": mms[len(mms) // 2] if mms else None,
         "model_ms_p95": mms[int(0.95 * (len(mms) - 1))] if mms else None,
@@ -139,10 +141,11 @@ def compare(names: list[str]) -> dict:
         raise SystemExit("LLM_FAKE=1: no model would be called. Set LLM_FAKE=0 (and the keys) first.")
     reps = {n: run("llm", model=n, write=False) for n in names}
     reps["rules (no model)"] = run("rules", write=False)
-    table = [{"model": n, "pass": f"{r['passed']}/{r['cases']}", "model_answered": f"{r['llm_answered']}/{r['cases']}",
+    table = [{"model": n, "pass": f"{r['passed']}/{r['cases']}", "by_set": r["by_set"],
+              "model_answered": f"{r['llm_answered']}/{r['cases']}",
               "eta_extracted": r["by_check"].get("eta_extracted"), "route": r["by_check"].get("route"),
               "model_ms_p50": r["model_ms_p50"], "model_ms_p95": r["model_ms_p95"],
-              "cost_usd_28_cases": r["cost_usd_total"], "errors": r["model_errors"],
+              "cost_usd": r["cost_usd_total"], "errors": r["model_errors"],
               "failed_cases": [f"{f['id']} {[k for k, v in f['checks'].items() if not v]} {f['text'][:50]!r} -> {f['branch']}"
                                for f in r["failures"]]} for n, r in reps.items()]
     out = {"table": table, "reports": reps}

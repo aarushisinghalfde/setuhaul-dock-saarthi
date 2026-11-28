@@ -1,0 +1,13 @@
+{
+ "id": "h09",
+ "set": "hard",
+ "driver_id": "DRV013",
+ "shipment_id": "SHP1013",
+ "text": "running late by about 40 mins, any slot after 12:30?",
+ "expect": {
+  "branch": "offer",
+  "eta": "10:55",
+  "not_before": "12:30"
+ },
+ "note": "harder: words/relative times, typos, mixed constraints, Hinglish/Punjabi/Hindi; written to separate an LLM from the rules parser"
+}
