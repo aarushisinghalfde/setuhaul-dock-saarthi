@@ -1,5 +1,8 @@
 # Gateway Lambda image (FastAPI + Mangum, Presidio + spaCy small model). CMD is set by Terraform image_config.
 FROM public.ecr.aws/lambda/python:3.12
+# Release version (v1.0.0) shown by /api/health, so a release can be checked live.
+ARG APP_VERSION=dev
+ENV APP_VERSION=${APP_VERSION}
 COPY requirements.txt ${LAMBDA_TASK_ROOT}/
 RUN pip install --no-cache-dir -r ${LAMBDA_TASK_ROOT}/requirements.txt && python -m spacy download en_core_web_sm
 COPY agent ${LAMBDA_TASK_ROOT}/agent

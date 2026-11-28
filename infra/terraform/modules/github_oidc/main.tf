@@ -37,10 +37,11 @@ data "aws_iam_policy_document" "trust" {
       values   = ["sts.amazonaws.com"]
     }
     condition {
-      test     = "StringEquals"
+      test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      # GitHub's subject now carries immutable IDs (owner@id/repo@id); the plain form is kept for older tokens.
-      values = [for r in var.github_repo_subjects : "repo:${r}:ref:refs/heads/main"]
+      # Releases run from version tags (v*) or a manual run on main. GitHub's subject now carries immutable IDs
+      # (owner@id/repo@id); the plain form is kept for older tokens.
+      values = flatten([for r in var.github_repo_subjects : ["repo:${r}:ref:refs/tags/v*", "repo:${r}:ref:refs/heads/main"]])
     }
   }
 }

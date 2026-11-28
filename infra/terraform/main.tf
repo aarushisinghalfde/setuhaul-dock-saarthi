@@ -135,8 +135,8 @@ module "ecr" {
   force_delete = var.ecr_force_delete
 }
 
-# GitHub Actions builds the gateway image and pushes it to ECR (.github/workflows/gateway-image.yml).
-# Newest gateway image pushed by CI (.github/workflows/ci.yml, job "deploy"), unless pinned in terraform.tfvars.
+# GitHub Actions (Release workflow, on a v* tag) builds the gateway image, pushes it to ECR and rolls the Lambda.
+# Newest gateway image pushed by the Release workflow (.github/workflows/release.yml, on a v* tag), unless pinned.
 data "aws_ecr_image" "gateway_latest" {
   count           = var.gateway_image_uri == "" ? 1 : 0
   repository_name = module.ecr.repository_name

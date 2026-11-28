@@ -1,0 +1,97 @@
+# Release the gateway (PayNest pattern): runs ONLY when you approve a release by pushing a version tag
+#     .\scripts\release.ps1 v1.0.0        (or: git tag v1.0.0; git push origin v1.0.0)
+# or by clicking "Run workflow" on main (fallback; the image tag is then the short commit SHA).
+# Ordinary pushes run CI only and never touch AWS. Infrastructure is NOT changed here: Terraform is planned
+# and applied from the engineer's laptop (infra/README.md).
+#
+# Signs in to AWS through OIDC (infra/terraform/modules/github_oidc): no AWS keys in GitHub.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch: {}
+
+permissions:
+  id-token: write   # OIDC token for AWS
+  contents: read
+
+concurrency: {group: release-gateway, cancel-in-progress: false}
+
+env:
+  AWS_REGION: ap-south-1
+  ECR_REPOSITORY: docksaarthi-pilot-gateway
+  FUNCTION_NAME: docksaarthi-pilot-gateway
+  ROLE_ARN: arn:aws:iam::665651551863:role/docksaarthi-pilot-github-ecr-push
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env: {LLM_FAKE: "1", PRESIDIO_ENABLED: "0", AUTH_MODE: local}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: ruff check .
+      - name: Unit, integration and race tests (no release unless they pass)
+        run: pytest -m "not slow" -q
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # v1.0.0 for a tag release; the short commit SHA for a manual run from main
+      VERSION: ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: {role-to-assume: "${{ env.ROLE_ARN }}", aws-region: "${{ env.AWS_REGION }}"}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push the gateway image (single-arch v2 manifest, which Lambda requires)
+        id: img
+        env: {REGISTRY: "${{ steps.ecr.outputs.registry }}"}
+        run: |
+          TAG="${VERSION}"; [ "${GITHUB_REF_TYPE}" = "tag" ] || TAG="${GITHUB_SHA::7}"
+          URI="$REGISTRY/$ECR_REPOSITORY:$TAG"
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$TAG" >/dev/null 2>&1; then
+            echo "Image $TAG already in ECR (tags are immutable); reusing it."
+          else
+            docker build --platform linux/amd64 --provenance=false --build-arg APP_VERSION="$TAG" \
+              -f infra/docker/Dockerfile.lambda -t "$URI" .
+            docker push "$URI"
+          fi
+          echo "uri=$URI" >> "$GITHUB_OUTPUT"
+
+      - name: Roll the Lambda to the release
+        id: roll
+        run: |
+          if ! aws lambda get-function --function-name "$FUNCTION_NAME" >/dev/null 2>&1; then
+            echo "Lambda not created yet: run terraform plan/apply from your laptop once (it uses this newest image)." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "deployed=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          aws lambda update-function-code --function-name "$FUNCTION_NAME" --image-uri "${{ steps.img.outputs.uri }}" >/dev/null
+          aws lambda wait function-updated-v2 --function-name "$FUNCTION_NAME"
+          echo "deployed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke test (cold start, SSM secrets, app import)
+        if: steps.roll.outputs.deployed == 'true'
+        run: |
+          cat > ev.json <<'JSON'
+          {"version":"2.0","routeKey":"$default","rawPath":"/api/health","rawQueryString":"","headers":{"host":"ci.smoke"},
+           "requestContext":{"http":{"method":"GET","path":"/api/health","protocol":"HTTP/1.1","sourceIp":"127.0.0.1","userAgent":"ci"},
+                             "requestId":"ci-smoke","stage":"$default"},"isBase64Encoded":false}
+          JSON
+          aws lambda invoke --function-name "$FUNCTION_NAME" --cli-binary-format raw-in-base64-out --payload file://ev.json out.json > meta.json
+          cat meta.json out.json
+          if grep -q FunctionError meta.json; then echo "::error::Lambda crashed"; exit 1; fi
+          # 200, or 403 because direct calls lack CloudFront's secret header: both prove the app is up.
+          python3 -c "import json,sys; s=json.load(open('out.json'))['statusCode']; print('statusCode',s); sys.exit(0 if s in (200,403) else 1)"
+
+      - name: Summary
+        run: |
+          echo "### Release ${VERSION}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Image \`${{ steps.img.outputs.uri }}\`, Lambda deployed: ${{ steps.roll.outputs.deployed }}" >> "$GITHUB_STEP_SUMMARY"

@@ -7,6 +7,7 @@ Every route below must appear in config/rbac.yaml (tests/test_rbac.py parses thi
 from __future__ import annotations
 
 import json
+import os
 import time
 from collections import defaultdict, deque
 
@@ -145,7 +146,7 @@ IK = Header(None, alias="Idempotency-Key")
 @app.get("/api/health")
 def health():
     st = get_settings()
-    return {"ok": True, "version": app.version, "region": "ap-south-1", "clock_now": service.now_of(db()),
+    return {"ok": True, "version": os.environ.get("APP_VERSION", app.version), "region": "ap-south-1", "clock_now": service.now_of(db()),
             "mode": {"auth": st.auth_mode, "llm_fake": st.llm_fake}}
 
 
