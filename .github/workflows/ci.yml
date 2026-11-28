@@ -67,3 +67,71 @@ jobs:
         with: {fetch-depth: 0}
       - uses: gitleaks/gitleaks-action@v2
         env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
+
+  # ---------------------------------------------------------------------------------------------------------
+  # CD: only after every check above is green, only on pushes to main. Builds the gateway image, pushes it to
+  # ECR (immutable SHA tag) and rolls the Lambda to it. Before the first `terraform apply` creates the Lambda,
+  # this job only builds and pushes; Terraform then picks the newest image itself (no URI to copy).
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [python, web, terraform, secrets]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      id-token: write   # short-lived AWS credentials via OIDC (no keys in GitHub)
+      contents: read
+    concurrency: {group: deploy-gateway, cancel-in-progress: false}
+    env:
+      AWS_REGION: ap-south-1
+      ECR_REPOSITORY: docksaarthi-pilot-gateway
+      FUNCTION_NAME: docksaarthi-pilot-gateway
+      ROLE_ARN: arn:aws:iam::665651551863:role/docksaarthi-pilot-github-ecr-push
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: {role-to-assume: "${{ env.ROLE_ARN }}", aws-region: "${{ env.AWS_REGION }}"}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push the gateway image (single-arch v2 manifest, which Lambda requires)
+        id: img
+        env: {REGISTRY: "${{ steps.ecr.outputs.registry }}"}
+        run: |
+          URI="$REGISTRY/$ECR_REPOSITORY:${GITHUB_SHA::7}"
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="${GITHUB_SHA::7}" >/dev/null 2>&1; then
+            echo "Image already in ECR (tags are immutable); reusing it."
+          else
+            docker build --platform linux/amd64 --provenance=false -f infra/docker/Dockerfile.lambda -t "$URI" .
+            docker push "$URI"
+          fi
+          echo "uri=$URI" >> "$GITHUB_OUTPUT"
+
+      - name: Roll the Lambda to the new image
+        id: roll
+        run: |
+          if ! aws lambda get-function --function-name "$FUNCTION_NAME" >/dev/null 2>&1; then
+            echo "Lambda not created yet: run terraform apply once (it uses this newest image)." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "deployed=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          aws lambda update-function-code --function-name "$FUNCTION_NAME" --image-uri "${{ steps.img.outputs.uri }}" >/dev/null
+          aws lambda wait function-updated-v2 --function-name "$FUNCTION_NAME"
+          echo "deployed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke test (cold start, SSM secrets, app import)
+        if: steps.roll.outputs.deployed == 'true'
+        run: |
+          cat > ev.json <<'JSON'
+          {"version":"2.0","routeKey":"$default","rawPath":"/api/health","rawQueryString":"","headers":{"host":"ci.smoke"},
+           "requestContext":{"http":{"method":"GET","path":"/api/health","protocol":"HTTP/1.1","sourceIp":"127.0.0.1","userAgent":"ci"},
+                             "requestId":"ci-smoke","stage":"$default"},"isBase64Encoded":false}
+          JSON
+          aws lambda invoke --function-name "$FUNCTION_NAME" --cli-binary-format raw-in-base64-out --payload file://ev.json out.json > meta.json
+          cat meta.json out.json
+          if grep -q FunctionError meta.json; then echo "::error::Lambda crashed"; exit 1; fi
+          # 200, or 403 because direct calls lack CloudFront's secret header: both prove the app is up.
+          python3 -c "import json,sys; s=json.load(open('out.json'))['statusCode']; print('statusCode',s); sys.exit(0 if s in (200,403) else 1)"
+
+      - name: Summary
+        run: |
+          echo "### Gateway image" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`${{ steps.img.outputs.uri }}\` (deployed: ${{ steps.roll.outputs.deployed }})" >> "$GITHUB_STEP_SUMMARY"

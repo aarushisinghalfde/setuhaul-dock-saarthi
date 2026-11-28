@@ -53,12 +53,13 @@ variable "budget_alert_thresholds_usd" {
 # Gateway (API Lambda, container image)
 # ---------------------------------------------------------------------------
 variable "gateway_image_uri" {
-  description = "ECR image URI for the gateway Lambda (tag or digest). Produced by scripts/build_push_gateway.sh."
+  description = "Optional pin for the gateway image (ECR URI with tag or digest). Empty = use the newest image in the repo, which CI pushes on every green main build."
   type        = string
+  default     = ""
 
   validation {
-    condition     = can(regex("^[0-9]{12}\\.dkr\\.ecr\\.ap-south-1\\.amazonaws\\.com/.+[:@].+$", var.gateway_image_uri))
-    error_message = "gateway_image_uri must be an ap-south-1 ECR image URI with a tag or digest."
+    condition     = var.gateway_image_uri == "" || can(regex("^[0-9]{12}\\.dkr\\.ecr\\.ap-south-1\\.amazonaws\\.com/.+[:@].+$", var.gateway_image_uri))
+    error_message = "gateway_image_uri must be empty or an ap-south-1 ECR image URI with a tag or digest."
   }
 }
 

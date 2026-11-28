@@ -136,6 +136,17 @@ module "ecr" {
 }
 
 # GitHub Actions builds the gateway image and pushes it to ECR (.github/workflows/gateway-image.yml).
+# Newest gateway image pushed by CI (.github/workflows/ci.yml, job "deploy"), unless pinned in terraform.tfvars.
+data "aws_ecr_image" "gateway_latest" {
+  count           = var.gateway_image_uri == "" ? 1 : 0
+  repository_name = module.ecr.repository_name
+  most_recent     = true
+}
+
+locals {
+  gateway_image_uri = var.gateway_image_uri != "" ? var.gateway_image_uri : "${module.ecr.repository_url}@${data.aws_ecr_image.gateway_latest[0].image_digest}"
+}
+
 module "github_oidc" {
   source = "./modules/github_oidc"
 
@@ -143,6 +154,7 @@ module "github_oidc" {
   role_name            = "${local.name}-github-ecr-push"
   repository_arn       = module.ecr.repository_arn
   create_oidc_provider = var.create_github_oidc_provider
+  lambda_function_arn  = "arn:aws:lambda:${var.region}:${local.account_id}:function:${local.gateway_function_name}"
 }
 
 module "cognito" {
@@ -184,7 +196,7 @@ module "api" {
   region                = var.region
   account_id            = local.account_id
   function_name         = local.gateway_function_name
-  image_uri             = var.gateway_image_uri
+  image_uri             = local.gateway_image_uri
   image_command         = var.gateway_image_command
   architecture          = var.gateway_architecture
   memory_mb             = var.gateway_memory_mb

@@ -17,3 +17,8 @@ variable "create_oidc_provider" {
   type        = bool
   default     = true
 }
+
+variable "lambda_function_arn" {
+  description = "Gateway Lambda the workflow may update (deploy) and invoke (smoke test)."
+  type        = string
+}

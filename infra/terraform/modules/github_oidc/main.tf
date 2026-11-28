@@ -65,6 +65,13 @@ data "aws_iam_policy_document" "push" {
     ]
     resources = [var.repository_arn]
   }
+  statement {
+    sid = "DeployGatewayLambdaOnly"
+    actions = [
+      "lambda:GetFunction", "lambda:GetFunctionConfiguration", "lambda:UpdateFunctionCode", "lambda:InvokeFunction",
+    ]
+    resources = [var.lambda_function_arn]
+  }
 }
 
 resource "aws_iam_role_policy" "push" {

@@ -6,6 +6,6 @@ environment           = "pilot"
 alarm_email           = "you@example.com"
 budget_email          = "you@example.com"
 budget_limit_usd      = 20
-gateway_image_uri     = "123456789012.dkr.ecr.ap-south-1.amazonaws.com/docksaarthi-pilot-gateway:dummy"
+# gateway_image_uri   = "" # optional pin; empty = newest image pushed by CI
 cognito_domain_prefix = "docksaarthi-pilot-dummy"
 schedules_enabled     = false
