@@ -91,14 +91,24 @@ class Tx:
         return sql
 
     def run(self, sql: str, params: Mapping[str, Any] | None = None) -> int:
+        # Postgres aborts the whole transaction on a failed statement, while SQLite only undoes that statement.
+        # Callers catch IntegrityError and carry on (slot already taken -> SLOT_TAKEN / legacy conflict alert), so on
+        # Postgres each write runs inside a savepoint: a caught error undoes just that statement, as on SQLite.
+        pg = self.kind == "postgres"
+        if pg:
+            self.conn.execute("SAVEPOINT w")
         try:
             cur = self.conn.execute(self._sql(sql), dict(params or {}))
         except sqlite3.IntegrityError as e:  # normalise engine errors
             raise IntegrityError(str(e)) from e
         except Exception as e:  # psycopg.errors.UniqueViolation etc.
+            if pg:
+                self.conn.execute("ROLLBACK TO SAVEPOINT w")
             if type(e).__name__ in {"UniqueViolation", "ForeignKeyViolation", "IntegrityError", "CheckViolation"}:
                 raise IntegrityError(str(e)) from e
             raise
+        if pg:
+            self.conn.execute("RELEASE SAVEPOINT w")
         return cur.rowcount
 
     def all(self, sql: str, params: Mapping[str, Any] | None = None) -> list[dict]:
