@@ -116,13 +116,13 @@ variable "agentcore_runtime_arn" {
 variable "bedrock_foundation_model_ids" {
   description = "Bedrock foundation model IDs (Claude Haiku) the gateway and agent may invoke. UNVERIFIED default: confirm with `aws bedrock list-foundation-models --region ap-south-1 --by-provider anthropic`."
   type        = list(string)
-  default     = ["anthropic.claude-3-haiku-20240307-v1:0"]
+  default     = ["anthropic.claude-haiku-4-5-20251001-v1:0"]
 }
 
 variable "bedrock_inference_profile_ids" {
   description = "Optional cross-region inference profile IDs (e.g. an apac.* Haiku profile) if the chosen Haiku is not served in-region. When set, foundation-model ARNs are also allowed in all regions (needed for cross-region routing; note under DPDP)."
   type        = list(string)
-  default     = []
+  default     = ["in.anthropic.claude-haiku-4-5-20251001-v1:0"]
 }
 
 variable "llm_primary" {
@@ -134,7 +134,7 @@ variable "llm_primary" {
 variable "llm_secondary" {
   description = "LLM_SECONDARY passed to gateway and agent (init_chat_model string)."
   type        = string
-  default     = "bedrock:anthropic.claude-3-haiku-20240307-v1:0"
+  default     = "bedrock:in.anthropic.claude-haiku-4-5-20251001-v1:0"
 }
 
 variable "langsmith_project" {

@@ -1,6 +1,6 @@
 # Model routing (ADR-003). Keys come from env/SSM, never from this file.
 primary:   {provider: openrouter, model: "google/gemini-2.5-flash", timeout_s: 8, temperature: 0}
-secondary: {provider: bedrock, model: "anthropic.claude-3-5-haiku-20241022-v1:0", timeout_s: 6, temperature: 0}
-judge:     {provider: bedrock, model: "anthropic.claude-3-5-haiku-20241022-v1:0", timeout_s: 20, temperature: 0}
+secondary: {provider: bedrock, model: "in.anthropic.claude-haiku-4-5-20251001-v1:0", timeout_s: 6, temperature: 0}
+judge:     {provider: bedrock, model: "in.anthropic.claude-haiku-4-5-20251001-v1:0", timeout_s: 20, temperature: 0}
 turn_cap_s: 25
 prompt_version: v1
