@@ -11,7 +11,7 @@ MAIN = Path(__file__).resolve().parent.parent / "gateway" / "main.py"
 
 
 def declared_routes() -> set[str]:
-    src = MAIN.read_text()
+    src = MAIN.read_text(encoding="utf-8")
     return {f"{m.upper()} {p}" for m, p in re.findall(r'@app\.(get|post|put|delete|patch)\("([^"]+)"', src)}
 
 
@@ -22,7 +22,7 @@ def test_every_route_is_in_rbac_and_vice_versa():
 
 
 def test_every_route_uses_its_own_guard():
-    src = MAIN.read_text()
+    src = MAIN.read_text(encoding="utf-8")
     for m, p in re.findall(r'@app\.(get|post)\("([^"]+)"', src):
         block = src.split(f'@app.{m}("{p}")', 1)[1].split("@app.", 1)[0]
         if p == "/api/health":

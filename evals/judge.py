@@ -14,7 +14,7 @@ RUBRIC = ROOT / "evals" / "rubrics" / "reply_quality.md"
 
 
 def judge_case(case: dict) -> dict:
-    prompt = (RUBRIC.read_text() + "\n\nDriver message:\n" + case["text"] + "\n\nReply:\n" + case["reply"]
+    prompt = (RUBRIC.read_text(encoding="utf-8") + "\n\nDriver message:\n" + case["text"] + "\n\nReply:\n" + case["reply"]
               + "\n\nTool output summary: branch=" + case["branch"])
     raw = models.text(prompt, role="judge")
     return json.loads(raw[raw.index("{"): raw.rindex("}") + 1])
@@ -32,7 +32,7 @@ def ragas_faithfulness(cases: list[dict]) -> float | None:
 
 
 def main():
-    rep = json.loads((results_dir() / "eval_report.json").read_text())
+    rep = json.loads((results_dir() / "eval_report.json").read_text(encoding="utf-8"))
     cases = rep.get("all_cases") or rep.get("failures") or []
     out = {"judge": [], "ragas_faithfulness": None}
     for c in cases:
@@ -42,7 +42,7 @@ def main():
             out["judge"] = f"skipped: {e}"
             break
     out["ragas_faithfulness"] = ragas_faithfulness(cases)
-    (results_dir() / "eval_judge.json").write_text(json.dumps(out, indent=2, ensure_ascii=False))
+    (results_dir() / "eval_judge.json").write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(out, indent=2, ensure_ascii=False)[:2000])
 
 

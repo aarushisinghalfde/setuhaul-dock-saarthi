@@ -22,7 +22,7 @@ def run(db: DB | None = None) -> dict:
     spike = results_dir() / "spike_requests.json"
     if spike.exists():
         by_fac = defaultdict(list)
-        for r in json.loads(spike.read_text()):
+        for r in json.loads(spike.read_text(encoding="utf-8")):
             by_fac[r["facility_id"]].append(Request(r["shipment_id"], r["requested_at"]))
         agg: dict = {}
         for fac, reqs in sorted(by_fac.items()):
@@ -37,7 +37,7 @@ def run(db: DB | None = None) -> dict:
         for pol, a in agg.items():
             a["avg_wait_min"] = round(a.pop("waits") / a["served"], 1) if a["served"] else None
         out["synthetic_spike"] = {pol: dict(a) for pol, a in agg.items()}
-    (results_dir() / "replay.json").write_text(json.dumps(out, indent=2, default=str))
+    (results_dir() / "replay.json").write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")
     return out
 
 

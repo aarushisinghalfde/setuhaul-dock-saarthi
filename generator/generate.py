@@ -166,11 +166,11 @@ def main():
     from common.settings import results_dir
 
     out = results_dir()
-    (out / "spike_requests.json").write_text(json.dumps(reqs, indent=2))
+    (out / "spike_requests.json").write_text(json.dumps(reqs, indent=2), encoding="utf-8")
     hist = eta_history(rng, a.history)
     path = ROOT / "data" / "synthetic" / "eta_history.csv"
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", newline="") as f:
+    with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(hist[0]))
         w.writeheader()
         w.writerows(hist)

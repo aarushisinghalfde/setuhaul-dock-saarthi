@@ -104,7 +104,7 @@ def run(mode: str = "rules") -> dict:
     }
     out = results_dir()
     out.mkdir(exist_ok=True)
-    (out / "eval_report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False))
+    (out / "eval_report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     return report
 
 

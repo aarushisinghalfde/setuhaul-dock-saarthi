@@ -67,7 +67,7 @@ def train(seed: int = 42) -> dict:
 
     out = results_dir() / "langid_eval.json"
     out.parent.mkdir(exist_ok=True)
-    out.write_text(json.dumps({k: v for k, v in report.items() if not k.startswith("per_class")}, indent=2))
+    out.write_text(json.dumps({k: v for k, v in report.items() if not k.startswith("per_class")}, indent=2), encoding="utf-8")
     MODEL_PATH.parent.mkdir(exist_ok=True)
     with open(MODEL_PATH, "wb") as f:
         pickle.dump(pipe, f)

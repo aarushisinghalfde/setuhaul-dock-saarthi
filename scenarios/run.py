@@ -238,7 +238,7 @@ def main(db_path: Path | None = None) -> dict:
     res = results_dir()
     res.mkdir(exist_ok=True)
     (res / "scenario_run.json").write_text(json.dumps({"measures": m, "replay": {k: v["metrics"] for k, v in r.replay.items()}},
-                                                      indent=2, default=str))
+                                                      indent=2, default=str), encoding="utf-8")
     (res / "scenario_transcript.md").write_text(transcript(r), encoding="utf-8")
     return m
 

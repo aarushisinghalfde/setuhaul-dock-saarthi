@@ -30,11 +30,11 @@ def _rows():
 
         rows = eta_history(random.Random(42))
         DATA.parent.mkdir(parents=True, exist_ok=True)
-        with open(DATA, "w", newline="") as f:
+        with open(DATA, "w", newline="", encoding="utf-8") as f:
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()
             w.writerows(rows)
-    with open(DATA, newline="") as f:
+    with open(DATA, newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
 
 
@@ -77,7 +77,7 @@ def train(seed: int = 42) -> dict:
         pickle.dump(model, f)
     out = results_dir() / "eta_slip_eval.json"
     out.parent.mkdir(exist_ok=True)
-    out.write_text(json.dumps(report, indent=2))
+    out.write_text(json.dumps(report, indent=2), encoding="utf-8")
     return report
 
 

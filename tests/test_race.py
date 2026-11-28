@@ -47,7 +47,7 @@ def _worker(url, offer_id, session, barrier, q):
 
 
 def _race(db: DB, contenders):
-    ctx = mp.get_context("fork")
+    ctx = mp.get_context("fork" if "fork" in mp.get_all_start_methods() else "spawn")
     barrier, q = ctx.Barrier(len(contenders)), ctx.Queue()
     procs = [ctx.Process(target=_worker, args=(db.url, o, s, barrier, q)) for o, s in contenders]
     for p in procs:
@@ -100,4 +100,4 @@ def _write_evidence(name, n, kinds, doubles, engine_note="sqlite (BEGIN IMMEDIAT
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps({"contenders": n, "winners": kinds.count("ok"), "slot_taken": kinds.count("taken"),
                                 "errors": kinds.count("error"), "double_claimed_slots": doubles,
-                                "engine": engine_note}, indent=2))
+                                "engine": engine_note}, indent=2), encoding="utf-8")

@@ -471,7 +471,7 @@ def metrics(db: DB, c: dict) -> dict:
 
     def read(name):
         p = results_dir() / name
-        return json.loads(p.read_text()) if p.exists() else None
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
 
     scen = read("scenario_run.json") or {}
     m = scen.get("measures", {})
