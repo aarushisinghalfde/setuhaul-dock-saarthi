@@ -8,7 +8,7 @@ import { Card, Note, Panel, StatStrip, Table, Tile } from '../ui/kit'
 const hm = (ts?: string) => (ts ? ts.slice(11, 16) : '-')
 const pct = (x?: number | null) => (x == null ? '-' : `${Math.round(x * 100)}%`)
 
-export default function Conversations() {
+export default function Conversations({ tier }: { tier?: number | null }) {
   const [rows, setRows] = useState<any[]>([])
   const [stats, setStats] = useState<any>(null)
   const [open, setOpen] = useState<string | null>(null)
@@ -26,8 +26,8 @@ export default function Conversations() {
           <Tile k="Model cost" v={`$${stats.cost_usd ?? 0}`} />
         </StatStrip>
       )}
-      <Card title="Driver conversations">
-        <Table rows={rows} empty="No conversations yet." onRow={(r: any) => setOpen(r.session_key)}
+      <Card title={tier == null ? 'Driver conversations' : `Driver conversations · tier T${tier}`}>
+        <Table rows={tier == null ? rows : rows.filter(r => (r.max_tier ?? 0) === tier)} empty="No conversations yet." onRow={(r: any) => setOpen(r.session_key)}
           cols={[{ h: 'Driver', c: (r: any) => r.driver_id }, { h: 'Trip', c: (r: any) => r.shipment_id },
             { h: 'Facility', c: (r: any) => r.facility_id }, { h: 'Priority', c: (r: any) => r.priority_code },
             { h: 'Lang', c: (r: any) => <span className="chip lang">{r.lang}</span> },

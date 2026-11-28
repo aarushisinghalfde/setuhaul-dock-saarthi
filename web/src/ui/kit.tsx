@@ -41,8 +41,11 @@ export const Card = ({ children, title, right }: { children: ReactNode; title?: 
 export const Note = ({ children, kind }: { children: ReactNode; kind?: 'warn' | 'bad' }) =>
   <div className={`note ${kind ?? ''}`} role={kind === 'bad' ? 'alert' : undefined}>{children}</div>
 
-export const Tile = ({ k, v, alert }: { k: string; v: ReactNode; alert?: boolean }) =>
-  <div className={`tile ${alert ? 'alert' : ''}`}><div className="v">{v}</div><div className="k">{k}</div></div>
+export const Tile = ({ k, v, alert, onClick }: { k: string; v: ReactNode; alert?: boolean; onClick?: () => void }) =>
+  <div className={`tile ${alert ? 'alert' : ''}`} onClick={onClick} role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined}
+    onKeyDown={onClick ? e => { if (e.key === 'Enter') onClick() } : undefined}
+    style={onClick ? { cursor: 'pointer' } : undefined} title={onClick ? 'Open' : undefined}>
+    <div className="v">{v}</div><div className="k">{k}</div></div>
 
 export const StatStrip = ({ children }: { children: ReactNode }) => <div className="stats">{children}</div>
 

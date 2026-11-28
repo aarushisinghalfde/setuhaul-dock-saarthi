@@ -22,7 +22,7 @@ const STYLE: Record<string, { fill: string; stroke?: string; dash?: string; hatc
 }
 const x = (ts: string) => LEFT + ((Math.min(Math.max(mins(ts), H0), H1) - H0) / (H1 - H0)) * (W - LEFT - 8)
 
-export default function ControlRoom({ facility }: { facility: string }) {
+export default function ControlRoom({ facility, onNav }: { facility: string; onNav?: (tab: string, tier?: number) => void }) {
   const [ov, setOv] = useState<any>(null)
   const [tl, setTl] = useState<Timeline | null>(null)
   const [pick, setPick] = useState<TimelineBlock | null>(null)
@@ -35,17 +35,18 @@ export default function ControlRoom({ facility }: { facility: string }) {
   return (
     <div className="grid">
       <StatStrip>
-        <Tile k="Conversations" v={s.conversations} />
-        <Tile k="Live holds" v={s.holds_live} />
-        <Tile k="Approvals waiting" v={s.approvals_waiting} alert={s.approvals_waiting > 0} />
-        <Tile k="FYI to read" v={s.fyi_open} />
-        <Tile k="Tier-3 tickets" v={s.tickets_open} alert={s.tickets_open > 0} />
-        <Tile k="Data alerts" v={s.alerts_open} />
+        <Tile k="Conversations" onClick={() => onNav?.('conversations')} v={s.conversations} />
+        <Tile k="Live holds" onClick={() => onNav?.('conversations')} v={s.holds_live} />
+        <Tile k="Approvals waiting" onClick={() => onNav?.('approvals')} v={s.approvals_waiting} alert={s.approvals_waiting > 0} />
+        <Tile k="FYI to read" onClick={() => onNav?.('fyi')} v={s.fyi_open} />
+        <Tile k="Tier-3 tickets" onClick={() => onNav?.('tickets')} v={s.tickets_open} alert={s.tickets_open > 0} />
+        <Tile k="Data alerts" onClick={() => onNav?.('alerts')} v={s.alerts_open} />
       </StatStrip>
       <Card title="Exception tiers" right={<span className="small muted">clock {hhmm(ov.now)} IST (scenario)</span>}>
         <div className="river">
           {['Normal', 'Book & inform', 'Needs approval', 'Human'].map((l, i) => (
-            <div key={l} className={`lane l${i}`}><div className="n num">{ov.river[i]?.count ?? 0}</div><div className="small">T{i} · {l}</div></div>
+            <div key={l} className={`lane l${i}`} role="button" style={{ cursor: 'pointer' }} title="Open these conversations"
+              onClick={() => onNav?.(i === 2 ? 'approvals' : i === 3 ? 'tickets' : 'conversations', i)}><div className="n num">{ov.river[i]?.count ?? 0}</div><div className="small">T{i} · {l}</div></div>
           ))}
         </div>
       </Card>

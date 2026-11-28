@@ -44,6 +44,30 @@ export default function Metrics() {
           ]} cols={[{ h: '', c: (r: any) => r.k }, { h: '', c: (r: any) => r.v }]} />
         </Card>
       </div>
+      <div className="grid two">
+        <Card title="Who decided">
+          <Table rows={[
+            { k: 'Booked by the system (driver taps)', v: m.ops?.decided_by?.system_booked ?? 0 },
+            { k: 'Approvals', v: kv(m.ops?.decided_by?.approvals) },
+            { k: 'Tickets', v: kv(m.ops?.decided_by?.tickets) },
+            { k: 'Approval decided in (median)', v: m.ops?.approval_decision_min_median != null ? `${m.ops.approval_decision_min_median} min` : '-' },
+            { k: 'Ticket resolved in (median)', v: m.ops?.ticket_resolve_min_median != null ? `${m.ops.ticket_resolve_min_median} min` : '-' },
+            { k: 'Open tickets past their callback time', v: m.ops?.tickets_past_sla_open ?? 0 },
+            { k: 'People in the loop', v: (m.ops?.people ?? []).map((p: any) => `${p.who} ${p.decisions}`).join(' · ') || '-' },
+            { k: 'Escalations by reason', v: kv(m.ops?.escalations_by_reason) },
+          ]} cols={[{ h: '', c: (r: any) => r.k }, { h: '', c: (r: any) => r.v }]} />
+        </Card>
+        <Card title="Model calls">
+          <Table rows={m.ops?.model_calls ?? []} empty="No model calls yet (rules only)."
+            cols={[{ h: 'Model', c: (r: any) => r.model }, { h: 'Calls', c: (r: any) => r.calls, num: true },
+              { h: 'Succeeded', c: (r: any) => `${Math.round(r.ok_share * 100)}%`, num: true },
+              { h: 'p50', c: (r: any) => (r.p50_ms != null ? `${r.p50_ms} ms` : '-'), num: true },
+              { h: 'Tokens in / out', c: (r: any) => `${r.tokens_in} / ${r.tokens_out}`, num: true },
+              { h: 'Cost', c: (r: any) => `$${r.cost_usd}`, num: true }]} />
+          <p className="small muted" style={{ marginBottom: 0 }}>Slowest turns: {(m.ops?.slowest_turns ?? []).map((t: any) =>
+            `${t.session_key.split(':')[0]} ${(t.turn_ms / 1000).toFixed(1)} s (${t.branch})`).join(' · ') || '-'}</p>
+        </Card>
+      </div>
       <h2 style={{ margin: '.5rem 0 0' }}>Testing and evaluation</h2>
       <Testing t={m.testing} />
       <div className="grid two">

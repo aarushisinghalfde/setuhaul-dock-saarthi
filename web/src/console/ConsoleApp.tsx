@@ -69,6 +69,7 @@ function StaffLogin({ onIn }: { onIn: (m: Me) => void }) {
 
 function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   const [tab, setTab] = useState<Tab>('control')
+  const [tierFilter, setTierFilter] = useState<number | null>(null)
   const [counts, setCounts] = useState<Record<string, number>>({})
   const facility = me.facility_ids?.[0] === '*' ? 'FAC-JAI-01' : me.facility_ids?.[0] ?? 'FAC-JAI-01'
   useEffect(() => poll(async () => {
@@ -97,11 +98,11 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
         </div>
       </header>
       <main className="content">
-        {tab === 'control' && <ControlRoom facility={facility} />}
+        {tab === 'control' && <ControlRoom facility={facility} onNav={(t, tier) => { setTierFilter(tier ?? null); setTab(t as Tab) }} />}
         {tab === 'approvals' && <Approvals role={me.role} />}
         {tab === 'fyi' && <FyiFeed />}
         {tab === 'tickets' && <Tickets />}
-        {tab === 'conversations' && <Conversations />}
+        {tab === 'conversations' && <Conversations tier={tierFilter} />}
         {tab === 'alerts' && <Alerts />}
         {tab === 'metrics' && <Metrics />}
         {tab === 'eng' && me.role === 'admin' && <Engineering />}

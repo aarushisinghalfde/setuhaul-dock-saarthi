@@ -618,9 +618,61 @@ def metrics(db: DB, c: dict) -> dict:
          "pass": live["5_no_slot_escalations_handled"]["tickets"] == live["5_no_slot_escalations_handled"]["with_handoff"]},
     ] + [dict(g, name=g["name"] + " (offline run)") for g in gates]
     return {"measures": live, "measures_offline": m, "gates": gates, "tiers": tiers_rows, "replay": scen.get("replay"),
-            "testing": testing(db),
+            "testing": testing(db), "ops": ops_breakdown(db),
             "models": {"langid": read("langid_eval.json"), "eta_slip": read("eta_slip_eval.json")},
             "evals": read("eval_report.json"), "links": {"langsmith": None}}
+
+
+def ops_breakdown(db: DB) -> dict:
+    """PayNest-style operating view: who decided (system vs people), model calls, slowest turns, escalations."""
+    from common.clock import minutes_between
+
+    def med(xs):
+        xs = sorted(x for x in xs if x is not None)
+        return round(xs[len(xs) // 2], 1) if xs else None
+
+    ap = db.query("SELECT status, decided_by, requested_at, decided_at FROM approvals")
+    tk = db.query("SELECT reason_code, status, owner, created_at, sla_due, resolved_at FROM escalation_tickets")
+    booked = db.query("""SELECT COUNT(*) AS n FROM audit_log WHERE action IN ('booking_confirmed', 'booking_swapped')""")[0]["n"]
+    people: dict[str, int] = {}
+    for a in ap:
+        if a["decided_by"]:
+            people[a["decided_by"]] = people.get(a["decided_by"], 0) + 1
+    for t in tk:
+        if t["owner"]:
+            people[t["owner"]] = people.get(t["owner"], 0) + 1
+    by_reason: dict[str, int] = {}
+    for t in tk:
+        by_reason[t["reason_code"]] = by_reason.get(t["reason_code"], 0) + 1
+    calls: dict[str, dict] = {}
+    slow = []
+    for r in db.query("SELECT session_key, turn_ms, branch, tier, llm_calls, at FROM agent_turns"):
+        slow.append({k: r[k] for k in ("session_key", "turn_ms", "branch", "tier", "at")})
+        for c in json.loads(r["llm_calls"] or "[]"):
+            m = calls.setdefault(c.get("model") or "?", {"calls": 0, "ok": 0, "ms": [], "in": 0, "out": 0})
+            m["calls"] += 1
+            m["ok"] += 1 if c.get("ok") else 0
+            m["ms"].append(c.get("ms"))
+            m["in"] += c.get("input_tokens") or 0
+            m["out"] += c.get("output_tokens") or 0
+    from agent.turnlog import cost_usd
+
+    model_rows = [{"model": k, "calls": v["calls"], "ok_share": round(v["ok"] / v["calls"], 3), "p50_ms": med(v["ms"]),
+                   "tokens_in": v["in"], "tokens_out": v["out"],
+                   "cost_usd": cost_usd([{"model": k, "input_tokens": v["in"], "output_tokens": v["out"]}])}
+                  for k, v in calls.items()]
+    return {
+        "decided_by": {"system_booked": booked,
+                       "approvals": {s: sum(1 for a in ap if a["status"] == s) for s in ("PENDING", "APPROVED", "REJECTED", "EXPIRED")},
+                       "tickets": {s: sum(1 for t in tk if t["status"] == s) for s in ("OPEN", "TAKEN", "CALLBACK", "RESOLVED", "CLOSED")}},
+        "people": [{"who": k, "decisions": v} for k, v in sorted(people.items(), key=lambda x: -x[1])],
+        "approval_decision_min_median": med([minutes_between(a["requested_at"], a["decided_at"]) for a in ap if a["decided_at"]]),
+        "ticket_resolve_min_median": med([minutes_between(t["created_at"], t["resolved_at"]) for t in tk if t["resolved_at"]]),
+        "tickets_past_sla_open": sum(1 for t in tk if t["status"] in ("OPEN", "TAKEN") and t["sla_due"] < now_of(db)),
+        "escalations_by_reason": by_reason,
+        "model_calls": model_rows,
+        "slowest_turns": sorted(slow, key=lambda r: -(r["turn_ms"] or 0))[:5],
+    }
 
 
 def testing(db: DB) -> dict:
