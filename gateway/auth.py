@@ -329,8 +329,6 @@ def staff_login(db: DB, username: str, password: str, now: str) -> dict:
 
 
 def staff_verify(db: DB, session: str, otp: str, now: str) -> dict:
-    import json
-
     with db.tx() as t:
         ch = t.one("SELECT * FROM auth_challenges WHERE session = :s AND subject_kind = 'STAFF'", {"s": session})
     if not ch or ch["used"] or ch["expires_at"] <= now or ch["attempts"] >= 3 or \
