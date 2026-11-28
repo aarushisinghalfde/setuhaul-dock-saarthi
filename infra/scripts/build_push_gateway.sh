@@ -6,7 +6,7 @@ ACCOUNT="$(aws sts get-caller-identity --query Account --output text 2>/dev/null
 REPO="${ECR_REPO:-docksaarthi-pilot-gateway}"
 TAG="${TAG:-$(git -C "$ROOT" rev-parse --short HEAD)}"
 URI="$ACCOUNT.dkr.ecr.$REGION.amazonaws.com/$REPO:$TAG"
-run aws ecr get-login-password --region "$REGION" \| docker login --username AWS --password-stdin "$ACCOUNT.dkr.ecr.$REGION.amazonaws.com"
+run bash -c "aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin $ACCOUNT.dkr.ecr.$REGION.amazonaws.com"
 run docker build --platform linux/amd64 -f "$ROOT/infra/docker/Dockerfile.lambda" -t "$URI" "$ROOT"
 run docker push "$URI"
 echo "gateway_image_uri = \"$URI\""
