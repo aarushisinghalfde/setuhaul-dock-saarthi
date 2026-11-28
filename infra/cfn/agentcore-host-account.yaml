@@ -1,0 +1,40 @@
+# Run in the AWS account that HOSTS the AgentCore runtime (and Bedrock), e.g. 055761214443, region ap-south-1.
+# Creates the one role the DockSaarthi gateway (account 665651551863) may assume to invoke that runtime and,
+# later, Bedrock models. Nothing else in this account is reachable from the gateway.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: DockSaarthi - cross-account invoker role for the AgentCore runtime
+Parameters:
+  GatewayRoleArn:
+    Type: String
+    Default: arn:aws:iam::665651551863:role/docksaarthi-pilot-gateway-role
+    Description: The DockSaarthi gateway Lambda's execution role (the only principal allowed to assume this role)
+Resources:
+  InvokerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: docksaarthi-gateway-invoker
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {AWS: !Ref GatewayRoleArn}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: invoke-agent-and-models
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: InvokeDockSaarthiRuntimeOnly
+                Effect: Allow
+                Action: bedrock-agentcore:InvokeAgentRuntime
+                Resource:
+                  - !Sub arn:aws:bedrock-agentcore:*:${AWS::AccountId}:runtime/docksaarthi_agent-*
+                  - !Sub arn:aws:bedrock-agentcore:*:${AWS::AccountId}:runtime/docksaarthi_agent-*/*
+              - Sid: InvokeModels
+                Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream, bedrock:Converse]
+                Resource: "*"
+Outputs:
+  InvokerRoleArn:
+    Value: !GetAtt InvokerRole.Arn

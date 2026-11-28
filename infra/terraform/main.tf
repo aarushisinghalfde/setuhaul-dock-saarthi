@@ -94,6 +94,8 @@ locals {
     AGENT_MODE                      = var.agent_mode
     AGENTCORE_RUNTIME_ARN           = var.agentcore_runtime_arn
     AGENTCORE_RUNTIME_ARN_SSM_PARAM = "${local.ssm_prefix}/agentcore_runtime_arn" # written by the release
+    AGENTCORE_ASSUME_ROLE_ARN       = var.agentcore_assume_role_arn
+    AGENTCORE_REGION                = var.agentcore_region
     LLM_PRIMARY                     = var.llm_primary
     LLM_SECONDARY                   = var.llm_secondary
     LLM_FAKE                        = "0"
@@ -225,7 +227,8 @@ module "api" {
   jwt_audience          = [module.cognito.spa_client_id]
   ssm_parameter_path_arn = module.ssm.parameter_path_arn
   killswitch_parameter_arn = module.ssm.parameter_arns["killswitch"]
-  agentcore_runtime_arn = var.agentcore_runtime_arn
+  agentcore_runtime_arn     = var.agentcore_runtime_arn
+  agentcore_assume_role_arn = var.agentcore_assume_role_arn
   bedrock_model_arns    = local.bedrock_model_arns
   throttle_rate_limit   = var.api_throttle_rate_limit
   throttle_burst_limit  = var.api_throttle_burst_limit

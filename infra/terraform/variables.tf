@@ -114,8 +114,8 @@ variable "agentcore_runtime_arn" {
   default     = ""
 
   validation {
-    condition     = var.agentcore_runtime_arn == "" || can(regex("^arn:aws:bedrock-agentcore:ap-south-1:[0-9]{12}:runtime/[A-Za-z0-9_-]+$", var.agentcore_runtime_arn))
-    error_message = "agentcore_runtime_arn must be empty or arn:aws:bedrock-agentcore:ap-south-1:<acct>:runtime/<id> (without the /runtime-endpoint/... suffix)."
+    condition     = var.agentcore_runtime_arn == "" || can(regex("^arn:aws:bedrock-agentcore:[a-z0-9-]+:[0-9]{12}:runtime/[A-Za-z0-9_-]+$", var.agentcore_runtime_arn))
+    error_message = "agentcore_runtime_arn must be empty or arn:aws:bedrock-agentcore:<region>:<acct>:runtime/<id> (without the /runtime-endpoint/... suffix)."
   }
 }
 
@@ -312,4 +312,16 @@ variable "cloudfront_enabled" {
   description = "CloudFront in front of S3 (web) and API Gateway. Off until AWS verifies the account for CloudFront (support case 179586070200338); meanwhile API Gateway serves the web app and the API (same approach as PayNest)."
   type        = bool
   default     = false
+}
+
+variable "agentcore_assume_role_arn" {
+  description = "Optional: role in ANOTHER AWS account that hosts the AgentCore runtime (and Bedrock). The gateway assumes it to invoke the runtime. Empty = runtime in this account."
+  type        = string
+  default     = ""
+}
+
+variable "agentcore_region" {
+  description = "Region of the AgentCore runtime when it is hosted elsewhere (empty = this region)."
+  type        = string
+  default     = ""
 }

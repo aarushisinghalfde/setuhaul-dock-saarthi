@@ -20,6 +20,7 @@ from common.db import DB
 
 log = logging.getLogger("docksaarthi.agent_client")
 _CLIENT = None
+_CLIENT_AT = 0.0  # assumed-role credentials last an hour: rebuild the client after 50 minutes
 LAST: dict = {}  # where the last turn ran (for /api/health and tests)
 
 
@@ -40,13 +41,21 @@ def session_id(driver_id: str, shipment_id: str) -> str:
 
 
 def _client():
-    global _CLIENT
-    if _CLIENT is None:
+    global _CLIENT, _CLIENT_AT
+    if _CLIENT is None or time.time() - _CLIENT_AT > 3000:
+        _CLIENT_AT = time.time()
         import boto3
         from botocore.config import Config
 
         # API Gateway gives the whole request 30 s; leave room for the in-process fallback's rules path
-        _CLIENT = boto3.client("bedrock-agentcore", config=Config(
+        kw = {}
+        role = os.environ.get("AGENTCORE_ASSUME_ROLE_ARN", "").strip()
+        if role:  # runtime hosted in another AWS account: act through a role that account trusts us to assume
+            cr = boto3.client("sts").assume_role(RoleArn=role, RoleSessionName="docksaarthi-gateway",
+                                                 DurationSeconds=3600)["Credentials"]
+            kw = {"aws_access_key_id": cr["AccessKeyId"], "aws_secret_access_key": cr["SecretAccessKey"],
+                  "aws_session_token": cr["SessionToken"]}
+        _CLIENT = boto3.client("bedrock-agentcore", region_name=os.environ.get("AGENTCORE_REGION") or None, **kw, config=Config(
             read_timeout=float(os.environ.get("AGENTCORE_TIMEOUT_S", "20")), connect_timeout=3,
             retries={"max_attempts": 1, "mode": "standard"}))
     return _CLIENT

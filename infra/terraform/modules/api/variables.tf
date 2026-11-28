@@ -19,3 +19,7 @@ variable "agentcore_runtime_arn" { type = string }
 variable "bedrock_model_arns" { type = list(string) }
 variable "throttle_rate_limit" { type = number }
 variable "throttle_burst_limit" { type = number }
+variable "agentcore_assume_role_arn" {
+  type    = string
+  default = ""
+}
