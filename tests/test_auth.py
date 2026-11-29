@@ -48,6 +48,16 @@ def test_completed_trip_cannot_sign_in(db, now):
         auth.driver_start(db, "DRV001", code_for(db, "SHP1001"), now)
 
 
+def test_in_transit_trip_without_active_booking_cannot_sign_in(db, now):
+    # SHP1012 is IN_TRANSIT in seed, but its current appointment is cancelled (no active dock booking).
+    with pytest.raises(auth.AuthError) as e:
+        auth.driver_start(db, "DRV012", code_for(db, "SHP1012"), now)
+    assert e.value.status == 403
+    assert "no active dock booking" in e.value.detail
+    with pytest.raises(auth.AuthError):
+        auth.driver_signin(db, "DRV012", code_for(db, "SHP1012"), now)
+
+
 def test_lockout_after_five_failures(db, now):
     for _ in range(5):
         with pytest.raises(auth.AuthError):
@@ -61,6 +71,10 @@ def test_trip_gate_rechecked(db, now):
     assert auth.trip_still_active(db, "SHP1006")
     db.executescript("UPDATE shipments SET current_status = 'CANCELLED' WHERE shipment_id = 'SHP1006'")
     assert not auth.trip_still_active(db, "SHP1006")
+
+
+def test_trip_gate_fails_without_active_booking(db):
+    assert not auth.trip_still_active(db, "SHP1012")
 
 
 def test_staff_login_mfa(db, now):
@@ -108,10 +122,13 @@ def test_no_booking_code_gets_otp_for_the_active_trip(db, now):
 
 def test_no_booking_code_with_two_active_trips_must_choose(db, now):
     trips = db.query("""SELECT tc.shipment_id FROM trip_codes tc JOIN shipments s USING (shipment_id)
+                        JOIN appointments a ON a.shipment_id = s.shipment_id
                         WHERE tc.driver_id = 'DRV007' AND tc.revoked_at IS NULL
-                          AND s.current_status IN ('IN_TRANSIT','ASSIGNED','WAITING','IN_DOCK','ARRIVED','AT_GATE')""")
+                          AND s.current_status IN ('IN_TRANSIT','ASSIGNED','WAITING','IN_DOCK','ARRIVED','AT_GATE')
+                          AND a.is_current = 1
+                          AND a.appointment_status IN ('PENDING_CONFIRMATION','CONFIRMED','IN_PROGRESS')""")
     if len(trips) < 2:
-        pytest.skip("seed no longer has a driver on two active trips")
+        pytest.skip("seed no longer has a driver on two active trips with active dock bookings")
     st = auth.driver_start(db, "DRV007", "", now)
     assert {c["shipment_id"] for c in st["trip_choices"]} == {t["shipment_id"] for t in trips}
     with pytest.raises(auth.AuthError):

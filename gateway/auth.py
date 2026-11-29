@@ -2,7 +2,8 @@
 Cognito RS256 tokens (CUSTOM_AUTH for drivers, password + SMS MFA for staff) via JWKS.
 
 Driver login: driver ID + booking code (6-char trip code, or the ORD reference) -> OTP to the phone on file
-(password fallback). Only a driver with an ACTIVE trip can sign in, and the trip is re-checked on every call.
+(password fallback). Only a driver with an ACTIVE trip and an ACTIVE dock booking can sign in, and the trip gate is
+re-checked on every call.
 Every failure returns the same generic error. 5 failures lock the account for 15 minutes.
 """
 from __future__ import annotations
@@ -159,11 +160,21 @@ def _resolve_trip(t, driver_id: str, booking_code: str) -> dict | None:
     return row
 
 
+def _has_active_booking(t, shipment_id: str) -> bool:
+    row = t.one(f"""SELECT 1 x FROM appointments
+                    WHERE shipment_id = :s AND is_current = 1
+                      AND appointment_status IN {repo.ACTIVE_APPT!r}""", {"s": shipment_id})
+    return bool(row)
+
+
 def _active_trips(t, driver_id: str) -> list[dict]:
     return t.all(f"""SELECT tc.shipment_id, tc.revoked_at, s.current_status, f.facility_name AS destination
                     FROM trip_codes tc JOIN shipments s ON s.shipment_id = tc.shipment_id
                     JOIN facilities f ON f.facility_id = s.destination_facility_id
                     WHERE tc.driver_id = :d AND tc.revoked_at IS NULL AND s.current_status IN {ACTIVE_TRIP!r}
+                      AND EXISTS (SELECT 1 FROM appointments a
+                                  WHERE a.shipment_id = s.shipment_id AND a.is_current = 1
+                                    AND a.appointment_status IN {repo.ACTIVE_APPT!r})
                     ORDER BY tc.shipment_id""", {"d": driver_id})
 
 
@@ -201,6 +212,11 @@ def driver_start(db: DB, driver_id: str, booking_code: str, now: str, method: st
     if trip["revoked_at"] or trip["current_status"] not in ACTIVE_TRIP:
         _fail(db, driver_id, now)
         raise AuthError("This booking code has no active trip. Please contact your dispatch.", 403)
+    with db.tx() as t:
+        has_booking = bool(trip.get("shipment_id")) and _has_active_booking(t, trip["shipment_id"])
+    if not has_booking:
+        _fail(db, driver_id, now)
+        raise AuthError("This trip has no active dock booking. Please contact your coordinator.", 403)
     otp = f"{secrets.randbelow(10**6):06d}"
     session = secrets.token_urlsafe(24)
     with db.tx() as t:
@@ -280,6 +296,11 @@ def driver_signin(db: DB, driver_id: str, booking_code: str, now: str) -> dict:
         _fail(db, driver_id, now)
         raise AuthError("This booking code has no active trip. Please contact your dispatch.", 403)
     with db.tx() as t:
+        has_booking = _has_active_booking(t, trip["shipment_id"])
+    if not has_booking:
+        _fail(db, driver_id, now)
+        raise AuthError("This trip has no active dock booking. Please contact your coordinator.", 403)
+    with db.tx() as t:
         t.run("UPDATE driver_accounts SET failed_attempts = 0 WHERE driver_id = :d", {"d": driver_id})
         audit(t, driver_id, "driver", "login", driver_id, after={"shipment_id": trip["shipment_id"],
                                                                   "method": "BOOKING_CODE"}, now=now)
@@ -287,11 +308,12 @@ def driver_signin(db: DB, driver_id: str, booking_code: str, now: str) -> dict:
 
 
 def trip_still_active(db: DB, shipment_id: str) -> bool:
-    """Re-checked on every driver call: a cancelled or completed trip loses access immediately."""
+    """Re-checked on every driver call: cancelled/completed or unbooked trips lose access immediately."""
     with db.tx() as t:
         s = t.one("SELECT current_status FROM shipments WHERE shipment_id = :s", {"s": shipment_id})
         code = t.one("SELECT revoked_at FROM trip_codes WHERE shipment_id = :s", {"s": shipment_id})
-    return bool(s and s["current_status"] not in repo.TERMINAL_SHIPMENT and not (code and code["revoked_at"]))
+        has_booking = _has_active_booking(t, shipment_id)
+    return bool(s and s["current_status"] not in repo.TERMINAL_SHIPMENT and not (code and code["revoked_at"]) and has_booking)
 
 
 # ------------------------------------------------------------------------------------------- staff
