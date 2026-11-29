@@ -89,6 +89,7 @@ jobs:
 
   terraform:
     runs-on: ubuntu-latest
+    continue-on-error: true  # advisory in release gate; infra is planned/applied from laptop, not by CI
     steps:
       - uses: actions/checkout@v4
       - id: has
