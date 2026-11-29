@@ -34,6 +34,7 @@ function TicketDetail({ id }: { id: string }) {
   const [reply, setReply] = useState('')
   const [preview, setPreview] = useState<any>(null)
   const [decisionReason, setDecisionReason] = useState('')
+  const [cancelReason, setCancelReason] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const load = async () => {
     setErr(null)
@@ -57,6 +58,11 @@ function TicketDetail({ id }: { id: string }) {
   const act = (a: string) => post(`/api/console/tickets/${id}/${a}`).then(load).catch(e => setErr((e as ApiError).detail))
   const decide = (decision: 'approve' | 'callback' | 'reject') =>
     post(`/api/console/tickets/${id}/decision`, { decision, reason: decisionReason }).then(load).catch(e => setErr((e as ApiError).detail))
+  const cancelShipment = () =>
+    post(`/api/console/shipments/${t!.shipment_id}/cancel`, { reason: cancelReason }).then(() => {
+      setCancelReason('')
+      load()
+    }).catch(e => setErr((e as ApiError).detail))
   return (
     <div className="grid">
       <div className="row">
@@ -91,6 +97,17 @@ function TicketDetail({ id }: { id: string }) {
           <button className="danger" disabled={!decisionReason.trim()} onClick={() => decide('reject')}>
             Reject and send back to agent
           </button>
+        </div>
+      </Card>
+      <Card title="Shipment actions">
+        <label htmlFor="cancel-note">Cancel shipment (on behalf of driver)</label>
+        <input id="cancel-note" value={cancelReason} onChange={e => setCancelReason(e.target.value)}
+          placeholder="Cancellation reason (required for audit)" />
+        <div className="row" style={{ marginTop: '.6rem' }}>
+          <button className="danger" disabled={!cancelReason.trim()} onClick={cancelShipment}>
+            Cancel shipment
+          </button>
+          <span className="small muted">This revokes trip access, closes open tickets, and releases active holds/slots.</span>
         </div>
       </Card>
       <Card title="Hand-off record">

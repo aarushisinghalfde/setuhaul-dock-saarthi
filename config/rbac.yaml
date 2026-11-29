@@ -33,6 +33,7 @@ routes:
   "POST /api/console/tickets/{ticket_id}/close":    {roles: [coordinator, shift_manager, admin], scope: facility}
   "POST /api/console/tickets/{ticket_id}/handback": {roles: [coordinator, shift_manager, admin], scope: facility}
   "POST /api/console/tickets/{ticket_id}/decision": {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/shipments/{shipment_id}/cancel": {roles: [coordinator, shift_manager, admin], scope: facility}
   "POST /api/console/threads/{ticket_id}/messages": {roles: [coordinator, shift_manager, admin], scope: facility}
   "POST /api/console/threads/{ticket_id}/send":     {roles: [coordinator, shift_manager, admin], scope: facility}
   "POST /api/console/assist/{ticket_id}/extract":   {roles: [coordinator, shift_manager, admin], scope: facility}

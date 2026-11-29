@@ -17,3 +17,4 @@ long_load_min: 60          # unload minutes above which a load is "long"
 commitment_window_min: {CRITICAL: 120, HIGH: 180, NORMAL: 240, LOW: 360}
 # A normal load may take a lane slot only if no long load that still needs a slot could use it.
 lane_guard_horizon_min: 90
+driver_future_horizon_days: 1

@@ -68,8 +68,12 @@ def _overlaps(a0: str, a1: str, b0: str, b1: str | None) -> bool:
     return a0 < (b1 or "9999") and b0 < a1
 
 
+def _day_bound(ts: str, hhmm: str) -> str:
+    return f"{ts[:10]}T{hhmm}:00{ts[19:]}"
+
+
 def find_options(t, shipment_id: str, now: str, latest_finish: str | None = None,
-                 s: dict | None = None) -> tuple[list[Option], dict]:
+                 s: dict | None = None, horizon_days: int = 0) -> tuple[list[Option], dict]:
     """All feasible blocks for one shipment, unranked. Returns (options, context) where context explains
     the inputs (planning ETA, rejected docks) for the reply, the hand-off record and the console."""
     sc = load("scoring")
@@ -81,7 +85,7 @@ def find_options(t, shipment_id: str, now: str, latest_finish: str | None = None
     overflow = int(fac.get("unload_overflow_min", 0))
     earliest = repo.planning_eta(s, sc["eta_confidence_buffer_min"], now, int(fac["gate_to_dock_min"]))
     open_ts, close_ts = repo.day_time(now, fac["open_time"]), repo.day_time(now, fac["close_time"])
-    last_start = repo.day_time(now, fac["last_new_start"])
+    horizon_end = repo.day_time(add_minutes(now, 1440 * int(max(horizon_days, 0))), fac["close_time"])
     claims = repo.active_claims(t, fac["facility_id"])
     events = repo.dock_events(t, fac["facility_id"])
     lane_id = fac.get("lane_dock_id")
@@ -103,7 +107,7 @@ def find_options(t, shipment_id: str, now: str, latest_finish: str | None = None
 
     ctx = {"shipment_id": shipment_id, "facility_id": fac["facility_id"], "earliest_start": earliest,
            "eta": s["eta"], "unload_min": unload0, "long_load": long_load, "rejected_docks": {},
-           "commitment_due": commit_due, "now": now}
+           "commitment_due": commit_due, "now": now, "horizon_days": int(max(horizon_days, 0))}
     options: list[Option] = []
     for dock in repo.docks(t, fac["facility_id"]):
         ok, why = compatible(dock, s, fac)
@@ -113,7 +117,11 @@ def find_options(t, shipment_id: str, now: str, latest_finish: str | None = None
         seq = slots_by_dock.get(dock["dock_id"], [])
         dev = [e for e in events if e["dock_id"] == dock["dock_id"]]
         for i, first in enumerate(seq):
-            if first["slot_end_ts"] <= earliest or first["slot_start_ts"] < open_ts:
+            if first["slot_start_ts"] > horizon_end:
+                continue
+            if first["slot_end_ts"] <= earliest:
+                continue
+            if first["slot_start_ts"] < _day_bound(first["slot_start_ts"], fac["open_time"]):
                 continue
             if first["slot_id"] in claims:
                 continue
@@ -164,7 +172,7 @@ def find_options(t, shipment_id: str, now: str, latest_finish: str | None = None
             if any(e["event_type"] in BLOCKING_EVENTS and _overlaps(start, tail, e["event_start_ts"], e["event_end_ts"])
                    for e in dev):
                 continue
-            if unload_end > close_ts:
+            if unload_end > _day_bound(first["slot_start_ts"], fac["close_time"]):
                 continue
             if latest_finish and add_minutes(unload_end, int(fac["gate_to_dock_min"])) > latest_finish:
                 continue
@@ -177,7 +185,7 @@ def find_options(t, shipment_id: str, now: str, latest_finish: str | None = None
             if len(block) > 1:
                 flags.add("consecutive")
             approval = None
-            if start > last_start:
+            if start > _day_bound(start, fac["last_new_start"]):
                 approval = "AFTER_HOURS"
             elif commit_due and start > commit_due:
                 approval = "CUSTOMER_COMMITMENT"
@@ -187,6 +195,8 @@ def find_options(t, shipment_id: str, now: str, latest_finish: str | None = None
                 flags.add("low_confidence_eta")
             if s["eta"]["at_facility"] and appt and start < appt["slot_start_ts"]:
                 flags.add("early_arrival")
+            if start[:10] > now[:10]:
+                flags.add("future_day")
             options.append(Option(
                 shipment_id=shipment_id, facility_id=fac["facility_id"], dock_id=dock["dock_id"],
                 dock_code=dock["dock_code"], dock_type=dock["dock_type"], slot_ids=[b["slot_id"] for b in block],

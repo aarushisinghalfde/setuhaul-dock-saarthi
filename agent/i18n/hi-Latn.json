@@ -15,7 +15,7 @@
  "approval_rejected": "Coordinator wo slot manzoor nahi kar sake. Ye doosre options hain:",
  "slot_taken": "Wo slot abhi-abhi kisi aur truck ne le liya. Ye agle achhe options hain:",
  "hold_expired": "Hold ka time khatam ho gaya, slot chhod diya gaya. Naye options dekhein?",
- "escalated_no_slot": "Aaj koi sahi slot nahi mil raha. Maine aapki jaankari coordinator ko de di hai; wo {sla} tak sampark karenge.",
+ "escalated_no_slot": "Abhi aapki maujooda time-window me koi slot available nahi hai. Maine aapki jaankari ke saath is case ko coordinator ko escalate kar diya hai; wo {sla} tak sampark karenge.",
  "escalated_safety": "Pehle kisi surakshit jagah rukiye. Maine coordinator ko bata diya hai, wo {sla} tak call karenge. Agar kisi ko chot lagi hai to 112 par call karein.",
  "escalated_general": "Maine ye coordinator ko bhej diya hai. Wo {sla} tak sampark karenge.",
  "cancelled": "Trip {order} cancel hai, isliye main iske liye slot book nahi kar sakta. Kripya apne dispatch se baat karein.",

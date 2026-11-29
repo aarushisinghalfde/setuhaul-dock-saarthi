@@ -79,16 +79,29 @@ CREATE TABLE facility_config (facility_id PK, changeover_min int DEFAULT 10, gat
 
 ## 3. Capacity engine
 ### 3.1 Feasibility (`feasibility.py`, all must pass)
-| Rule | Detail |
-|---|---|
-| Facility | Matches the shipment's destination facility |
-| Dock type | Reefer → D5 (RULE003); >25 t → D6 (RULE004) |
-| Weight | Load weight ≤ dock maximum |
-| Dock events | No breakdown or maintenance overlapping the unload interval; slot status OPEN |
-| Earliest start | Slot start ≥ planning ETA + gate-to-dock. Planning ETA = ETA + {HIGH 0, MEDIUM 15, LOW 30} min or the range's late end, + 10 min if the previous claim on that dock is "tight" |
-| Occupancy | Unload fits the slot (or 90-min D4 slot), or k consecutive free slots on the same dock |
-| Hours | Within facility hours. Start after 21:00 → `needs_approval` (tier 2) |
-| Driver window | Earliest start ≤ slot start; unload end + exit ≤ latest finish |
+```mermaid
+flowchart TD
+  A[Candidate slot block] --> B{Facility matches destination?}
+  B -- no --> X1[Reject]
+  B -- yes --> C{Dock type rule passes?<br/>Reefer -> D5, >25t -> D6}
+  C -- no --> X1
+  C -- yes --> D{Weight <= dock max?}
+  D -- no --> X1
+  D -- yes --> E{No blocking dock event overlap?<br/>Slot status OPEN}
+  E -- no --> X1
+  E -- yes --> F{Slot start >= planning ETA + gate buffer?}
+  F -- no --> X1
+  F -- yes --> G{Occupancy fit?<br/>single/90-min lane/k consecutive}
+  G -- no --> X1
+  G -- yes --> H{Within facility hours?}
+  H -- no --> X1
+  H -- yes --> I{Driver window valid?<br/>start >= earliest, end <= latest finish}
+  I -- no --> X1
+  I -- yes --> J[Feasible option]
+```
+
+- Planning ETA uses confidence buffer: `HIGH 0 / MEDIUM 15 / LOW 30` min.
+- `needs_approval` is flagged when start is after 21:00.
 
 ### 3.2 Ranking for one driver (`ranking.py`; weights in `scoring.yaml`)
 `cost = wait_min + 30·needs_approval + 20·others_moved + 5·tight + 15·lane_used_by_normal − 10·preferred_dock`. Top 3 returned, with reason strings.
@@ -97,15 +110,23 @@ CREATE TABLE facility_config (facility_id PK, changeover_min int DEFAULT 10, gat
 Brief's job-shop mapping: truck = **job**; dock = **machine**; latest planning ETA = **release time**; gate-in = **available now**; unload duration = **processing time**; appointment = **due time**; truck already unloading = **fixed task**; priority = **weight** on waiting/lateness.
 
 **CP-SAT formulation (`allocate_cpsat.py`):**
-| Element | Formulation |
-|---|---|
-| Decision variables | Boolean `x[r,s]` = request r takes the slot block starting at s (blocks pre-computed from feasibility) |
-| One block per request | Σ_s x[r,s] ≤ 1, plus a `served[r]` indicator |
-| Slot capacity | Σ_(r,s covering slot) x ≤ 1 per slot, including existing active claims as fixed |
-| Lane rule | For normal r on a D4 slot needed by any long request in the horizon, penalty `lane_pen` (soft) |
-| Objective (lexicographic via weights) | min `W1·Σ wait(r,s)·x + W2·Σ (1−served[r])·prio(r) + W3·Σ moved_promises + Σ lane_pen` |
-| Limits | Time limit 2 s, 8 workers. On timeout or infeasible → `allocate_greedy` (priority class → planning ETA → request time) |
-| Output | Allocations + objective breakdown (shown in the console and the replay) |
+```mermaid
+flowchart LR
+  IN[Feasible blocks from engine] --> DV[Decision vars x[r,s]]
+  DV --> C1[Constraint: one block per request<br/>sum_s x[r,s] <= 1]
+  DV --> C2[Constraint: slot capacity<br/>sum overlaps <= 1]
+  DV --> C3[Soft lane penalty<br/>normal on D4 when long load needs it]
+  C1 --> OBJ[Objective]
+  C2 --> OBJ
+  C3 --> OBJ
+  OBJ --> OUT[Allocation plan + score breakdown]
+  OUT --> FB{Solved within 2s?}
+  FB -- yes --> DONE[Return CP-SAT result]
+  FB -- no --> GREEDY[Fallback allocate_greedy]
+```
+
+- Objective (weighted/lexicographic): wait time, missed service weighted by priority, moved promises, lane penalties.
+- Runtime cap: 2s, 8 workers.
 
 ### 3.4 Transactions (Postgres, `SERIALIZABLE` is unnecessary given the unique claims; `READ COMMITTED` + unique indexes + `FOR UPDATE`)
 
@@ -136,34 +157,53 @@ Brief's job-shop mapping: truck = **job**; dock = **machine**; latest planning E
 
 ### 3.5 Exception tiers (`exceptions.py` + `exceptions.yaml`)
 Ordered rules, first match wins, highest tier wins on ties.
+```mermaid
+flowchart TD
+  R[Incoming turn + context] --> T3{Tier-3 triggers?}
+  T3 -- yes --> O3[T3 Human escalation]
+  T3 -- no --> T2{Tier-2 triggers?}
+  T2 -- yes --> O2[T2 Approval required]
+  T2 -- no --> T1{Tier-1 triggers?}
+  T1 -- yes --> O1[T1 Book and inform]
+  T1 -- no --> O0[T0 Normal flow]
+```
 
-| Tier | Rules |
-|---|---|
-| 3 | No feasible option; safety lexicon hit OR LLM `safety_flag`; penalty/compensation; regulated/emergency load; contradictory data (driver/vehicle on 2 active trips, overweight booking); notification failure; clarify_count ≥ 2; silent after 2 nudges; model down with no options |
-| 2 | Bump/swap of CONFIRMED; start after 21:00; moves another truck; third-party facility; **revised arrival breaks a consignee commitment (CRITICAL/HIGH past its due window)** |
-| 1 | Rebook after missed or cancelled slot; LOW-confidence ETA; early arrival; lane used by a normal load; tight; dedupe hit |
-| 0 | Otherwise |
+- **T3 examples:** no feasible option, safety flag/lexicon hit, penalty/compensation, contradictory data, notification failure, `clarify_count >= 2`, silent after nudges.
+- **T2 examples:** bump/swap of confirmed booking, post-21:00 start, moves another truck, third-party facility, consignee-commitment break.
+- **T1 examples:** rebook after miss/cancel, low-confidence ETA, early arrival, normal load using lane, tight timing, dedupe hit.
 
 ## 4. Gateway API (v1)
-| Method | Route | Auth (role → scope) | Purpose |
-|---|---|---|---|
-| GET | `/api/health`, `/api/ready` | none / internal | Liveness / readiness |
-| GET | `/api/me` | any | Role, trips, language |
-| POST | `/api/driver/messages` | driver (own trip) | Send a message → agent reply (cards) |
-| GET | `/api/driver/events?since=` | driver | Poll: holds, approvals, confirmations, nudges |
-| POST | `/api/driver/offers/{id}/hold` | driver | Tap hold |
-| POST | `/api/driver/holds/{id}/confirm` | driver | Tap confirm |
-| POST | `/api/driver/holds/{id}/release` | driver | Release |
-| POST | `/api/driver/callback` | driver | "Request a call" |
-| GET | `/api/console/facilities/{id}/timeline` | coordinator+ (facility) | Dock Gantt |
-| GET | `/api/console/queue` · `/fyi` · `/alerts` · `/tickets` | coordinator+ | Work queues |
-| POST | `/api/console/approvals/{id}/decide` | coordinator+ (tier 2; bump/after-hours → shift_manager+) | Approve/reject |
-| POST | `/api/console/tickets/{id}/take` · `/close` · `/handback` | coordinator+ | Human thread ownership |
-| POST | `/api/console/threads/{id}/messages` | coordinator+ (owner) | Staff ↔ driver chat |
-| POST | `/api/console/assist` → `/extract` → `/recommend` → `/explain` → `/book` | coordinator+ | Assisted booking steps |
-| POST | `/api/admin/killswitch` · `/config/*` · `/users/*` | shift_manager / admin | Ops controls |
-| GET | `/internal/trip`, `/internal/appointment`, `/internal/rules`, `/internal/options` | **AWS_IAM (agent) + driver JWT** | Agent read tools |
-| POST | `/internal/sweep`, `/internal/contention-tick` | AWS_IAM (scheduler) | Jobs |
+```mermaid
+flowchart TD
+  subgraph Public
+    H1[GET /api/health<br/>GET /api/ready]
+    M1[GET /api/me]
+  end
+  subgraph Driver_scope_own_trip
+    D1[POST /api/driver/messages]
+    D2[GET /api/driver/events]
+    D3[POST /api/driver/offers/{id}/hold]
+    D4[POST /api/driver/holds/{id}/confirm]
+    D5[POST /api/driver/holds/{id}/release]
+    D6[POST /api/driver/callback]
+  end
+  subgraph Console_scope_facility
+    C1[GET /api/console/timeline]
+    C2[GET /api/console/approvals]
+    C3[POST /api/console/approvals/{id}/decide]
+    C4[GET /api/console/tickets<br/>POST ticket actions]
+    C5[POST /api/console/threads/{id}/messages]
+    C6[POST /api/console/assist/*]
+  end
+  subgraph Admin_or_Shift_Manager
+    A1[POST /api/admin/killswitch]
+    A2[POST /api/admin/config and users]
+  end
+  subgraph Internal_AWS_IAM
+    I1[GET /internal/trip appointment rules options]
+    I2[POST /internal/sweep<br/>POST /internal/contention-tick]
+  end
+```
 
 - **Errors:** RFC 7807 problem+json; codes `SLOT_TAKEN`, `OFFER_EXPIRED`, `NOT_ELIGIBLE`, `FORBIDDEN_SCOPE`, `NEEDS_APPROVAL`, `RATE_LIMITED`.
 - **Idempotency:** the `Idempotency-Key` header is required on all POSTs that write.
@@ -174,17 +214,21 @@ Ordered rules, first match wins, highest tier wins on ties.
 
 **Nodes:**
 
-| Node | Type | Job |
-|---|---|---|
-| `load_context` | code | Load trip, appointment, ETA and language |
-| `understand` | LLM, structured output | Produce `{intent, facts, missing, policy_q, safety_flag}` |
-| `route` | code | Pick the path, including the tier pre-check |
-| `clarify` | LLM wording + template | Ask for missing facts (≤2) |
-| `record_eta` | code | Write the ETA update |
-| `offer` | code via internal API | Fetch options |
-| `answer_status` / `answer_policy` | read tools | Status and policy answers |
-| `escalate` | code | Tier 3 hand-off |
-| `respond` | LLM wording with placeholders → code fills facts → output guards | Final reply |
+```mermaid
+flowchart TD
+  LC[load_context<br/>code] --> U[understand<br/>LLM structured]
+  U --> R[route<br/>code]
+  R -->|missing facts| CL[clarify<br/>LLM + template]
+  R -->|ETA/report delay| RE[record_eta<br/>code]
+  R -->|slot request| OF[offer<br/>internal API]
+  R -->|status/policy| AS[answer_status / answer_policy<br/>read tools]
+  R -->|tier 3| ES[escalate<br/>code]
+  CL --> RS[respond<br/>LLM wording + placeholder guard]
+  RE --> RS
+  OF --> RS
+  AS --> RS
+  ES --> RS
+```
 
 **Tools (closed over the token; no ID arguments):**
 - `get_trip_status()`
@@ -216,27 +260,42 @@ Ordered rules, first match wins, highest tier wins on ties.
 A CI test enumerates the FastAPI routes and fails if any route lacks an entry.
 
 ## 7. Auth details
-| Item | Design |
-|---|---|
-| Cognito pool | ap-south-1; no self sign-up |
-| Driver sign-in | **CUSTOM_AUTH:** driver ID + booking code (`trip_codes`, 6-char, no look-alikes) → SMS OTP; password fallback. Token bound to that trip |
-| Staff sign-in | Password + SMS MFA |
-| Define/Create/Verify Auth Challenge Lambdas | Verify code ↔ driver ↔ ACTIVE trip (`capacity.eligibility.is_eligible`), then the OTP or password challenge; lockout counter |
-| `PreTokenGeneration` Lambda | Claims: role, driver_id/trip_ids or facility_ids |
-| Tokens | Access 60 min, refresh 12 h |
-| SPA | PKCE; tokens in memory **[OPEN: library]** |
-| Local | `scripts/issue_test_token.py` + local JWKS |
+```mermaid
+sequenceDiagram
+  participant Driver
+  participant Cognito
+  participant AuthLambdas as Custom auth Lambdas
+  participant Gateway
+
+  Driver->>Cognito: driver_id + booking_code
+  Cognito->>AuthLambdas: define/create challenge
+  AuthLambdas->>AuthLambdas: verify active trip + lockout policy
+  Cognito-->>Driver: OTP challenge (or password fallback)
+  Driver->>Cognito: OTP/password
+  Cognito->>AuthLambdas: verify challenge
+  AuthLambdas-->>Cognito: allow / deny
+  Cognito-->>Driver: access + refresh token
+  Driver->>Gateway: Bearer token
+  Gateway->>Gateway: role + facility scope enforcement
+```
+
+- Pool: Cognito, no self sign-up.
+- Token intent: access 60 min, refresh 12 h.
+- Local tooling: `scripts/issue_test_token.py` + local JWKS.
 
 ## 8. Guardrails implementation map
-| Guard | Where |
-|---|---|
-| PII | **Presidio in the gateway Lambda container image** with custom Indian recognizers + known-name recognizer + spaCy sm (ADR-012). **Full plan in `engineering/eval-plan.md` §5:** minimisation (tools return no PII) + validated detectors (mobile, Aadhaar+Verhoeff, PAN, DL, vehicle registration, email, bank-like) + known-entity names, then typed tokens; raw text only in the DB; masked telemetry; 0-leak gate |
-| Injection heuristics | `guards.flag_injection`; tool scoping is the real defence |
-| Promise/fact guard | `guards.check_placeholders` |
-| Safety lexicon | `safety_lexicon.yaml`, NFKC-normalised |
-| Caps | Loop/turn caps in the graph config |
-| Rate limits | `ratelimit.py` (Redis): 10/min, 200/day per driver; OTP 3 per 15 min |
-| Kill switch | SSM parameter read on each request (cached 30 s) |
+```mermaid
+flowchart LR
+  PII[PII guard<br/>Presidio + custom recognizers] --> G1[Masked text to model + telemetry]
+  INJ[Injection heuristics<br/>guards.flag_injection] --> G2[Escalate/restrict unsafe flow]
+  FACT[Promise/fact guard<br/>guards.check_placeholders] --> G3[Reject mismatched numbers/times]
+  SAFE[Safety lexicon<br/>NFKC normalized] --> G4[Safety tier escalation]
+  CAPS[Loop + turn caps] --> G5[Bounded runtime]
+  RL[Rate limits<br/>driver + OTP] --> G6[Abuse control]
+  KS[Kill switch<br/>SSM cached 30s] --> G7[Force human/ticket mode]
+```
+
+- Guardrails are defence-in-depth; tool scoping and deterministic checks remain the primary controls.
 
 ## 9. Observability and audit
 - **Every log line:** JSON with `request_id`, `session_key_hash`, `role`, `route`, `latency_ms`, `tier`, `outcome`.
@@ -246,36 +305,67 @@ A CI test enumerates the FastAPI routes and fails if any route lacks an entry.
   - custom charts: tool calls per trace, unnecessary-scheduling rate, cost per trace, tier distribution.
 
 ## 10. Evals harness
-| Item | Detail |
-|---|---|
-| Golden set | `evals/golden/*.yaml` (~28): must-show, ladder, 4 languages, adversarial, tiers 0–3, assisted-booking extracts |
-| Code evaluators | path vs ideal; final DB state; no overlap; leak; placeholder/fact; question count; unnecessary scheduling; language; tier |
-| LLM judges (`rubrics/*.md`) | clarity/brevity, empathy, refusal explanation, fluency per language |
-| RAGAS faithfulness | Context = tool output / engine JSON |
-| Model comparison | Same set × {Gemini Flash, Claude Haiku} → table |
-| v0 → v1 | v0 = no output guards, prompt-only order; label failures; v1 = full |
+```mermaid
+flowchart LR
+  G[Golden sets<br/>evals/golden/*.yaml] --> E1[Code evaluators]
+  G --> E2[LLM judges<br/>rubrics]
+  G --> E3[RAGAS faithfulness]
+  E1 --> CMP[Model comparison<br/>Gemini Flash vs Claude Haiku]
+  E2 --> CMP
+  E3 --> CMP
+  CMP --> LOOP[v0 failures -> guards -> v1]
+```
 
 ## 11. Tests
-| Type | Coverage |
-|---|---|
-| Unit | Feasibility, ranking, CP-SAT small instances, tiers, i18n script detection, PII masks |
-| API | Every route, with idempotency |
-| RBAC matrix | Every role × route |
-| **Race** | 10/50 concurrent hold+confirm on one slot; partial overlap; self-replace; swap vs hold; expiry vs confirm; **negative control** (claims index dropped → double booking observed) |
-| Login gate | Allowed, refused, revoked mid-session |
-| Scenario | `scenarios/run.py` must-show 1–7 + the 9 measures |
+```mermaid
+mindmap
+  root((Test Coverage))
+    Unit
+      Feasibility
+      Ranking
+      CP-SAT micro cases
+      Tier rules
+      i18n detection
+      PII masking
+    API
+      Route coverage
+      Idempotency
+    RBAC
+      Every role x route
+    Concurrency Race
+      10/50 hold+confirm
+      Partial overlap
+      Swap vs hold
+      Expiry vs confirm
+      Negative control without unique claims index
+    Auth Gate
+      Allowed
+      Refused
+      Revoked mid-session
+    Scenario
+      Must-show 1 to 7
+      9 metrics
+```
 
 ## 12. Infrastructure (Terraform modules)
-| Module | Contents |
-|---|---|
-| `bootstrap` | State bucket |
-| `cognito` | Pool, clients, groups, Lambdas |
-| `web` | S3, CloudFront (OAC, CloudFront Function SPA rewrite, response-headers CSP, `/api/*` behaviour with secret header) |
-| `api` | HTTP API, JWT authorizer, Lambda (Py 3.12, Mangum) **as a container image in ECR** (Presidio + spaCy sm + langid + ETA-slip models), IAM role |
-| `scheduler` | EventBridge: 5-min warm, 1-min sweep/tick |
-| `observability` | Log groups (14 days), filters, alarms |
-| `ssm` | Parameters |
-| `budgets` | 5/10/20 USD |
+```mermaid
+flowchart TD
+  B[bootstrap<br/>state bucket]
+  C[cognito<br/>pool clients groups lambdas]
+  W[web<br/>S3 + CloudFront + headers + rewrite]
+  A[api<br/>HTTP API + JWT + Lambda container in ECR]
+  S[scheduler<br/>EventBridge warm + sweep + tick]
+  O[observability<br/>logs filters alarms]
+  P[ssm<br/>parameters]
+  G[budgets<br/>5/10/20 USD]
+  B --> C
+  B --> W
+  B --> A
+  B --> S
+  B --> O
+  B --> P
+  B --> G
+```
 
 Agent: `scripts/deploy_agent.sh` (zip → S3 → create/update runtime, Py 3.12).
 
@@ -283,34 +373,43 @@ Agent: `scripts/deploy_agent.sh` (zip → S3 → create/update runtime, Py 3.12)
 `scoring.yaml`, `exceptions.yaml`, `rbac.yaml`, `models.yaml`, `facilities.yaml` (changeover, holds, lane), `safety_lexicon.yaml`, `i18n/*.json`
 
 ## 14. Decisions closed on 27 Nov ~19:00 (were open)
-| # | Topic | Decision |
-|---|---|---|
-| O1 | Hold TTLs | Driver 180 s; system 10 min |
-| O2 | Contention trigger | ≥2 requests for overlapping blocks within 60 s (demo) / 5 min (prod) |
-| O3 | Cloud DB/cache | Neon + Upstash (local: postgres + redis containers) |
-| O4 | PII | Regex only (Presidio on the roadmap) |
-| O5 | SPA auth library | `oidc-client-ts` |
-| O6 | Notifications | Console feed + browser notification (email P1) |
-| O7 | Synthetic data | Seeded generator (seed 42): spike of 35 messages in 30 min, 3 extra long loads, Hinglish/Punjabi cases, plus ETA history for the ML model |
-| O8 | Demo as-of time | Clock pinned to 4 Aug 2026 10:15 IST |
-| O9 | LLM-as-judge | Claude Haiku (not the primary model) |
-| O10 | Cost/ROI inputs | **The user provides the figures** (their own agent and current operations numbers to show profit). We build `scripts/roi.py` + `config/roi.yaml` (inputs: coordinator cost/hour, minutes per manual exception, exceptions/day, detention cost/hour, etc.). It combines them with **measured** token cost, latency and automation share from the scenario run and evals, and outputs pessimistic / likely / optimistic ROI, payback and cost per exception |
-| O11 | Bonus ML | **Tiny ETA-slip risk model** (see §15) |
-| O12 | Telegram | Dropped (roadmap) |
-| O13 | Data retention | Chat 30 days; audit 1 year; logs 14 days |
-| O14 | Presentation | **Live on AWS + 4-min recorded backup**; 10-slide deck; "design for all" persona sections |
-| O15 | Teardown | After the grading date |
+```mermaid
+mindmap
+  root((Closed decisions O1 to O15))
+    Runtime and orchestration
+      O1 hold TTLs 180s and 10m
+      O2 contention trigger demo 60s prod 5m
+      O8 clock pinned 4 Aug 2026 10:15 IST
+    Platform and security
+      O3 cloud DB/cache choice
+      O4 PII plan path
+      O5 SPA auth library
+      O13 retention windows
+    Product and UX
+      O6 notifications channel
+      O12 telegram dropped
+      O14 presentation mode live plus backup
+      O15 teardown after grading
+    Data and evaluation
+      O7 seeded synthetic data strategy
+      O9 judge model choice
+      O10 ROI input source and script
+      O11 ETA-slip model bonus
+```
 
 ## 15. ETA-slip risk model (bonus ML)
-| Item | Design |
-|---|---|
-| Goal | P(truck misses its planned slot start), used **only as a feature** |
-| Data | Seeded synthetic history from `generator/` (no real history exists). **Labelled clearly as synthetic in the readout** |
-| Features | delay_reason_code, eta_confidence, minutes between declared ETA and slot start, number of ETA updates, hour of day, distance band (origin), priority |
-| Model | scikit-learn logistic regression (explainable coefficients) → `capacity/risk.py:p_miss(features)` (function, no LLM) |
-| Use | (1) planning buffer += f(p_miss) (e.g. p>0.6 → +15 min); (2) proactive "slot at risk" event to the driver (P1); (3) console shows risk badges |
-| Evaluation | Train/test split; AUC, calibration curve, confusion matrix at threshold; ablation (buffer with vs without the model in the replay: missed appointments and waiting) |
-| Guard | The model never books or blocks. It only adjusts a buffer within [0, 30] min and flags |
+```mermaid
+flowchart LR
+  D[Seeded synthetic history] --> F[Feature build]
+  F --> M[Logistic regression<br/>p_miss]
+  M --> U1[Planning buffer adjust<br/>0 to 30 min]
+  M --> U2[Slot at risk proactive event]
+  M --> U3[Risk badge in console]
+  U1 --> E[Replay + evaluation]
+  U2 --> E
+  U3 --> E
+  E --> G[Guard: model never books/blocks]
+```
 
 ## 16. As built (28 Nov 2026)
 The build follows this LLD with the deviations listed in `docs/PROGRESS.md` ("As-built deviations"). Key differences:

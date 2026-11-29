@@ -212,6 +212,12 @@ def test_a_constraint_stated_earlier_still_applies(db, now):
     assert r["offers"] and all(o["end"][11:16] <= "13:30" for o in r["offers"])
 
 
+def test_inherited_leave_by_does_not_dead_end_on_eta_refresh(db, now):
+    turn(db, now, "DRV012", "SHP1012", "I must leave the warehouse before 13:30")
+    r = turn(db, "2026-08-04T10:18:00+05:30", "DRV012", "SHP1012", "Tyre repaired. I can reach 11:10")
+    assert r["offers"]
+
+
 def test_whole_conversation_and_facts_reach_the_model_as_data():
     from agent import context as cc
 

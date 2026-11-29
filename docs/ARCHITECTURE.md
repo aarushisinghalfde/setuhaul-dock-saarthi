@@ -111,14 +111,15 @@ Each is shown in the console's **Data alerts** with how it is guarded at runtime
   - a scenario run, a dummy-data system check, and portal CSV test runs through the real pipeline.
 
 ## 8. Key choices (see ADRs)
-| Choice | Why |
-|---|---|
-| Deterministic engine, LLM only for language | Mentors' rule; integrity has to be provable, not probable |
-| Unique-index claims over application locks | The database enforces it, even under concurrency or bugs |
-| Lambda + API Gateway + Supabase | Pay-per-use for a pilot; Postgres for transactions and indexes |
-| OpenRouter (Gemini Flash primary) | Bedrock was blocked by account verification. Models are config-switchable (`config/models.yaml`, runtime flags) |
-| Agent in-process, AgentCore prepared | AgentCore runtime + role exist; switched by `AGENT_MODE` once deployed (ADR-022) |
-| Terraform from the laptop, image deploys from CI | Infrastructure changes are reviewed by a person; code ships on every push |
+```mermaid
+flowchart TD
+  K1[Deterministic engine<br/>LLM only for language] --> W1[Integrity is provable]
+  K2[Unique active slot-claim index] --> W2[No double booking under concurrency]
+  K3[Lambda + API Gateway + Supabase] --> W3[Low-cost pilot runtime]
+  K4[OpenRouter primary, Bedrock optional] --> W4[Model routing stays configurable]
+  K5[Agent in-process with AgentCore-ready mode] --> W5[Safe fallback + migration path]
+  K6[Terraform infra + CI image deploys] --> W6[Controlled infra, repeatable releases]
+```
 
 ## 9. Console decision pipeline
 ```mermaid

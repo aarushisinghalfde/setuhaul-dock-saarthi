@@ -1,23 +1,67 @@
 // Metrics: the brief's 9 measures, pass/fail gates, scheduling-tool replay, our own models. Engineering (admin).
 import { useEffect, useState } from 'react'
 import { ApiError, get, post } from '../lib/api'
-import { Card, ErrorNote, Note, StatStrip, Table, Tile } from '../ui/kit'
+import { Bars, Card, ErrorNote, Note, StatStrip, Table, Tile } from '../ui/kit'
 
 export default function Metrics() {
   const [m, setM] = useState<any>(null)
   const [q, setQ] = useState<any>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [retryAt, setRetryAt] = useState<number | null>(null)
+  const [deep, setDeep] = useState(false)
+  const [deepLoaded, setDeepLoaded] = useState(false)
+  const [tick, setTick] = useState(0)
+  const load = async (detail = false) => {
+    setErr(null)
+    try {
+      const [metrics, turns] = await Promise.all([
+        get(`/api/console/metrics?detail=${detail ? 1 : 0}`),
+        get('/api/console/turns').then(r => r.stats).catch(() => null),
+      ])
+      setM((prev: any) => detail && prev ? { ...prev, ...metrics } : metrics)
+      setQ(turns)
+      if (detail) setDeepLoaded(true)
+      setRetryAt(null)
+    } catch (e) {
+      const a = e as ApiError
+      setErr(a.detail ?? 'Metrics could not load.')
+      if (a.status === 429) setRetryAt(Date.now() + 60000)
+    }
+  }
   useEffect(() => {
-    get('/api/console/metrics').then(setM).catch((e: any) => setM({ error: String(e?.message ?? e) }))
-    get('/api/console/turns').then(r => setQ(r.stats)).catch(() => {})
+    load(false)
   }, [])
-  if (!m) return <p className="muted">Loading…</p>
-  if (m.error) return <p className="muted">Metrics could not load: {m.error}</p>
+  useEffect(() => {
+    if (deep && !deepLoaded) load(true)
+  }, [deep, deepLoaded])
+  useEffect(() => {
+    if (!retryAt) return
+    const id = setInterval(() => setTick(x => x + 1), 1000)
+    return () => clearInterval(id)
+  }, [retryAt])
+  useEffect(() => {
+    if (retryAt && Date.now() >= retryAt) setRetryAt(null)
+  }, [retryAt, tick])
+  const wait = retryAt ? Math.max(0, Math.ceil((retryAt - Date.now()) / 1000)) : 0
+  if (!m && !err) return <p className="muted">Loading…</p>
+  if (!m && err) return (
+    <Card title="Metrics">
+      <Note kind="bad">{err}</Note>
+      <div className="row">
+        <button className="primary" disabled={wait > 0} onClick={load}>
+          {wait > 0 ? `Retry in ${wait}s` : 'Retry now'}
+        </button>
+      </div>
+    </Card>
+  )
   const ms = m.measures ?? {}
   const rp = m.replay ?? {}
   const t1 = ms['1_time_to_usable_outcome'] ?? {}
   const qa = q?.quality ?? {}
-  const renderPairs = (o: any) => {
-    const entries = Object.entries(o ?? {}).sort((a: any, b: any) => Number(b[1] ?? 0) - Number(a[1] ?? 0))
+  const renderPairs = (o: any, opts?: { nonZeroOnly?: boolean }) => {
+    const entries = Object.entries(o ?? {})
+      .filter(([, v]) => !(opts?.nonZeroOnly && Number(v ?? 0) === 0))
+      .sort((a: any, b: any) => Number(b[1] ?? 0) - Number(a[1] ?? 0))
     if (!entries.length) return '-'
     return (
       <div className="kv-stack">
@@ -31,6 +75,16 @@ export default function Metrics() {
     if (typeof v === 'object') return renderPairs(v)
     return String(v)
   }
+  const branches = qa.branches ?? {}
+  const turnsTotal = Number(q?.n ?? ms.turns ?? 0)
+  const noCoordinator = Math.round(Number(ms['2_share_resolved_without_takeover'] ?? 0) * 100)
+  const flowRows = [
+    { label: 'No coordinator', value: Number(noCoordinator) || 0 },
+    { label: 'Needs coordinator', value: Math.max(0, 100 - (Number(noCoordinator) || 0)) },
+    { label: 'Offer path', value: Number(branches.offer ?? 0) },
+    { label: 'Approval path', value: Number(branches.approve ?? 0) },
+    { label: 'Human/ticket path', value: Number(branches.human ?? 0) + Number(branches.escalate ?? 0) },
+  ]
   return (
     <div className="grid">
       {Object.keys(m.section_errors ?? {}).length > 0 &&
@@ -45,7 +99,8 @@ export default function Metrics() {
       </StatStrip>
       <div className="grid two">
         <Card title="Targets (live database + offline reference)">
-          <Table rows={m.gates} cols={[{ h: 'Measure', c: (g: any) => g.name }, { h: 'Target', c: (g: any) => g.target },
+          <PagedTable rows={m.gates ?? []} pageSize={6}
+            cols={[{ h: 'Measure', c: (g: any) => g.name }, { h: 'Target', c: (g: any) => g.target },
             { h: 'Value', c: (g: any) => fmtGateValue(g.value) },
             { h: '', c: (g: any) => <span className={`chip ${g.pass ? 'ok' : 'bad'}`}>{g.pass ? 'pass' : 'fail'}</span> }]} />
         </Card>
@@ -62,20 +117,29 @@ export default function Metrics() {
         </Card>
       </div>
       <div className="grid two">
+        <Card title="Request stream (recent turns)" right={<span className="small muted">{turnsTotal} turns analysed</span>}>
+          <div className="small muted" style={{ marginBottom: '.5rem' }}>
+            Driver requests to deterministic routing to outcome branch (agent-only vs coordinator path).
+          </div>
+          <Bars rows={flowRows} />
+          <div className="small muted" style={{ marginTop: '.5rem' }}>
+            Outcome counts: {renderPairs(branches, { nonZeroOnly: true })}
+          </div>
+        </Card>
         <Card title="Who decided">
           <Table rows={[
             { k: 'Booked by the system (driver taps)', v: m.ops?.decided_by?.system_booked ?? 0 },
-            { k: 'Approvals', v: renderPairs(m.ops?.decided_by?.approvals) },
-            { k: 'Tickets', v: renderPairs(m.ops?.decided_by?.tickets) },
+            { k: 'Approvals', v: renderPairs(m.ops?.decided_by?.approvals, { nonZeroOnly: true }) },
+            { k: 'Tickets', v: renderPairs(m.ops?.decided_by?.tickets, { nonZeroOnly: true }) },
             { k: 'Approval decided in (median)', v: m.ops?.approval_decision_min_median != null ? `${m.ops.approval_decision_min_median} min` : '-' },
             { k: 'Ticket resolved in (median)', v: m.ops?.ticket_resolve_min_median != null ? `${m.ops.ticket_resolve_min_median} min` : '-' },
             { k: 'Open tickets past their callback time', v: m.ops?.tickets_past_sla_open ?? 0 },
-            { k: 'People in the loop', v: (m.ops?.people ?? []).map((p: any) => `${p.who} ${p.decisions}`).join(' · ') || '-' },
-            { k: 'Escalations by reason', v: renderPairs(m.ops?.escalations_by_reason) },
+            { k: 'People in the loop', v: (m.ops?.people ?? []).filter((p: any) => (p.decisions ?? 0) > 0).map((p: any) => `${p.who} ${p.decisions}`).join(' · ') || '-' },
+            { k: 'Escalations by reason', v: renderPairs(m.ops?.escalations_by_reason, { nonZeroOnly: true }) },
           ]} cols={[{ h: '', c: (r: any) => r.k }, { h: '', c: (r: any) => r.v }]} />
         </Card>
         <Card title="Model calls">
-          <Table rows={m.ops?.model_calls ?? []} empty="No model calls yet (rules only)."
+          <PagedTable rows={m.ops?.model_calls ?? []} pageSize={5} empty="No model calls yet (rules only)."
             cols={[{ h: 'Model', c: (r: any) => r.model }, { h: 'Calls', c: (r: any) => r.calls, num: true },
               { h: 'Succeeded', c: (r: any) => `${Math.round(r.ok_share * 100)}%`, num: true },
               { h: 'p50', c: (r: any) => (r.p50_ms != null ? `${r.p50_ms} ms` : '-'), num: true },
@@ -85,25 +149,59 @@ export default function Metrics() {
             `${t.session_key.split(':')[0]} ${(t.turn_ms / 1000).toFixed(1)} s (${t.branch})`).join(' · ') || '-'}</p>
         </Card>
       </div>
-      <h2 style={{ margin: '.5rem 0 0' }}>Testing and evaluation</h2>
-      <Testing t={m.testing} />
-      <div className="grid two">
-        <Card title="Scheduling policy: replay on the seed contention">
-          <Table rows={Object.entries(rp)} cols={[{ h: 'Policy', c: ([k]: any) => k },
-            { h: 'Served', c: ([, v]: any) => `${v.served}/${v.requests}`, num: true },
-            { h: 'Critical wait', c: ([, v]: any) => v.critical_wait_min, num: true },
-            { h: 'Priority-weighted wait', c: ([, v]: any) => v.priority_weighted_wait, num: true },
-            { h: 'Idle dock min', c: ([, v]: any) => v.idle_dock_min, num: true }]} />
+      {!deep && (
+        <Card title="Detailed analytics" right={<span className="small muted">lazy loaded section</span>}>
+          <p className="small muted">Load testing history, replay policy and model-evaluation details only when needed.</p>
+          <button className="primary" onClick={() => setDeep(true)}>
+            {deepLoaded ? 'Detailed analytics loaded' : 'Load detailed analytics'}
+          </button>
         </Card>
-        <Card title="Our models">
-          <Table rows={[
-            { n: 'Language ID (char n-gram LR)', v: m.models?.langid ? `${(m.models.langid.heldout_template_accuracy_mean * 100).toFixed(1)}% on unseen phrasings` : '-' },
-            { n: 'English vs Hinglish', v: m.models?.langid ? `${(m.models.langid.latin_en_vs_hinglish_accuracy_mean * 100).toFixed(1)}%` : '-' },
-            { n: 'ETA-slip risk (LR, synthetic)', v: m.models?.eta_slip ? `AUC ${m.models.eta_slip.auc_model} vs ${m.models.eta_slip.auc_confidence_only} baseline` : '-' },
-          ]} cols={[{ h: 'Model', c: (r: any) => r.n }, { h: 'Held-out result', c: (r: any) => r.v }]} />
-        </Card>
-      </div>
+      )}
+      {deep && (
+        <>
+          <h2 style={{ margin: '.5rem 0 0' }}>Testing and evaluation</h2>
+          <Testing t={m.testing} />
+          <div className="grid two">
+            <Card title="Scheduling policy: replay on the seed contention">
+              <Table rows={Object.entries(rp)} cols={[{ h: 'Policy', c: ([k]: any) => k },
+                { h: 'Served', c: ([, v]: any) => `${v.served}/${v.requests}`, num: true },
+                { h: 'Critical wait', c: ([, v]: any) => v.critical_wait_min, num: true },
+                { h: 'Priority-weighted wait', c: ([, v]: any) => v.priority_weighted_wait, num: true },
+                { h: 'Idle dock min', c: ([, v]: any) => v.idle_dock_min, num: true }]} />
+            </Card>
+            <Card title="Our models">
+              <Table rows={[
+                { n: 'Language ID (char n-gram LR)', v: m.models?.langid ? `${(m.models.langid.heldout_template_accuracy_mean * 100).toFixed(1)}% on unseen phrasings` : '-' },
+                { n: 'English vs Hinglish', v: m.models?.langid ? `${(m.models.langid.latin_en_vs_hinglish_accuracy_mean * 100).toFixed(1)}%` : '-' },
+                { n: 'ETA-slip risk (LR, synthetic)', v: m.models?.eta_slip ? `AUC ${m.models.eta_slip.auc_model} vs ${m.models.eta_slip.auc_confidence_only} baseline` : '-' },
+              ]} cols={[{ h: 'Model', c: (r: any) => r.n }, { h: 'Held-out result', c: (r: any) => r.v }]} />
+            </Card>
+          </div>
+        </>
+      )}
     </div>
+  )
+}
+
+function PagedTable({ rows, cols, empty, onRow, pageSize = 8 }: {
+  rows: any[]; cols: any[]; empty?: string; onRow?: (r: any) => void; pageSize?: number
+}) {
+  const [page, setPage] = useState(0)
+  const pages = Math.max(1, Math.ceil((rows?.length ?? 0) / pageSize))
+  const safe = Math.min(page, pages - 1)
+  const start = safe * pageSize
+  const view = (rows ?? []).slice(start, start + pageSize)
+  return (
+    <>
+      <Table rows={view} cols={cols} empty={empty} onRow={onRow} />
+      {(rows?.length ?? 0) > pageSize && (
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <button onClick={() => setPage(safe - 1)} disabled={safe === 0}>Prev</button>
+          <span className="small muted">Page {safe + 1} / {pages}</span>
+          <button onClick={() => setPage(safe + 1)} disabled={safe >= pages - 1}>Next</button>
+        </div>
+      )}
+    </>
   )
 }
 
@@ -191,7 +289,7 @@ function Testing({ t }: { t: any }) {
         </Card>}
       </div>
       <Card title="Run history">
-        <Table rows={t.history ?? []} cols={[{ h: 'When', c: (r: any) => when(r.at) }, { h: 'Run', c: (r: any) => r.kind.replace('_', ' ') },
+          <PagedTable rows={t.history ?? []} pageSize={8} cols={[{ h: 'When', c: (r: any) => when(r.at) }, { h: 'Run', c: (r: any) => r.kind.replace('_', ' ') },
           { h: 'Variant', c: (r: any) => r.label }, { h: 'Result', c: (r: any) => score(r) },
           { h: 'Version', c: (r: any) => <code>{r.version ?? '-'}</code> }]} />
       </Card>

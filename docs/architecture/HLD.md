@@ -30,25 +30,27 @@ DockSaarthi lets **late truck drivers** (English, Hindi, Hinglish, Punjabi) repo
 - WhatsApp production.
 
 ## 2. Principles
-| # | Principle | Source |
-|---|---|---|
-| P1 | The LLM talks, extracts and explains. **It never decides capacity, ranks slots, sets tiers or writes bookings** | Brief p.3/p.9 |
-| P2 | Coordinator tool first, agent second (one capacity engine for both) | Brief p.9 (decision support for coordinators) |
-| P3 | Sequence is enforced in code (LangGraph), not in prompts | 10-27 |
-| P4 | Identity comes from the verified token; tools are closed over it | 10-08, 11-04 |
-| P5 | Database-level integrity, proved by a race test with a negative control | Brief deliverable 5 |
-| P6 | Evals start from real failures (v0 → failures → evals → guards → v1) | 10-27 |
-| P7 | Local first: decide, build and evaluate locally before any cloud deploy | User rule |
-| P8 | Simplest thing that works: no RAG, one agent, pre-written SQL | Brief; user |
+```mermaid
+flowchart TD
+  P1[LLM talks/extracts/explains only<br/>never books/ranks/tiers]
+  P2[Coordinator tool first<br/>shared capacity engine]
+  P3[Flow enforced in code<br/>not prompt-only]
+  P4[Identity from verified token<br/>tools closed over token]
+  P5[DB-level integrity guarantees<br/>race-tested incl negative control]
+  P6[Evals from real failures<br/>v0 -> guards -> v1]
+  P7[Local-first validation before cloud]
+  P8[Keep it simple: no RAG, one agent, SQL-first]
+```
 
 ## 3. Actors and roles
-| Actor | Role | Access |
-|---|---|---|
-| Driver with an **active trip** | `driver` | Own trip; tap to hold/confirm; "Request a call" |
-| Coordinator (warehouse, gate, SetuHaul ops) | `coordinator` | Own facility: console, approvals, tickets, assisted booking |
-| Shift manager | `shift_manager` | All facilities + after-21:00 approvals, bumps, kill switch |
-| Ops lead | `admin` | Config, users, everything |
-| Agent runtime / scheduler / CI | Service roles (IAM) | Agent: read-only internal routes with the driver's JWT |
+```mermaid
+flowchart LR
+  D[Driver - active trip<br/>role: driver] --> DA[Own trip actions:<br/>hold/confirm/callback]
+  C[Coordinator<br/>role: coordinator] --> CA[Facility-scoped console:<br/>approvals/tickets/assist]
+  S[Shift manager<br/>role: shift_manager] --> SA[Cross-facility + elevated approvals<br/>+ kill switch]
+  A[Ops lead<br/>role: admin] --> AA[Global config/users/full access]
+  X[Service principals<br/>IAM roles] --> XA[Agent read-only internal routes<br/>scheduler and CI tasks]
+```
 
 ## 4. Context diagram (L1)
 ```mermaid
@@ -76,16 +78,34 @@ flowchart LR
 - `scheduler` (a loop calling sweep and tick).
 
 ## 5. Containers and responsibilities
-| Container | Responsibility | Must never |
-|---|---|---|
-| **React SPA** (`/driver`, `/console`): see `web/README.md` | Mobile chat with tap cards, language chips, "Request a call"; console: dock Gantt, approvals, tickets, assisted booking, alerts, metrics | Hold AWS keys; store tokens in localStorage |
-| **Gateway (FastAPI on Lambda, container image)** | **Presidio PII masking (custom Indian recognizers), own language-ID model,** auth, RBAC, trip gate re-check, dedupe, rate limits, tap/approval/booking endpoints, events feed, internal read API, audit emit, tier classification | Trust client or agent for identity/scope |
-| **Capacity engine** (Python package in the gateway) | Feasibility, occupancy/claims, holds/expiry, CP-SAT + greedy allocator, swap, exception tiers, data alerts, clock, **ETA-slip risk model** (logistic regression; adjusts the planning buffer only) | Import LLM code |
-| **Agent (LangGraph on AgentCore)** | Understand → route → clarify → present options → respond; i18n wording; read tools only | Write, rank, tier, or state facts that aren't in tool output |
-| **Postgres** | System of record (18 brief tables + additions), claims uniqueness, RLS, insert-only audit | — |
-| **Redis** | Chat history (TTL), rate limits, presence | Be the system of record |
-| **Cognito** | Driver OTP + password with the trip gate; staff password + SMS MFA; groups | Self sign-up |
-| **Observability** | LangSmith (LLM traces/evals), CloudWatch (logs, audit events, alarms), Postgres `audit_log` (truth) | — |
+```mermaid
+flowchart TD
+  SPA[React SPA<br/>driver + console]
+  GW[Gateway Lambda / FastAPI<br/>auth RBAC Presidio dedupe audit]
+  ENG[Capacity engine<br/>feasibility claims allocator tiers]
+  AG[Agent / LangGraph<br/>understand route clarify respond]
+  DB[(Postgres<br/>system of record)]
+  R[(Redis<br/>TTL history + rate limits)]
+  CG[Cognito<br/>driver + staff auth]
+  OBS[Observability<br/>LangSmith + CloudWatch + audit_log]
+
+  SPA --> GW
+  CG --> GW
+  GW --> ENG
+  ENG --> DB
+  GW --> DB
+  GW --> R
+  GW --> AG
+  AG --> GW
+  GW --> OBS
+
+  N1[Must-never:<br/>SPA no AWS keys/localStorage tokens]
+  N2[Must-never:<br/>Gateway never trust client identity]
+  N3[Must-never:<br/>Engine never import LLM code]
+  N4[Must-never:<br/>Agent never write/rank/tier]
+  N5[Must-never:<br/>Redis not source of truth]
+  N6[Must-never:<br/>Cognito no self sign-up]
+```
 
 ## 6. Key flows
 ### 6.1 Driver delay → booking (tiers 0/1)
@@ -114,12 +134,16 @@ sequenceDiagram
 ```
 
 ### 6.2 Exception tiers (code-decided)
-| Tier | Behaviour |
-|---|---|
-| 0 Normal | Agent + tap; no flag |
-| 1 Book and inform | Auto-book on tap + FYI flag |
-| 2 Needs approval | System hold 10 min → one-tap approve/reject; timeout → tier 3 |
-| 3 Major escalation | Ticket + hand-off → live chat / callback / assisted booking |
+```mermaid
+flowchart TD
+  IN[Turn outcome] --> T3{Tier-3 trigger?}
+  T3 -- yes --> B3[T3 Major escalation<br/>ticket hand-off chat/callback/assist]
+  T3 -- no --> T2{Tier-2 trigger?}
+  T2 -- yes --> B2[T2 Needs approval<br/>system hold 10m, approve/reject]
+  T2 -- no --> T1{Tier-1 trigger?}
+  T1 -- yes --> B1[T1 Book and inform<br/>auto-book + FYI]
+  T1 -- no --> B0[T0 Normal<br/>agent + tap]
+```
 
 ### 6.3 Contention and swap
 - Overlapping requests → CP-SAT allocation (2 s, greedy fallback) → allocated drivers get system holds.
@@ -149,48 +173,59 @@ LLM extracts details into an editable form → engine top 3 → LLM explains + d
 - **Ops:** kill switch (tickets-only mode); Budgets 5/10/20 USD; secrets in SSM; `.env` local only.
 
 ## 9. Non-functional targets (gates)
-| Gate | Target |
-|---|---|
-| Double bookings | 0 |
-| Cross-driver / cross-facility leaks | 0 |
-| PII in traces | 0 |
-| Injection caught | ≥95% |
-| Ideal tool path | ≥90% |
-| Unnecessary scheduling calls | ≤5% |
-| Faithfulness to tool output | ≥0.9 |
-| Reply language match | 100% |
-| Tier-classification accuracy (golden set) | 100% |
-| p95 first reply | <6 s |
-| Turn cap | 25 s |
-| Cost per resolved exception | <USD 0.02 |
+```mermaid
+mindmap
+  root((NFR Gates))
+    Safety and Integrity
+      Double bookings = 0
+      Cross-driver/facility leak = 0
+      PII in traces = 0
+      Tier accuracy = 100%
+    Quality
+      Injection caught >= 95%
+      Faithfulness >= 0.9
+      Reply language match = 100%
+      Unnecessary scheduling calls <= 5%
+    Performance and Cost
+      p95 first reply < 6s
+      Turn cap = 25s
+      Cost per resolved exception < USD 0.02
+```
 
 ## 10. Deployment view
-| Env | How | When |
-|---|---|---|
-| **Local** | docker-compose (all services + local token issuer + scheduler loop) | All development and evaluation (gate to proceed) |
-| **AWS ap-south-1** | Terraform (S3 state + lockfile): Cognito, S3+CloudFront, API GW + Lambda, EventBridge, CloudWatch, SSM, Budgets. Agent via a zip → S3 → AgentCore script | Only after local gates pass |
-| External | Neon, Upstash, LangSmith, OpenRouter; Bedrock (Haiku) in-region | — |
+```mermaid
+flowchart LR
+  L[Local environment<br/>docker-compose<br/>gateway + agent + web + db + scheduler] --> G[Local evaluation gates]
+  G --> C{All gates pass?}
+  C -- no --> L
+  C -- yes --> A[AWS deployment via Terraform + CI image release]
+  A --> E[External managed services<br/>LangSmith OpenRouter etc]
+```
 
 ## 11. Decision index
-| Area | Where |
-|---|---|
-| Core architecture | `04-solution-blueprint-v2.md` + `05-blueprint-v2.1-changes.md` |
-| Auth/RBAC | `08-auth-rbac.md` |
-| Tiers + human/assisted | `09-human-assisted-booking.md` |
-| Brief's 13 decisions | `../02-decision-register.md` |
-| Workflows | `../loops/` |
-| Closed decisions (O1–O15) + ML model | `LLD.md` §14–15 |
-| Presentation | Live on AWS + recorded backup; 10-slide deck; ROI from **user-supplied operations figures** + measured costs (`scripts/roi.py`) |
+```mermaid
+flowchart TD
+  IDX[Decision index]
+  IDX --> C1[Core architecture<br/>04-solution-blueprint-v2.md<br/>05-blueprint-v2.1-changes.md]
+  IDX --> C2[Auth RBAC<br/>08-auth-rbac.md]
+  IDX --> C3[Tiers and assisted flow<br/>09-human-assisted-booking.md]
+  IDX --> C4[Brief 13 decisions<br/>../02-decision-register.md]
+  IDX --> C5[Workflow loops<br/>../loops/]
+  IDX --> C6[Closed O1 to O15 + ML<br/>LLD.md sections 14 to 15]
+  IDX --> C7[Presentation + ROI script<br/>scripts/roi.py]
+```
 
 ## 12. As built (28 Nov 2026)
 Built and evaluated locally; nothing deployed. Status and numbers: `docs/BUILD-REPORT.md`. Differences from §4–§7:
-| Area | As built |
-|---|---|
-| Containers | As designed. The agent also has an **offline runner** over the same node functions (tests, scenario run, LLM-down fallback); the rule parser is the fallback for `understand` |
-| Data | Brief's 18 tables untouched; new `holds` + `slot_claims` (+ 18 support tables). Bookings use existing statuses |
-| Capacity | D4 = 30-min buffer 12:00–12:30, then 90-min lane slots 12:30–21:30. Part-way slot starts; changeover overflow-only (≤ 10 min past the block if the next slot is free); spill from the previous truck's tail |
-| Allocator | Greedy + transparent score + repair passes is the default; CP-SAT behind a guarded import, adopted only if a replay shows a gain |
-| §6.4 dock events | `apply_dock_event` re-plans hit bookings (SLOT_AT_RISK + fresh offers + FYI); confirm re-checks dock events |
-| §6.5 notifications | Outbox table `notifications` (carrier, consignee, warehouse) on every booking change |
-| §8 security | Booking code + OTP / password, lockout, active-trip gate on every call; RBAC route coverage test; CloudFront secret header checked by the gateway; secrets resolved from SSM at cold start. **Postgres RLS not yet written**; **SPA Cognito sign-in not yet wired** (local login only) |
-| §9 gates (offline) | Double bookings 0 · priority violations 0 · tier accuracy 7/7 · language 6/6 · faithful replies 28/28 · PII masked. Live-model gates (p95, cost, judge scores) not yet measured |
+```mermaid
+flowchart TD
+  AB[As-built deltas]
+  AB --> D1[Containers<br/>offline runner + rule-parser fallback]
+  AB --> D2[Data<br/>brief tables unchanged + holds/claims/support tables]
+  AB --> D3[Capacity<br/>lane timing, part-way starts, overflow-only changeover]
+  AB --> D4[Allocator<br/>greedy+repair default, guarded CP-SAT]
+  AB --> D5[Dock events<br/>apply_dock_event replans impacted bookings]
+  AB --> D6[Notifications<br/>outbox notifications table on booking changes]
+  AB --> D7[Security<br/>trip gate + lockout + RBAC checks; RLS and SPA Cognito wiring pending]
+  AB --> D8[Offline gates<br/>double-booking 0, tier accuracy 7/7, language 6/6]
+```

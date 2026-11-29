@@ -21,6 +21,7 @@ REASON_TEXT = {
     "THIRD_PARTY": "third-party facility, needs confirmation",
     "early_arrival": "earlier than your booking because you are already here",
     "mid_slot_start": "starts as soon as you reach the dock",
+    "future_day": "next available day slot",
 }
 
 

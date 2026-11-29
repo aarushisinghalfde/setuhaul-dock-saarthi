@@ -325,6 +325,13 @@ def c_ticket_decision(ticket_id: str, body: dict = Body(...), key: str | None = 
                       lambda: service.ticket_decision(db(), c, ticket_id, body.get("decision", ""), body.get("reason")))
 
 
+@app.post("/api/console/shipments/{shipment_id}/cancel")
+def c_cancel_shipment(shipment_id: str, body: dict = Body(...), key: str | None = IK,
+                      c: dict = Depends(guard("POST /api/console/shipments/{shipment_id}/cancel"))):
+    return idempotent(f"cancel:{shipment_id}", key,
+                      lambda: service.cancel_shipment(db(), c, shipment_id, body.get("reason")))
+
+
 @app.post("/api/console/threads/{ticket_id}/messages")
 def c_preview(ticket_id: str, body: dict = Body(...), key: str | None = IK,
               c: dict = Depends(guard("POST /api/console/threads/{ticket_id}/messages"))):
@@ -390,9 +397,9 @@ def c_alert_ack(alert_id: str, key: str | None = IK, c: dict = Depends(guard("PO
 
 
 @app.get("/api/console/metrics")
-def c_metrics(c: dict = Depends(guard("GET /api/console/metrics"))):
+def c_metrics(detail: int = 0, c: dict = Depends(guard("GET /api/console/metrics"))):
     try:
-        return _json_safe(service.metrics(db(), c))
+        return _json_safe(service.metrics(db(), c, detail=bool(detail)))
     except Exception as e:  # noqa: BLE001 - show the reason on the page instead of a bare 500
         log.exception("metrics failed")
         return {"measures": {}, "gates": [], "tiers": [], "section_errors": {"metrics": f"{type(e).__name__}: {e}"[:300]}}

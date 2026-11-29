@@ -555,6 +555,69 @@ def ticket_decision(db: DB, c: dict, ticket_id: str, decision: str, reason: str 
     return {"ticket_id": ticket_id, "status": "CALLBACK", "decision": "CALLBACK"}
 
 
+def cancel_shipment(db: DB, c: dict, shipment_id: str, reason: str | None) -> dict:
+    """Staff cancellation on behalf of driver with deterministic cleanup + audit."""
+    why = (reason or "").strip()
+    if not why:
+        raise engine.EngineError("a cancellation reason is required")
+    row = db.query("""SELECT shipment_id, driver_id, destination_facility_id, current_status
+                      FROM shipments WHERE shipment_id = :s""", {"s": shipment_id})
+    if not row:
+        raise engine.NotFound("shipment not found")
+    info = row[0]
+    _facs(db, c, info["destination_facility_id"])
+    now = now_of(db)
+    if info["current_status"] == "COMPLETED":
+        raise engine.EngineError("completed shipments cannot be cancelled")
+    with db.tx() as t:
+        cur = repo.current_appointment(t, shipment_id)
+        if cur:
+            t.run("""UPDATE appointments
+                     SET appointment_status = 'CANCELLED', is_current = 0, cancelled_at = :now,
+                         cancellation_reason = :r, updated_at = :now
+                     WHERE appointment_id = :a""",
+                  {"a": cur["appointment_id"], "r": f"Cancelled by operations: {why[:240]}", "now": now})
+            t.run("""UPDATE slot_claims SET active = 0
+                     WHERE holder_kind = 'APPOINTMENT' AND holder_id = :a AND active = 1""",
+                  {"a": cur["appointment_id"]})
+        holds = t.all("SELECT hold_id FROM holds WHERE shipment_id = :s AND status IN ('HELD','PENDING_APPROVAL')",
+                      {"s": shipment_id})
+        for h in holds:
+            t.run("UPDATE holds SET status = 'RELEASED' WHERE hold_id = :h", {"h": h["hold_id"]})
+            t.run("UPDATE slot_claims SET active = 0 WHERE holder_kind = 'HOLD' AND holder_id = :h AND active = 1",
+                  {"h": h["hold_id"]})
+            t.run("""UPDATE approvals
+                     SET status = 'REJECTED', decided_by = :by, decided_at = :now, reason = :r
+                     WHERE hold_id = :h AND status = 'PENDING'""",
+                  {"h": h["hold_id"], "by": c.get("username"), "now": now, "r": f"Shipment cancelled: {why[:240]}"})
+        t.run("""UPDATE approvals
+                 SET status = 'REJECTED', decided_by = :by, decided_at = :now, reason = :r
+                 WHERE shipment_id = :s AND status = 'PENDING'""",
+              {"s": shipment_id, "by": c.get("username"), "now": now, "r": f"Shipment cancelled: {why[:240]}"})
+        t.run("""UPDATE escalation_tickets
+                 SET status = 'CLOSED', resolved_at = :now, owner = COALESCE(owner, :o)
+                 WHERE shipment_id = :s AND status IN ('OPEN','TAKEN','CALLBACK')""",
+              {"s": shipment_id, "now": now, "o": c.get("username")})
+        t.run("UPDATE shipments SET current_status = 'CANCELLED', updated_at = :now WHERE shipment_id = :s",
+              {"s": shipment_id, "now": now})
+        t.run("UPDATE trip_codes SET revoked_at = COALESCE(revoked_at, :now) WHERE shipment_id = :s",
+              {"s": shipment_id, "now": now})
+        sk = engine.session_for(t, shipment_id)
+        if sk:
+            msg = f"Shipment {shipment_id} was cancelled by operations: {why[:240]}"
+            t.run("""INSERT INTO conversation_messages (message_id, session_key, sender, text_masked, text_en, lang, payload, at)
+                     VALUES (:id, :k, 'staff', :m, :en, 'en', :p, :now)""",
+                  {"id": engine.new_id("MSG"), "k": sk, "m": msg, "en": msg,
+                   "p": json.dumps({"staff": c.get("username"), "kind": "shipment_cancelled"}), "now": now})
+            engine.push_event(t, sk, "SHIPMENT_CANCELLED",
+                              {"shipment_id": shipment_id, "reason": why[:240], "by": c.get("username")}, now)
+        engine.audit(t, c.get("username"), c["role"], "shipment_cancelled", shipment_id,
+                     before={"status": info["current_status"], "appointment": cur["appointment_id"] if cur else None},
+                     after={"status": "CANCELLED"}, reason=why[:240], now=now)
+    return {"shipment_id": shipment_id, "status": "CANCELLED", "cancelled_by": c.get("username"),
+            "reason": why[:240]}
+
+
 def staff_preview(db: DB, c: dict, ticket_id: str, text_en: str) -> dict:
     """Two-version preview: English as typed + the driver's language. Numbers and times must match or sending is
     blocked. Offline the translation step is the template/LLM-unavailable path, labelled as such."""
@@ -737,7 +800,7 @@ def notifications(db: DB, c: dict) -> list[dict]:
     return db.query("SELECT * FROM notifications ORDER BY created_at DESC LIMIT 200")
 
 
-def metrics(db: DB, c: dict) -> dict:
+def metrics(db: DB, c: dict, detail: bool = False) -> dict:
     from common.settings import results_dir
 
     def read(name):
@@ -783,11 +846,16 @@ def metrics(db: DB, c: dict) -> dict:
         {"name": "Tier-3 tickets with hand-off (live)", "target": "100%", "value": live["5_no_slot_escalations_handled"],
          "pass": live["5_no_slot_escalations_handled"]["tickets"] == live["5_no_slot_escalations_handled"]["with_handoff"]},
     ] + [dict(g, name=g["name"] + " (offline run)") for g in gates]
-    return {"measures": live, "measures_offline": m, "gates": gates, "tiers": tiers_rows, "replay": scen.get("replay"),
-            "testing": safe("testing", lambda: testing(db)), "ops": safe("ops", lambda: ops_breakdown(db)),
-            "section_errors": errors,
+    base = {"measures": live, "measures_offline": m, "gates": gates, "tiers": tiers_rows, "replay": scen.get("replay"),
+            "section_errors": errors, "links": {"langsmith": (_langsmith_base() or "")[:-2] or None}}
+    if not detail:
+        # Keep default payload small and quick for live dashboards; detailed sections are lazy-loaded by the UI.
+        return base
+    return {**base,
+            "testing": safe("testing", lambda: testing(db)),
+            "ops": safe("ops", lambda: ops_breakdown(db)),
             "models": {"langid": read("langid_eval.json"), "eta_slip": read("eta_slip_eval.json")},
-            "evals": read("eval_report.json"), "links": {"langsmith": (_langsmith_base() or "")[:-2] or None}}
+            "evals": read("eval_report.json")}
 
 
 def ops_breakdown(db: DB) -> dict:

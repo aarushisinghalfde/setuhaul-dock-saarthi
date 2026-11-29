@@ -13,6 +13,7 @@ from agent import guards, i18n, langid, models, pii
 from agent.understand import Understanding, llm_understand, rule_understand
 from capacity import engine, repo, tiers
 from common.clock import add_minutes
+from common.config import load
 from common.logs import get_logger
 
 log = get_logger("agent")
@@ -115,10 +116,12 @@ def understand(st: dict) -> dict:
     # facts the rest of the conversation can refer back to
     if u.reason and u.reason not in st["state"].setdefault("reasons", []):
         st["state"]["reasons"].append(u.reason)
+    st["latest_finish_inherited"] = False
     if u.latest_finish_hhmm:
         st["state"]["latest_finish"] = u.latest_finish_hhmm
     elif st["state"].get("latest_finish") and u.intent in ("REPORT_DELAY", "ASK_SLOT_OPTIONS"):
         u.latest_finish_hhmm = st["state"]["latest_finish"]  # a constraint stated earlier still applies
+        st["latest_finish_inherited"] = True
     st["u"], st["understand_source"] = u, source
     return st
 
@@ -244,8 +247,14 @@ def offer(st: dict) -> dict:
     nb = _hm_to_ts(now, u.after_hhmm)
     if u.intent == "ASK_SLOT_OPTIONS" and eta:
         nb = max(nb or eta, eta)
+    horizon_days = int(load("scoring").get("driver_future_horizon_days", 1))
     res = engine.offer(st["db"], st["shipment_id"], st["session_key"], now, latest_finish=lf, not_before=nb,
-                       only_before=only_before)
+                       only_before=only_before, horizon_days=horizon_days)
+    if not res["offers"] and st.get("latest_finish_inherited") and u.intent in ("ASK_SLOT_OPTIONS", "REPORT_DELAY"):
+        # The user asked for options/updated ETA again without repeating the old leave-by constraint:
+        # retry without that inherited cutoff to show the next available windows.
+        res = engine.offer(st["db"], st["shipment_id"], st["session_key"], now, latest_finish=None, not_before=nb,
+                           only_before=only_before, horizon_days=horizon_days)
     st["offers"], st["offer_ctx"] = res["offers"], res["context"]
     st["state"]["last_offers_full"] = res["offers"]
     st["state"]["last_offers"] = [{"n": i, "dock": o["dock_code"], "start": o["start"][11:16], "end": o["end"][11:16]}

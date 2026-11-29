@@ -3,8 +3,20 @@
 import { MOCK } from './env'
 import { mockFetch } from '../mock/mock'
 
-let token: string | null = null
-export const setToken = (t: string | null) => { token = t }
+const TOKEN_KEY = 'docksaarthi.token'
+const loadToken = (): string | null => {
+  try { return sessionStorage.getItem(TOKEN_KEY) } catch { return null }
+}
+const storeToken = (t: string | null) => {
+  try {
+    if (t) sessionStorage.setItem(TOKEN_KEY, t)
+    else sessionStorage.removeItem(TOKEN_KEY)
+  } catch {
+    // Ignore storage failures (private mode / blocked storage): app still works with in-memory token.
+  }
+}
+let token: string | null = loadToken()
+export const setToken = (t: string | null) => { token = t; storeToken(t) }
 export const hasToken = () => token !== null
 
 export class ApiError extends Error {

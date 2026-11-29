@@ -130,7 +130,8 @@ def sweep(db: DB, now: str) -> dict:
 
 # --------------------------------------------------------------------------------------------- offers
 def offer(db: DB, shipment_id: str, session_key: str, now: str, latest_finish: str | None = None,
-          k: int | None = None, not_before: str | None = None, only_before: str | None = None) -> dict:
+          k: int | None = None, not_before: str | None = None, only_before: str | None = None,
+          horizon_days: int = 0) -> dict:
     """Search, rank and store up to 3 opaque offers for this session; older offers are superseded.
     Returns {offers:[...], tier, signals, context}. No slot is held by an offer."""
     with db.tx() as t:
@@ -138,11 +139,22 @@ def offer(db: DB, shipment_id: str, session_key: str, now: str, latest_finish: s
         s = repo.shipment(t, shipment_id)
         if s["current_status"] in repo.TERMINAL_SHIPMENT:
             raise EngineError("shipment is not active", status=s["current_status"])
-        options, ctx = feasibility.find_options(t, shipment_id, now, latest_finish, s=s)
-        if not_before:  # "any slot after 12?"
-            options = [o for o in options if o.start >= not_before]
-        if only_before:  # early arrival: only slots earlier than the current booking
-            options = [o for o in options if o.start < only_before]
+        def _apply_filters(opts):
+            out = opts
+            if not_before:  # "any slot after 12?"
+                out = [o for o in out if o.start >= not_before]
+            if only_before:  # early arrival: only slots earlier than the current booking
+                out = [o for o in out if o.start < only_before]
+            return out
+
+        options, ctx = feasibility.find_options(t, shipment_id, now, latest_finish, s=s, horizon_days=0)
+        options = _apply_filters(options)
+        if not options and horizon_days > 0:
+            options, ctx = feasibility.find_options(t, shipment_id, now, latest_finish, s=s, horizon_days=horizon_days)
+            options = _apply_filters(options)
+            ctx["horizon_fallback_used"] = True
+        else:
+            ctx["horizon_fallback_used"] = False
         picked = ranking.rank(options, ctx["long_load"], k)
         t.run("UPDATE offers SET superseded = 1 WHERE session_key = :k AND superseded = 0", {"k": session_key})
         fac = repo.facility(t, s["destination_facility_id"])

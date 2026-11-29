@@ -32,6 +32,7 @@ export default function ControlRoom({ role, facility, onNav }: {
   const [ticketsForPick, setTicketsForPick] = useState<Ticket[]>([])
   const [decisionReason, setDecisionReason] = useState<Record<string, string>>({})
   const [ticketDecisionReason, setTicketDecisionReason] = useState<Record<string, string>>({})
+  const [cancelReason, setCancelReason] = useState('')
   const [panelMsg, setPanelMsg] = useState<string | null>(null)
   const [panelErr, setPanelErr] = useState<string | null>(null)
   const loadPickQueues = (shipmentId: string) => Promise.all([get<Approval[]>('/api/console/approvals'), get<Ticket[]>('/api/console/tickets')]).then(([a, t]) => {
@@ -45,6 +46,7 @@ export default function ControlRoom({ role, facility, onNav }: {
   useEffect(() => {
     if (!pick?.shipment_id) {
       setApprovalsForPick([]); setTicketsForPick([])
+      setCancelReason('')
       return
     }
     setPanelErr(null); setPanelMsg(null)
@@ -84,6 +86,26 @@ export default function ControlRoom({ role, facility, onNav }: {
                 <button onClick={() => onNav?.('tickets', undefined, pick.shipment_id)}>Open ticket flow</button>
                 <button onClick={() => onNav?.('approvals', undefined, pick.shipment_id)}>Open approvals</button>
               </div>
+            )}
+            {pick.shipment_id && (
+              <Card title="Shipment cancellation">
+                <input placeholder="Cancellation reason (required)"
+                  value={cancelReason}
+                  onChange={e => setCancelReason(e.target.value)} />
+                <div className="row" style={{ marginTop: '.4rem' }}>
+                  <button className="danger" disabled={!cancelReason.trim()}
+                    onClick={() => post(`/api/console/shipments/${pick.shipment_id}/cancel`, {
+                      reason: cancelReason,
+                    }).then(() => {
+                      setPanelErr(null)
+                      setPanelMsg(`Shipment ${pick.shipment_id} cancelled.`)
+                      setCancelReason('')
+                      if (pick?.shipment_id) return loadPickQueues(pick.shipment_id)
+                    }).catch(() => setPanelErr(`Shipment ${pick.shipment_id} could not be cancelled.`))}>
+                    Cancel shipment
+                  </button>
+                </div>
+              </Card>
             )}
             {panelMsg && <Note>{panelMsg}</Note>}
             {panelErr && <Note kind="bad">{panelErr}</Note>}

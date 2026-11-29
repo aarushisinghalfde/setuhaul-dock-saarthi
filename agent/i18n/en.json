@@ -15,7 +15,7 @@
  "approval_rejected": "The coordinator could not approve that slot. Here are other options:",
  "slot_taken": "Another truck took that slot a moment ago. Here are the next best options:",
  "hold_expired": "The hold ran out, so the slot was released. Want fresh options?",
- "escalated_no_slot": "I can't find a slot that fits today. I've passed your details to the coordinator; they will contact you by {sla}.",
+ "escalated_no_slot": "No slots are available right now for your current window. I've escalated this to a coordinator with your details; they will contact you by {sla}.",
  "escalated_safety": "Please stop somewhere safe first. I've alerted the coordinator, who will call you by {sla}. If anyone is hurt, call 112.",
  "escalated_general": "I've passed this to a coordinator. They will contact you by {sla}.",
  "cancelled": "Trip {order} is cancelled, so I can't book a slot for it. Please contact your dispatch.",

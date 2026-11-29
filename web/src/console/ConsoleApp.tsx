@@ -76,7 +76,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   useEffect(() => poll(async () => {
     const o = await get('/api/console/overview?facility=' + facility)
     setCounts({ approvals: o.stats.approvals_waiting, fyi: o.stats.fyi_open, tickets: o.stats.tickets_open, alerts: o.stats.alerts_open })
-  }, 4000), [facility])
+  }, tab === 'metrics' ? 15000 : 8000), [facility, tab])
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: 'control', label: 'Control room' },
     { id: 'approvals', label: 'Approvals', count: counts.approvals },

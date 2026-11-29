@@ -2,7 +2,7 @@
 import pytest
 
 from capacity import engine
-from gateway import service
+from gateway import auth, service
 
 DRIVER = {"role": "driver", "sub": "driver:DRV006", "driver_id": "DRV006", "shipment_id": "SHP1006"}
 NEHA = {"role": "coordinator", "sub": "staff:neha", "username": "neha", "facility_ids": ["FAC-JAI-01"]}
@@ -96,6 +96,37 @@ def test_dock_event_replans_affected(db):
     res = service.dock_event(db, sm, dock_id, "BREAKDOWN", "2026-08-04T10:20:00+05:30", "2026-08-04T16:00:00+05:30", "x")
     assert any(a["shipment_id"] == "SHP1006" for a in res["affected"])
     assert any(e["kind"] == "SLOT_AT_RISK" for e in service.events(db, DRIVER, 0)["events"])
+
+
+def test_staff_can_cancel_shipment_and_revoke_trip(db):
+    now = service.now_of(db)
+    offered = engine.offer(db, "SHP1006", "DRV006:SHP1006", now)
+    held = engine.hold(db, offered["offers"][0]["offer_id"], "DRV006:SHP1006", now)
+    engine.confirm(db, held["hold_id"], "DRV006:SHP1006", now)
+
+    cancelled = service.cancel_shipment(db, NEHA, "SHP1006", "Driver requested cancellation due to breakdown.")
+    assert cancelled["status"] == "CANCELLED"
+    assert not auth.trip_still_active(db, "SHP1006")
+
+    s = db.query("SELECT current_status FROM shipments WHERE shipment_id = 'SHP1006'")[0]
+    assert s["current_status"] == "CANCELLED"
+    ap = db.query("""SELECT appointment_status, is_current FROM appointments
+                     WHERE shipment_id = 'SHP1006' ORDER BY booked_at DESC LIMIT 1""")[0]
+    assert ap["appointment_status"] == "CANCELLED" and ap["is_current"] == 0
+    assert db.query("""SELECT COUNT(*) n FROM slot_claims
+                       WHERE shipment_id = 'SHP1006' AND active = 1""")[0]["n"] == 0
+
+
+def test_cancel_shipment_is_facility_scoped(db):
+    with pytest.raises(service.Forbidden):
+        service.cancel_shipment(db, ROHIT, "SHP1006", "Not my facility.")
+
+
+def test_metrics_lightweight_and_detail_modes(db):
+    light = service.metrics(db, NEHA, detail=False)
+    assert "gates" in light and "ops" not in light and "testing" not in light
+    full = service.metrics(db, NEHA, detail=True)
+    assert "ops" in full and "testing" in full
 
 
 def test_killswitch_and_metrics(db):
