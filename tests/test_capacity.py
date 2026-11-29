@@ -225,10 +225,12 @@ def test_tier2_timeout_escalates_tier3(db, now):
 
 # ------------------------------------------------------------------ swap
 def _book(db, sid, now, pick):
+    """Setup helper: put a truck on a given slot. Approval is skipped here (an already-approved booking), because
+    some setup slots sit past the customer-commitment window and would otherwise stop at a tier-2 approval."""
     offers = offers_for(db, sid, now)["offers"]
     o = pick(offers)
     h = engine.hold(db, o["offer_id"], f"sess-{sid}", now)
-    return engine.confirm(db, h["hold_id"], f"sess-{sid}", now)["appointment"]["appointment_id"]
+    return engine.confirm(db, h["hold_id"], f"sess-{sid}", now, skip_approval=True)["appointment"]["appointment_id"]
 
 
 def test_swap_is_atomic_and_needs_approval(db, now):
