@@ -84,7 +84,6 @@ def find_options(t, shipment_id: str, now: str, latest_finish: str | None = None
     change = int(fac["changeover_min"])
     overflow = int(fac.get("unload_overflow_min", 0))
     earliest = repo.planning_eta(s, sc["eta_confidence_buffer_min"], now, int(fac["gate_to_dock_min"]))
-    open_ts, close_ts = repo.day_time(now, fac["open_time"]), repo.day_time(now, fac["close_time"])
     horizon_end = repo.day_time(add_minutes(now, 1440 * int(max(horizon_days, 0))), fac["close_time"])
     claims = repo.active_claims(t, fac["facility_id"])
     events = repo.dock_events(t, fac["facility_id"])
