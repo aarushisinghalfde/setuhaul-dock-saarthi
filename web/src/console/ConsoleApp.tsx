@@ -7,9 +7,9 @@ import ControlRoom from './ControlRoom'
 import Metrics, { Engineering } from './Metrics'
 import Tickets from './Tickets'
 import Conversations from './Conversations'
-import { Alerts, Approvals, FyiFeed } from './Work'
+import { Approvals, Notifications } from './Work'
 
-type Tab = 'control' | 'approvals' | 'fyi' | 'tickets' | 'conversations' | 'alerts' | 'metrics' | 'eng'
+type Tab = 'control' | 'approvals' | 'tickets' | 'conversations' | 'notifications' | 'metrics' | 'eng'
 
 export default function ConsoleApp() {
   const [me, setMe] = useState<Me | null>(null)
@@ -70,6 +70,7 @@ function StaffLogin({ onIn }: { onIn: (m: Me) => void }) {
 function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   const [tab, setTab] = useState<Tab>('control')
   const [tierFilter, setTierFilter] = useState<number | null>(null)
+  const [shipmentFilter, setShipmentFilter] = useState<string | null>(null)
   const [counts, setCounts] = useState<Record<string, number>>({})
   const facility = me.facility_ids?.[0] === '*' ? 'FAC-JAI-01' : me.facility_ids?.[0] ?? 'FAC-JAI-01'
   useEffect(() => poll(async () => {
@@ -79,10 +80,9 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: 'control', label: 'Control room' },
     { id: 'approvals', label: 'Approvals', count: counts.approvals },
-    { id: 'fyi', label: 'FYI', count: counts.fyi },
     { id: 'tickets', label: 'Tickets', count: counts.tickets },
     { id: 'conversations', label: 'Conversations' },
-    { id: 'alerts', label: 'Data alerts', count: counts.alerts },
+    { id: 'notifications', label: 'Notifications', count: (counts.fyi ?? 0) + (counts.alerts ?? 0) },
     { id: 'metrics', label: 'Metrics' },
   ]
   if (me.role === 'admin') tabs.push({ id: 'eng', label: 'Engineering' })
@@ -98,12 +98,15 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
         </div>
       </header>
       <main className="content">
-        {tab === 'control' && <ControlRoom facility={facility} onNav={(t, tier) => { setTierFilter(tier ?? null); setTab(t as Tab) }} />}
-        {tab === 'approvals' && <Approvals role={me.role} />}
-        {tab === 'fyi' && <FyiFeed />}
-        {tab === 'tickets' && <Tickets />}
-        {tab === 'conversations' && <Conversations tier={tierFilter} />}
-        {tab === 'alerts' && <Alerts />}
+        {tab === 'control' && <ControlRoom role={me.role} facility={facility} onNav={(t, tier, shipment) => {
+          setTierFilter(tier ?? null)
+          setShipmentFilter(shipment ?? null)
+          setTab(t as Tab)
+        }} />}
+        {tab === 'approvals' && <Approvals role={me.role} shipmentFilter={shipmentFilter} />}
+        {tab === 'tickets' && <Tickets shipmentFilter={shipmentFilter} />}
+        {tab === 'conversations' && <Conversations tier={tierFilter} onClearTier={() => setTierFilter(null)} />}
+        {tab === 'notifications' && <Notifications />}
         {tab === 'metrics' && <Metrics />}
         {tab === 'eng' && me.role === 'admin' && <Engineering />}
       </main>

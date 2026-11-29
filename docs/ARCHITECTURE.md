@@ -119,3 +119,55 @@ Each is shown in the console's **Data alerts** with how it is guarded at runtime
 | OpenRouter (Gemini Flash primary) | Bedrock was blocked by account verification. Models are config-switchable (`config/models.yaml`, runtime flags) |
 | Agent in-process, AgentCore prepared | AgentCore runtime + role exist; switched by `AGENT_MODE` once deployed (ADR-022) |
 | Terraform from the laptop, image deploys from CI | Infrastructure changes are reviewed by a person; code ships on every push |
+
+## 9. Console decision pipeline
+```mermaid
+flowchart TD
+  CR[Control room timeline] -->|click shipment block| SH[Shipment side panel]
+  SH --> AP[Open approvals]
+  SH --> TK[Open tickets]
+  AP --> D1[Approve / reject with mandatory reason]
+  TK --> T0[Take ticket]
+  T0 --> AN[Agent analysis card<br/>LLM understanding + engine evidence]
+  AN --> D2[Decision: approve suggested slot OR callback]
+  D2 -->|approve| BK[Assist booking: hold -> confirm (audited)]
+  D2 -->|callback| CB[Ticket status CALLBACK + human mode]
+  BK --> RS[Ticket RESOLVED + driver update]
+  CB --> RS
+  RS --> NT[Notifications center<br/>FYI + data alerts]
+```
+
+- The coordinator sees one place to act: shipment panel -> approvals/tickets.
+- Every decision writes an audit reason and keeps the hand-off context visible.
+- Notifications combine FYI (tier-1 auto-book updates) and data alerts so operational signal is not lost.
+
+## 10. Detailed processing pipeline
+```mermaid
+sequenceDiagram
+  participant D as Driver UI
+  participant G as Gateway API
+  participant A as Agent pipeline
+  participant E as Engine
+  participant C as Console UI
+  participant DB as Postgres/SQLite
+
+  D->>G: message / location / hold / confirm
+  G->>A: validate token + RBAC + idempotency
+  A->>A: PII masking + injection guard + language detect
+  A->>A: LLM understand + rule parser cross-check
+  A->>E: request feasibility/ranking with ETA facts
+  E->>DB: holds/claims/approvals/tickets (transactional)
+  E-->>A: options + reasons + tier + confidence signals
+  A-->>G: localized reply + offer cards + escalation metadata
+  G->>DB: conversation + turn trace + audit log
+  G-->>D: response/events
+
+  Note over C,G: Coordinator opens ticket/shipment panel
+  C->>G: approvals/tickets/decision endpoints
+  G->>DB: enforce role, facility scope, mandatory reason
+  G-->>C: analysis + status + notification updates
+```
+
+- **PII masking/redaction:** applied before model calls and before traces are persisted, so raw sensitive content does not leak into telemetry.
+- **Evaluation hooks:** turns, confidence bands, model-call metadata, ticket outcomes, and audit actions are logged for replay/evals/metrics.
+- **Decision clarity:** every approval/reject/callback is explicit, reasoned, and auditable; ticket analysis combines LLM understanding with deterministic engine evidence.

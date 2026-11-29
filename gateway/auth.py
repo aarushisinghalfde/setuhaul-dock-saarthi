@@ -25,6 +25,7 @@ LOCK_MIN = 15
 OTP_TTL_MIN = 5
 TOKEN_TTL_S = 8 * 3600
 ACTIVE_TRIP = ("IN_TRANSIT", "ASSIGNED", "WAITING", "IN_DOCK", "ARRIVED", "AT_GATE")
+STAFF_ROLES = ("coordinator", "shift_manager", "admin")
 
 
 class AuthError(Exception):
@@ -80,9 +81,13 @@ def _verify_cognito(token: str) -> dict:
         raise AuthError("Invalid session.")
     groups = c.get("cognito:groups", [])
     role = c.get("custom:role") or next((g for g in ("admin", "shift_manager", "coordinator", "driver") if g in groups), None)
+    if role is None:
+        raise AuthError("Your account is missing an application role.", 403)
     if role == "driver":
         did = c.get("custom:driver_id")
         return {"sub": f"driver:{did}", "role": "driver", "driver_id": did, "shipment_id": c.get("custom:shipment_id")}
+    if role not in STAFF_ROLES:
+        raise AuthError("Console access is limited to coordinator, shift manager, or admin roles.", 403)
     user = c.get("custom:username") or c.get("username")
     return {"sub": f"staff:{user}", "role": role, "username": user, "name": c.get("custom:name", user),
             "facility_ids": [f for f in (c.get("custom:facility_ids") or "").split(",") if f]}
@@ -308,6 +313,8 @@ def staff_login(db: DB, username: str, password: str, now: str) -> dict:
                       {"x": add_minutes(now, LOCK_MIN), "u": u})
             audit(t, u, "staff", "login_refused", u, now=now)
         raise AuthError("Sign-in failed.")
+    if acct["role"] not in STAFF_ROLES:
+        raise AuthError("Console access is not enabled for this role.", 403)
     otp = f"{secrets.randbelow(10**6):06d}"
     session = secrets.token_urlsafe(24)
     with db.tx() as t:
@@ -349,6 +356,8 @@ def staff_verify(db: DB, session: str, otp: str, now: str) -> dict:
 def _staff_tokens(db: DB, acct: dict) -> dict:
     import json
 
+    if acct["role"] not in STAFF_ROLES:
+        raise AuthError("Console access is not enabled for this role.", 403)
     facs = json.loads(acct["facility_ids"])
     claims = {"sub": f"staff:{acct['username']}", "role": acct["role"], "username": acct["username"],
               "name": acct["display_name"], "facility_ids": facs}

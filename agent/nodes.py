@@ -73,22 +73,31 @@ def guard_input(st: dict) -> dict:
 # ------------------------------------------------------------------------------------------- understand
 def understand(st: dict) -> dict:
     ref_hour = int(st["now"][11:13])
-    u: Understanding
+    rule_u = rule_understand(st["text"], ref_hour)
+    st["rule_u"] = rule_u
+    u: Understanding = rule_u
     source = "rules"
-    if not st.get("force_rules"):
+
+    # Deterministic-first policy: use LLM understanding only when rules leave ambiguity.
+    def _rule_sufficient(x: Understanding) -> bool:
+        if x.intent == "UNKNOWN" or x.confidence == "LOW":
+            return False
+        if x.intent == "REPORT_DELAY":
+            return bool(x.eta_hhmm or x.eta_range_end_hhmm or x.delay_min is not None)
+        return True
+
+    needs_llm = (not st.get("force_rules")) and (not st.get("injection")) and (not _rule_sufficient(rule_u))
+    if needs_llm:
         try:
             ctx = {"now": st["now"][11:16], "current_slot": _slot_text(st["shipment"]),
                    "facility": st["facility"]["facility_name"]}
             facts = convctx.facts_text(st["state"], st["shipment"], st["conv"]["stage"], st["conv"]["mode"])
             u = llm_understand(st["text_masked"], ctx, facts=facts, conversation=convctx.transcript(st["history"]))
             source = "llm"
-            st["rule_u"] = rule_understand(st["text"], ref_hour)  # second opinion for the confidence score
         except Exception as e:  # noqa: BLE001 - model down or fake mode: deterministic parser
             log.info("understand fallback", extra={"reason": type(e).__name__})
             st["understand_error"] = f"{type(e).__name__}: {e}"[:200]
-            u = rule_understand(st["text"], ref_hour)
-    else:
-        u = rule_understand(st["text"], ref_hour)
+            u = rule_u
     # merge with a pending clarification ("do you mean 11:15?" -> "yes")
     pending = st["state"].get("pending_guess")
     if pending and not u.eta_hhmm and _is_yes(st["text"]):
@@ -392,7 +401,8 @@ def respond(st: dict) -> dict:
     from common.config import load as _load
 
     slow = time.perf_counter() - st.get("t0", time.perf_counter()) > _load("models").get("reword_if_under_s", 12)
-    if not st.get("force_rules") and not slow:
+    enable_reword = bool(_load("models").get("enable_rewording", False))
+    if enable_reword and not st.get("force_rules") and not slow:
         try:
             from agent.understand import _prompt
 

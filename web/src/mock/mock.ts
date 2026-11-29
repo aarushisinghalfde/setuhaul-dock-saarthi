@@ -39,7 +39,7 @@ export async function mockFetch(method: string, path: string, body: any, _header
     return ok({ access_token: 'mock-driver', role: 'driver', driver_id: d.driver_id, trip_id: d.trip_before.trip_id, lang: 'en' })
   }
   if (p === '/api/auth/staff/login') {
-    if (!['neha', 'anita', 'admin'].includes(body.username) || body.password !== 'change-me-staff') return problem(401, 'UNAUTHORIZED', 'Sign-in failed.')
+    if (!['neha', 'anita', 'admin', 'rohit'].includes(body.username) || body.password !== 'change-me-staff') return problem(401, 'UNAUTHORIZED', 'Sign-in failed.')
     S.staffRole = body.username === 'admin' ? 'admin' : body.username === 'anita' ? 'shift_manager' : 'coordinator'
     return ok({ challenge: 'SMS_MFA', session: 'mock', dev_otp: '654321' })
   }
@@ -98,6 +98,14 @@ export async function mockFetch(method: string, path: string, body: any, _header
   }
   const act = p.match(/^\/api\/console\/tickets\/([^/]+)\/(take|close|handback)$/)
   if (act) { S.taken[act[1]] = { take: 'TAKEN', close: 'RESOLVED', handback: 'OPEN' }[act[2]]!; return ok({ ticket_id: act[1], status: S.taken[act[1]] }) }
+  const deci = p.match(/^\/api\/console\/tickets\/([^/]+)\/decision$/)
+  if (deci) {
+    if (!String(body.reason ?? '').trim()) return problem(422, 'VALIDATION', 'a reason is required')
+    if (body.decision === 'approve') { S.booked = true; S.taken[deci[1]] = 'RESOLVED'; return ok({ ticket_id: deci[1], status: 'RESOLVED', decision: 'APPROVED', appointment: a.book.appointment }) }
+    if (body.decision === 'callback') { S.taken[deci[1]] = 'CALLBACK'; return ok({ ticket_id: deci[1], status: 'CALLBACK', decision: 'CALLBACK' }) }
+    if (body.decision === 'reject') { S.taken[deci[1]] = 'OPEN'; return ok({ ticket_id: deci[1], status: 'OPEN', decision: 'REJECTED' }) }
+    return problem(422, 'VALIDATION', 'decision must be approve, callback or reject')
+  }
   const pv = p.match(/^\/api\/console\/threads\/([^/]+)\/messages$/)
   if (pv) {
     const t = c.ticket_detail[pv[1]]

@@ -70,6 +70,12 @@ def test_staff_login_mfa(db, now):
         auth.staff_verify(db, st["session"], st["dev_otp"], now)  # one-time
 
 
+def test_staff_role_outside_console_roles_is_rejected(db, now):
+    # Role is constrained at schema level; unsupported roles cannot be stored in staff_accounts.
+    with pytest.raises(Exception):
+        db.executescript("UPDATE staff_accounts SET role = 'stakeholder' WHERE username = 'neha';")
+
+
 def test_tampered_token_rejected():
     tok = auth.issue_token({"sub": "x", "role": "admin"})
     with pytest.raises(auth.AuthError):

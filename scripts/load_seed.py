@@ -194,17 +194,18 @@ def create_accounts(t) -> dict:
     """Local/demo accounts. Passwords come from env (dummy defaults); only hashes are stored, never committed."""
     drv_pw = os.getenv("LOCAL_DRIVER_PASSWORD", "change-me-driver")
     staff_pw = os.getenv("LOCAL_STAFF_PASSWORD", "change-me-staff")
+    demo_phone = os.getenv("LOCAL_DEMO_PHONE", "7889047450")
     drv_hash, staff_hash = hash_password(drv_pw), hash_password(staff_pw)
     n = 0
-    for d in t.all("SELECT driver_id, phone FROM drivers"):
+    for d in t.all("SELECT driver_id FROM drivers"):
         t.run("""INSERT INTO driver_accounts (driver_id, phone, preferred_lang, password_hash)
                  VALUES (:d, :p, :l, :h)""",
-              {"d": d["driver_id"], "p": d["phone"], "l": PREFERRED_LANG.get(d["driver_id"], "en"), "h": drv_hash})
+              {"d": d["driver_id"], "p": demo_phone, "l": PREFERRED_LANG.get(d["driver_id"], "en"), "h": drv_hash})
         n += 1
-    staff = [("neha", "CON001", "Neha Bansal", "coordinator", ["FAC-JAI-01"], "+91-141-5001101"),
-             ("anita", "CON003", "Anita Joshi", "shift_manager", ["FAC-JAI-01"], "+91-141-5001103"),
-             ("rohit", "CON004", "Rohit Arora", "coordinator", ["FAC-GGN-01"], "+91-124-5001201"),
-             ("admin", None, "DockSaarthi Admin", "admin", ["*"], None)]
+    staff = [("neha", "CON001", "Neha Bansal", "coordinator", ["FAC-JAI-01"], demo_phone),
+             ("anita", "CON003", "Anita Joshi", "shift_manager", ["FAC-JAI-01"], demo_phone),
+             ("rohit", "CON004", "Rohit Arora", "coordinator", ["FAC-GGN-01"], demo_phone),
+             ("admin", None, "DockSaarthi Admin", "admin", ["*"], demo_phone)]
     for u, cid, name, role, facs, phone in staff:
         t.run("""INSERT INTO staff_accounts (username, contact_id, display_name, role, facility_ids, phone, password_hash)
                  VALUES (:u, :c, :n, :r, :f, :p, :h)""",

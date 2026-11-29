@@ -16,7 +16,21 @@ export default function Metrics() {
   const rp = m.replay ?? {}
   const t1 = ms['1_time_to_usable_outcome'] ?? {}
   const qa = q?.quality ?? {}
-  const kv = (o: any) => Object.entries(o ?? {}).sort((a: any, b: any) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(' · ') || '-'
+  const renderPairs = (o: any) => {
+    const entries = Object.entries(o ?? {}).sort((a: any, b: any) => Number(b[1] ?? 0) - Number(a[1] ?? 0))
+    if (!entries.length) return '-'
+    return (
+      <div className="kv-stack">
+        {entries.map(([k, v]) => <span key={k} className="kv-pill">{k}: {String(v)}</span>)}
+      </div>
+    )
+  }
+  const fmtGateValue = (v: any): any => {
+    if (v == null) return '-'
+    if (Array.isArray(v)) return v.map((x, i) => <span key={i} className="kv-pill">{typeof x === 'object' ? JSON.stringify(x) : String(x)}</span>)
+    if (typeof v === 'object') return renderPairs(v)
+    return String(v)
+  }
   return (
     <div className="grid">
       {Object.keys(m.section_errors ?? {}).length > 0 &&
@@ -32,16 +46,16 @@ export default function Metrics() {
       <div className="grid two">
         <Card title="Targets (live database + offline reference)">
           <Table rows={m.gates} cols={[{ h: 'Measure', c: (g: any) => g.name }, { h: 'Target', c: (g: any) => g.target },
-            { h: 'Value', c: (g: any) => typeof g.value === 'object' ? JSON.stringify(g.value) : String(g.value ?? '-') },
+            { h: 'Value', c: (g: any) => fmtGateValue(g.value) },
             { h: '', c: (g: any) => <span className={`chip ${g.pass ? 'ok' : 'bad'}`}>{g.pass ? 'pass' : 'fail'}</span> }]} />
         </Card>
         <Card title="Agent quality (recent turns)">
           <Table rows={[
-            { k: 'Languages', v: kv(qa.languages) },
-            { k: 'Understood by', v: kv(qa.understood_by) },
-            { k: 'Outcome', v: kv(qa.branches) },
-            { k: 'Tiers', v: kv(qa.tiers) },
-            { k: 'Model errors', v: kv(qa.model_errors) },
+            { k: 'Languages', v: renderPairs(qa.languages) },
+            { k: 'Understood by', v: renderPairs(qa.understood_by) },
+            { k: 'Outcome', v: renderPairs(qa.branches) },
+            { k: 'Tiers', v: renderPairs(qa.tiers) },
+            { k: 'Model errors', v: renderPairs(qa.model_errors) },
             { k: 'Injection attempts flagged', v: qa.injection_flagged ?? '-' },
             { k: 'Turns with personal data masked', v: qa.pii_masked_turns ?? '-' },
           ]} cols={[{ h: '', c: (r: any) => r.k }, { h: '', c: (r: any) => r.v }]} />
@@ -51,13 +65,13 @@ export default function Metrics() {
         <Card title="Who decided">
           <Table rows={[
             { k: 'Booked by the system (driver taps)', v: m.ops?.decided_by?.system_booked ?? 0 },
-            { k: 'Approvals', v: kv(m.ops?.decided_by?.approvals) },
-            { k: 'Tickets', v: kv(m.ops?.decided_by?.tickets) },
+            { k: 'Approvals', v: renderPairs(m.ops?.decided_by?.approvals) },
+            { k: 'Tickets', v: renderPairs(m.ops?.decided_by?.tickets) },
             { k: 'Approval decided in (median)', v: m.ops?.approval_decision_min_median != null ? `${m.ops.approval_decision_min_median} min` : '-' },
             { k: 'Ticket resolved in (median)', v: m.ops?.ticket_resolve_min_median != null ? `${m.ops.ticket_resolve_min_median} min` : '-' },
             { k: 'Open tickets past their callback time', v: m.ops?.tickets_past_sla_open ?? 0 },
             { k: 'People in the loop', v: (m.ops?.people ?? []).map((p: any) => `${p.who} ${p.decisions}`).join(' · ') || '-' },
-            { k: 'Escalations by reason', v: kv(m.ops?.escalations_by_reason) },
+            { k: 'Escalations by reason', v: renderPairs(m.ops?.escalations_by_reason) },
           ]} cols={[{ h: '', c: (r: any) => r.k }, { h: '', c: (r: any) => r.v }]} />
         </Card>
         <Card title="Model calls">

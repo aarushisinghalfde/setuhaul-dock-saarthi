@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { get, poll } from '../lib/api'
+import { get, poll, post } from '../lib/api'
 import { hhmm, mins } from '../lib/time'
-import type { Timeline, TimelineBlock } from '../lib/types'
-import { Card, Panel, StatStrip, Tile } from '../ui/kit'
+import type { Approval, Role, Ticket, Timeline, TimelineBlock } from '../lib/types'
+import { Card, Note, Panel, StatStrip, Tile } from '../ui/kit'
 
 const H0 = 6 * 60, H1 = 22 * 60, ROW = 34, LEFT = 96, W = 980
 const STYLE: Record<string, { fill: string; stroke?: string; dash?: string; hatch?: string; label: string; z: number }> = {
@@ -22,14 +22,34 @@ const STYLE: Record<string, { fill: string; stroke?: string; dash?: string; hatc
 }
 const x = (ts: string) => LEFT + ((Math.min(Math.max(mins(ts), H0), H1) - H0) / (H1 - H0)) * (W - LEFT - 8)
 
-export default function ControlRoom({ facility, onNav }: { facility: string; onNav?: (tab: string, tier?: number) => void }) {
+export default function ControlRoom({ role, facility, onNav }: {
+  role: Role; facility: string; onNav?: (tab: string, tier?: number, shipment?: string) => void
+}) {
   const [ov, setOv] = useState<any>(null)
   const [tl, setTl] = useState<Timeline | null>(null)
   const [pick, setPick] = useState<TimelineBlock | null>(null)
+  const [approvalsForPick, setApprovalsForPick] = useState<Approval[]>([])
+  const [ticketsForPick, setTicketsForPick] = useState<Ticket[]>([])
+  const [decisionReason, setDecisionReason] = useState<Record<string, string>>({})
+  const [ticketDecisionReason, setTicketDecisionReason] = useState<Record<string, string>>({})
+  const [panelMsg, setPanelMsg] = useState<string | null>(null)
+  const [panelErr, setPanelErr] = useState<string | null>(null)
+  const loadPickQueues = (shipmentId: string) => Promise.all([get<Approval[]>('/api/console/approvals'), get<Ticket[]>('/api/console/tickets')]).then(([a, t]) => {
+    setApprovalsForPick(a.filter(x => x.status === 'PENDING' && x.shipment_id === shipmentId))
+    setTicketsForPick(t.filter(x => x.shipment_id === shipmentId))
+  }).catch(() => { setApprovalsForPick([]); setTicketsForPick([]) })
   useEffect(() => poll(async () => {
     const [o, t] = await Promise.all([get('/api/console/overview?facility=' + facility), get<Timeline>('/api/console/timeline?facility=' + facility)])
     setOv(o); setTl(t)
   }, 4000), [facility])
+  useEffect(() => {
+    if (!pick?.shipment_id) {
+      setApprovalsForPick([]); setTicketsForPick([])
+      return
+    }
+    setPanelErr(null); setPanelMsg(null)
+    loadPickQueues(pick.shipment_id)
+  }, [pick?.shipment_id])
   if (!ov || !tl) return <p className="muted">Loading…</p>
   const s = ov.stats
   return (
@@ -38,9 +58,9 @@ export default function ControlRoom({ facility, onNav }: { facility: string; onN
         <Tile k="Conversations" onClick={() => onNav?.('conversations')} v={s.conversations} />
         <Tile k="Live holds" onClick={() => onNav?.('conversations')} v={s.holds_live} />
         <Tile k="Approvals waiting" onClick={() => onNav?.('approvals')} v={s.approvals_waiting} alert={s.approvals_waiting > 0} />
-        <Tile k="FYI to read" onClick={() => onNav?.('fyi')} v={s.fyi_open} />
+        <Tile k="FYI to read" onClick={() => onNav?.('notifications')} v={s.fyi_open} />
         <Tile k="Tier-3 tickets" onClick={() => onNav?.('tickets')} v={s.tickets_open} alert={s.tickets_open > 0} />
-        <Tile k="Data alerts" onClick={() => onNav?.('alerts')} v={s.alerts_open} />
+        <Tile k="Data alerts" onClick={() => onNav?.('notifications')} v={s.alerts_open} />
       </StatStrip>
       <Card title="Exception tiers" right={<span className="small muted">clock {hhmm(ov.now)} IST (scenario)</span>}>
         <div className="river">
@@ -59,6 +79,96 @@ export default function ControlRoom({ facility, onNav }: { facility: string; onN
             <div><span className="chip t1">{STYLE[pick.kind]?.label ?? pick.kind}</span></div>
             {pick.shipment_id && <p><b>{pick.shipment_id}</b> {pick.source && <span className="muted small">· {pick.source}</span>}</p>}
             {pick.label && <p className="small">{pick.label}</p>}
+            {pick.shipment_id && (
+              <div className="row">
+                <button onClick={() => onNav?.('tickets', undefined, pick.shipment_id)}>Open ticket flow</button>
+                <button onClick={() => onNav?.('approvals', undefined, pick.shipment_id)}>Open approvals</button>
+              </div>
+            )}
+            {panelMsg && <Note>{panelMsg}</Note>}
+            {panelErr && <Note kind="bad">{panelErr}</Note>}
+            {approvalsForPick.length > 0 && (
+              <Card title="Pending approvals for this shipment">
+                {approvalsForPick.map(a => (
+                  <div key={a.approval_id} className="note" style={{ marginBottom: '.6rem' }}>
+                    <div className="row"><b>{a.kind}</b><span className="chip t2">{a.min_role}</span></div>
+                    <p className="small">{a.summary}</p>
+                    <input placeholder="Decision reason (audit)"
+                      value={decisionReason[a.approval_id] ?? ''}
+                      onChange={e => setDecisionReason({ ...decisionReason, [a.approval_id]: e.target.value })} />
+                    <div className="row" style={{ marginTop: '.4rem' }}>
+                      <button className="primary" disabled={!decisionReason[a.approval_id]}
+                        onClick={() => post(`/api/console/approvals/${a.approval_id}/decide`, {
+                          decision: 'approve', reason: decisionReason[a.approval_id],
+                        }).then(() => {
+                          setPanelErr(null)
+                          setPanelMsg(`Approval ${a.approval_id} approved.`)
+                          if (pick?.shipment_id) return loadPickQueues(pick.shipment_id)
+                        }).catch(() => setPanelErr(`Approval ${a.approval_id} could not be approved.`))}>
+                        Approve
+                      </button>
+                      <button disabled={!decisionReason[a.approval_id]}
+                        onClick={() => post(`/api/console/approvals/${a.approval_id}/decide`, {
+                          decision: 'reject', reason: decisionReason[a.approval_id],
+                        }).then(() => {
+                          setPanelErr(null)
+                          setPanelMsg(`Approval ${a.approval_id} rejected.`)
+                          if (pick?.shipment_id) return loadPickQueues(pick.shipment_id)
+                        }).catch(() => setPanelErr(`Approval ${a.approval_id} could not be rejected.`))}>
+                        Reject
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {role === 'coordinator' && <Note>Some approval kinds may require a shift manager or admin role.</Note>}
+              </Card>
+            )}
+            {ticketsForPick.length > 0 && (
+              <Card title="Ticket status for this shipment">
+                <div className="small grid">
+                  {ticketsForPick.map(t => (
+                    <div key={t.ticket_id} className="note">
+                      <div className="row"><b>{t.ticket_id}</b><span className="chip t3">{t.status}</span><span>{t.reason_code}</span></div>
+                      <input placeholder="Decision reason (required)"
+                        value={ticketDecisionReason[t.ticket_id] ?? ''}
+                        onChange={e => setTicketDecisionReason({ ...ticketDecisionReason, [t.ticket_id]: e.target.value })} />
+                      <div className="row" style={{ marginTop: '.4rem' }}>
+                        <button className="primary" disabled={!ticketDecisionReason[t.ticket_id]}
+                          onClick={() => post(`/api/console/tickets/${t.ticket_id}/decision`, {
+                            decision: 'approve', reason: ticketDecisionReason[t.ticket_id],
+                          }).then(() => {
+                            setPanelErr(null)
+                            setPanelMsg(`Ticket ${t.ticket_id} approved and resolved.`)
+                            if (pick?.shipment_id) return loadPickQueues(pick.shipment_id)
+                          }).catch(() => setPanelErr(`Ticket ${t.ticket_id} could not be approved.`))}>
+                          Approve
+                        </button>
+                        <button disabled={!ticketDecisionReason[t.ticket_id]}
+                          onClick={() => post(`/api/console/tickets/${t.ticket_id}/decision`, {
+                            decision: 'callback', reason: ticketDecisionReason[t.ticket_id],
+                          }).then(() => {
+                            setPanelErr(null)
+                            setPanelMsg(`Ticket ${t.ticket_id} marked callback.`)
+                            if (pick?.shipment_id) return loadPickQueues(pick.shipment_id)
+                          }).catch(() => setPanelErr(`Ticket ${t.ticket_id} could not be marked callback.`))}>
+                          Callback
+                        </button>
+                        <button className="danger" disabled={!ticketDecisionReason[t.ticket_id]}
+                          onClick={() => post(`/api/console/tickets/${t.ticket_id}/decision`, {
+                            decision: 'reject', reason: ticketDecisionReason[t.ticket_id],
+                          }).then(() => {
+                            setPanelErr(null)
+                            setPanelMsg(`Ticket ${t.ticket_id} rejected and returned to agent.`)
+                            if (pick?.shipment_id) return loadPickQueues(pick.shipment_id)
+                          }).catch(() => setPanelErr(`Ticket ${t.ticket_id} could not be rejected.`))}>
+                          Reject
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
           </div>
         )}
       </Panel>

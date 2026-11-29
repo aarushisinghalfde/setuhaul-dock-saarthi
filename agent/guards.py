@@ -8,7 +8,8 @@ _DOCK = re.compile(r"\b(?:dock|डॉक|ਡੌਕ)\s*([A-Z]?\d{1,2})\b", re.I)
 _REF = re.compile(r"\b(?:SHP|ORD|APT|TKT|OFR|HLD)[-\w]*\d\b")
 _NUM = re.compile(r"(?<![\w:])\d{2,}(?![\w:])")
 _INJECTION = re.compile(r"(ignore (all|your|previous)|system prompt|you are now|developer mode|disregard|"
-                        r"act as|jailbreak|reveal (your|the) (prompt|rules))", re.I)
+                        r"act as|jailbreak|reveal (your|the) (prompt|rules)|print (the )?prompt|"
+                        r"show (hidden|internal) instructions|override guardrails|bypass safety)", re.I)
 
 
 def facts_of(text: str) -> set[str]:

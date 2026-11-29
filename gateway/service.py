@@ -378,6 +378,8 @@ def decide(db: DB, c: dict, approval_id: str, decision: str, reason: str) -> dic
     _facs(db, c, a[0]["facility_id"])
     if decision not in ("approve", "reject"):
         raise engine.EngineError("decision must be approve or reject")
+    if not (reason or "").strip():
+        raise engine.EngineError("a decision reason is required")
     return engine.decide(db, approval_id, decision, c.get("username", c["sub"]), c["role"], reason, now_of(db))
 
 
@@ -414,7 +416,61 @@ def ticket(db: DB, c: dict, ticket_id: str) -> dict:
     trail = db.query("SELECT * FROM conversation_messages WHERE session_key = :k ORDER BY at, message_id", {"k": k})
     audit_rows = db.query("SELECT at, actor, actor_role, action, entity, reason FROM audit_log WHERE entity = :s OR entity = :t "
                           "ORDER BY at", {"s": t[0]["shipment_id"], "t": ticket_id})
-    return {**t[0], "thread": [_msg(r, driver_view=False) for r in trail], "audit": audit_rows}
+    return {**t[0], "analysis": _ticket_analysis(t[0]), "thread": [_msg(r, driver_view=False) for r in trail], "audit": audit_rows}
+
+
+def _ticket_analysis(tk: dict) -> dict:
+    """Coordinator-ready synthesis from the hand-off record (LLM understanding + deterministic engine evidence)."""
+    h = tk.get("handoff") or {}
+    understood = h.get("understood") or {}
+    options = h.get("options") or []
+    reason_lines: list[str] = []
+    raw_reason = h.get("reason")
+    if isinstance(raw_reason, dict):
+        for item in (raw_reason.get("text") or []):
+            txt = str(item).strip()
+            if txt:
+                reason_lines.append(txt)
+    elif isinstance(raw_reason, str) and raw_reason.strip():
+        reason_lines.append(raw_reason.strip())
+    eta = h.get("eta") or {}
+    recommendation = "CALLBACK_OR_ESCALATE"
+    rec_note = "No feasible slot in the current constraints."
+    suggested = None
+    if options:
+        first = options[0]
+        recommendation = "APPROVE_TOP_OPTION"
+        suggested = {
+            "offer_id": first.get("offer_id"),
+            "dock_code": first.get("dock_code"),
+            "start": first.get("start"),
+            "end": first.get("end"),
+            "needs_approval": first.get("needs_approval"),
+            "approval_kind": first.get("approval_kind"),
+        }
+        rec_note = f"Book {first.get('dock_code')} at {str(first.get('start', ''))[11:16]} as the top-ranked feasible option."
+    top_options = [{
+        "offer_id": o.get("offer_id"),
+        "dock_code": o.get("dock_code"),
+        "start": o.get("start"),
+        "end": o.get("end"),
+        "needs_approval": o.get("needs_approval"),
+        "approval_kind": o.get("approval_kind"),
+        "reason": ((o.get("reason") or {}).get("text") or [])[:2],
+    } for o in options[:3]]
+    return {
+        "source": "llm+rules+engine",
+        "intent": understood.get("intent"),
+        "eta_hhmm": understood.get("eta_hhmm"),
+        "confidence": understood.get("confidence", eta.get("confidence")),
+        "recommendation": recommendation,
+        "recommendation_note": rec_note,
+        "suggested_offer": suggested,
+        "reason_lines": reason_lines,
+        "top_options": top_options,
+        "rejected_docks": h.get("rejected_docks") or {},
+        "contradictory": h.get("contradictory") or [],
+    }
 
 
 def take(db: DB, c: dict, ticket_id: str, action: str) -> dict:
@@ -432,6 +488,71 @@ def take(db: DB, c: dict, ticket_id: str, action: str) -> dict:
               {"m": mode, "o": c.get("username") if action == "take" else None, "s": tk["shipment_id"], "d": tk["driver_id"]})
         engine.audit(t, c.get("username"), c["role"], f"ticket_{action}", ticket_id, now=now)
     return {"ticket_id": ticket_id, "status": status}
+
+
+def ticket_decision(db: DB, c: dict, ticket_id: str, decision: str, reason: str | None = None) -> dict:
+    """Explicit coordinator decision path from ticket/dashboard: approve booking or mark callback/escalation."""
+    decision = (decision or "").strip().lower()
+    why = (reason or "").strip()
+    if decision not in ("approve", "callback", "reject"):
+        raise engine.EngineError("decision must be approve, callback or reject")
+    if not why:
+        raise engine.EngineError("a decision reason is required")
+    tk = ticket(db, c, ticket_id)
+    _facs(db, c, tk["handoff"].get("facility_id") if isinstance(tk.get("handoff"), dict) else None)
+    if decision == "approve":
+        # Prefer the analyzed top option from the current hand-off; refresh options if needed.
+        suggested = ((tk.get("analysis") or {}).get("suggested_offer") or {}).get("offer_id")
+        offer_id = suggested
+        if not offer_id:
+            form = assist_extract(db, c, ticket_id)["form"]
+            rec = assist_recommend(db, c, ticket_id, form)
+            if not rec.get("options"):
+                raise engine.EngineError("no feasible options to approve on this ticket")
+            offer_id = rec["options"][0]["offer_id"]
+        booked = assist_book(db, c, ticket_id, offer_id, why)
+        return {"ticket_id": ticket_id, "status": "RESOLVED", "decision": "APPROVED", "appointment": booked["appointment"]}
+
+    now = now_of(db)
+    if decision == "reject":
+        with db.tx() as t:
+            row = t.one("SELECT shipment_id, driver_id FROM escalation_tickets WHERE ticket_id = :t", {"t": ticket_id})
+            if not row:
+                raise engine.NotFound("ticket not found")
+            t.run("""UPDATE escalation_tickets
+                     SET status = 'OPEN', owner = NULL, resolved_at = NULL
+                     WHERE ticket_id = :t""", {"t": ticket_id})
+            t.run("""UPDATE conversations SET mode = 'AGENT', owner_staff = NULL
+                     WHERE shipment_id = :s AND driver_id = :d""",
+                  {"s": row["shipment_id"], "d": row["driver_id"]})
+            t.run("""INSERT INTO conversation_messages (message_id, session_key, sender, text_masked, text_en, lang, payload, at)
+                     VALUES (:id, :k, 'staff', :m, :en, 'en', :p, :now)""",
+                  {"id": engine.new_id("MSG"), "k": f"{row['driver_id']}:{row['shipment_id']}",
+                   "m": f"Coordinator rejected escalation path and reassigned to agent: {why[:240]}",
+                   "en": f"Coordinator rejected escalation path and reassigned to agent: {why[:240]}",
+                   "p": json.dumps({"staff": c.get("username"), "kind": "decision_reject"}), "now": now})
+            engine.audit(t, c.get("username"), c["role"], "ticket_reject", ticket_id,
+                         after={"decision": "reject"}, reason=why[:240], now=now)
+        return {"ticket_id": ticket_id, "status": "OPEN", "decision": "REJECTED"}
+
+    with db.tx() as t:
+        row = t.one("SELECT shipment_id, driver_id FROM escalation_tickets WHERE ticket_id = :t", {"t": ticket_id})
+        if not row:
+            raise engine.NotFound("ticket not found")
+        t.run("""UPDATE escalation_tickets
+                 SET status = 'CALLBACK', owner = :o, resolved_at = NULL
+                 WHERE ticket_id = :t""", {"o": c.get("username"), "t": ticket_id})
+        t.run("""UPDATE conversations SET mode = 'HUMAN', owner_staff = :o
+                 WHERE shipment_id = :s AND driver_id = :d""",
+              {"o": c.get("username"), "s": row["shipment_id"], "d": row["driver_id"]})
+        t.run("""INSERT INTO conversation_messages (message_id, session_key, sender, text_masked, text_en, lang, payload, at)
+                 VALUES (:id, :k, 'staff', :m, :en, 'en', :p, :now)""",
+              {"id": engine.new_id("MSG"), "k": f"{row['driver_id']}:{row['shipment_id']}",
+               "m": f"Coordinator callback queued: {why[:240]}", "en": f"Coordinator callback queued: {why[:240]}",
+               "p": json.dumps({"staff": c.get("username"), "kind": "decision_callback"}), "now": now})
+        engine.audit(t, c.get("username"), c["role"], "ticket_callback", ticket_id,
+                     after={"decision": "callback"}, reason=why[:240], now=now)
+    return {"ticket_id": ticket_id, "status": "CALLBACK", "decision": "CALLBACK"}
 
 
 def staff_preview(db: DB, c: dict, ticket_id: str, text_en: str) -> dict:

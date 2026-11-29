@@ -8,7 +8,7 @@ import { Card, Note, Panel, StatStrip, Table, Tile } from '../ui/kit'
 const hm = (ts?: string) => (ts ? ts.slice(11, 16) : '-')
 const pct = (x?: number | null) => (x == null ? '-' : `${Math.round(x * 100)}%`)
 
-export default function Conversations({ tier }: { tier?: number | null }) {
+export default function Conversations({ tier, onClearTier }: { tier?: number | null; onClearTier?: () => void }) {
   const [rows, setRows] = useState<any[]>([])
   const [stats, setStats] = useState<any>(null)
   const [open, setOpen] = useState<string | null>(null)
@@ -18,6 +18,12 @@ export default function Conversations({ tier }: { tier?: number | null }) {
     get('/api/console/conversations').then(setRows).catch(() => {})
     get('/api/console/turns').then(r => setStats(r.stats)).catch(() => {})
   }, [])
+  const byTier = rows.reduce((acc: Record<string, number>, r: any) => {
+    const t = `T${r.max_tier ?? 0}`
+    acc[t] = (acc[t] ?? 0) + 1
+    return acc
+  }, {})
+  const filtered = (tier == null ? rows : rows.filter(r => (r.max_tier ?? 0) === tier)).filter(match)
   return (
     <div className="grid">
       {stats && (
@@ -28,8 +34,11 @@ export default function Conversations({ tier }: { tier?: number | null }) {
           <Tile k="Model cost" v={`$${stats.cost_usd ?? 0}`} />
         </StatStrip>
       )}
-      <Card title={tier == null ? 'Driver conversations' : `Driver conversations · tier T${tier}`} right={<input className="search" placeholder="Search driver, trip, text…" value={q} onChange={e => setQ(e.target.value)} />}>
-        <Table rows={(tier == null ? rows : rows.filter(r => (r.max_tier ?? 0) === tier)).filter(match)} empty="No conversations yet." onRow={(r: any) => setOpen(r.session_key)}
+      {tier != null && <Note>Showing only <b>Tier T{tier}</b> conversations. {onClearTier && <button style={{ marginLeft: 8 }} onClick={onClearTier}>Clear filter</button>}</Note>}
+      <Card title={tier == null ? 'Driver conversations' : `Driver conversations · tier T${tier}`}
+        right={<div className="row"><span className="small muted">{Object.entries(byTier).map(([k, v]) => `${k} ${v}`).join(' · ') || '-'}</span>
+          <input className="search" placeholder="Search driver, trip, text…" value={q} onChange={e => setQ(e.target.value)} /></div>}>
+        <Table rows={filtered} empty={tier == null ? "No conversations yet." : `No conversations in tier T${tier}.`} onRow={(r: any) => setOpen(r.session_key)}
           cols={[{ h: 'Driver', c: (r: any) => r.driver_id }, { h: 'Trip', c: (r: any) => r.shipment_id },
             { h: 'Facility', c: (r: any) => r.facility_id }, { h: 'Priority', c: (r: any) => r.priority_code },
             { h: 'Lang', c: (r: any) => <span className="chip lang">{r.lang}</span> },

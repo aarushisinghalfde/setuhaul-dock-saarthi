@@ -7,7 +7,7 @@ import { Card, ErrorNote, Note, Table } from '../ui/kit'
 
 const RANK: Record<string, number> = { coordinator: 1, shift_manager: 2, admin: 3 }
 
-export function Approvals({ role }: { role: Role }) {
+export function Approvals({ role, shipmentFilter }: { role: Role; shipmentFilter?: string | null }) {
   const [rows, setRows] = useState<Approval[]>([])
   const [reason, setReason] = useState<Record<string, string>>({})
   const [err, setErr] = useState<string | null>(null)
@@ -18,10 +18,12 @@ export function Approvals({ role }: { role: Role }) {
     try { await post(`/api/console/approvals/${a.approval_id}/decide`, { decision, reason: reason[a.approval_id] ?? '' }); load() }
     catch (e) { setErr((e as ApiError).detail) }
   }
-  const open = rows.filter(r => r.status === 'PENDING')
+  const scoped = shipmentFilter ? rows.filter(r => r.shipment_id === shipmentFilter) : rows
+  const open = scoped.filter(r => r.status === 'PENDING')
   return (
     <div className="grid">
       <ErrorNote error={err} />
+      {shipmentFilter && <Note>Showing approvals for shipment <b>{shipmentFilter}</b>.</Note>}
       <ProposeSwap onDone={load} />
       {!open.length && <Note>No approvals waiting. Tier-2 requests (after 21:00, swaps, customer commitments) appear here.</Note>}
       {open.map(a => (
@@ -40,9 +42,9 @@ export function Approvals({ role }: { role: Role }) {
           </div>
         </Card>
       ))}
-      {rows.length > open.length && (
+      {scoped.length > open.length && (
         <Card title="Decided">
-          <Table rows={rows.filter(r => r.status !== 'PENDING')} cols={[
+          <Table rows={scoped.filter(r => r.status !== 'PENDING')} cols={[
             { h: 'When', c: r => hhmm(r.requested_at), num: true }, { h: 'Kind', c: r => r.kind }, { h: 'Shipment', c: r => r.shipment_id },
             { h: 'Result', c: r => <span className={`chip ${r.status === 'APPROVED' ? 'ok' : 'bad'}`}>{r.status}</span> },
             { h: 'By', c: r => r.decided_by ?? '-' }]} />
@@ -79,6 +81,30 @@ export function Alerts() {
         { h: 'How it is guarded', c: r => <span className="small muted">{r.action}</span> },
         { h: '', c: r => r.status === 'OPEN' ? <button onClick={() => post(`/api/console/alerts/${r.id}/ack`).then(load)}>Ack</button> : <span className="small muted">acked</span> }]} />
     </Card>
+  )
+}
+
+export function Notifications() {
+  const [fyi, setFyi] = useState<Fyi[]>([])
+  const [alerts, setAlerts] = useState<DataAlert[]>([])
+  const load = async () => {
+    const [f, a] = await Promise.all([get<Fyi[]>('/api/console/fyi'), get<DataAlert[]>('/api/console/alerts')])
+    setFyi(f); setAlerts(a)
+  }
+  useEffect(() => poll(load, 4000), [])
+  const unreadFyi = fyi.filter(x => !x.acknowledged)
+  const openAlerts = alerts.filter(x => x.status === 'OPEN')
+  return (
+    <div className="grid">
+      <Card title="Notifications" right={<span className="small muted">{unreadFyi.length + openAlerts.length} pending</span>}>
+        <div className="grid two">
+          <div className="note"><b>FYI updates</b><br />{unreadFyi.length} unread updates from tier-1 auto-bookings.</div>
+          <div className="note"><b>Data alerts</b><br />{openAlerts.length} open data-quality alerts that may affect planning.</div>
+        </div>
+      </Card>
+      <FyiFeed />
+      <Alerts />
+    </div>
   )
 }
 

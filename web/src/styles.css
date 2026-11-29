@@ -138,3 +138,5 @@ tr.clickable { cursor: pointer; } tr.clickable:hover td { background: var(--acce
 @media (max-width: 900px) { .cols3 { grid-template-columns: 1fr; } }
 td button, td .btn { white-space: nowrap; overflow-wrap: normal; word-break: normal; }
 .search { min-width: 240px; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.kv-stack { display: flex; flex-wrap: wrap; gap: .35rem; }
+.kv-pill { display: inline-flex; align-items: center; padding: .08rem .45rem; border: 1px solid var(--line); border-radius: 999px; font-size: .78rem; background: color-mix(in srgb, var(--accent-soft) 55%, var(--card)); }

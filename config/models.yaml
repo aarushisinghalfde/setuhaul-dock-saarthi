@@ -6,6 +6,7 @@ reword:    {provider: openrouter, model: "google/gemini-2.5-flash", timeout_s: 4
 judge:     {provider: openrouter, model: "anthropic/claude-haiku-4.5", timeout_s: 20, temperature: 0}
 turn_cap_s: 25          # API Gateway cuts at 30 s; understand <= 11 s, reword <= 4 s, rest is DB work
 reword_if_under_s: 12   # skip rewording when the turn is already slow
+enable_rewording: false # deterministic-first: keep template replies unless explicitly enabled
 prompt_version: v1
 
 # Named models. The understanding step tries `understand_order` left to right, then the rules parser.

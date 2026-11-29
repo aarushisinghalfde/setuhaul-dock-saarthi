@@ -113,6 +113,9 @@ _hits: dict[str, deque] = defaultdict(deque)
 
 def _rate_limit(sub: str, limit: int = 30, window_s: int = 60):
     """Per-user sliding window (in-process; Upstash Redis in the cloud)."""
+    # Local demo sessions are interactive and often rapid-fire; throttling here hurts UX more than it helps.
+    if get_settings().app_env == "local":
+        return
     q, now = _hits[sub], time.time()
     while q and q[0] < now - window_s:
         q.popleft()
@@ -313,6 +316,13 @@ def c_close(ticket_id: str, key: str | None = IK, c: dict = Depends(guard("POST 
 def c_handback(ticket_id: str, key: str | None = IK,
                c: dict = Depends(guard("POST /api/console/tickets/{ticket_id}/handback"))):
     return idempotent(f"handback:{ticket_id}", key, lambda: service.take(db(), c, ticket_id, "handback"))
+
+
+@app.post("/api/console/tickets/{ticket_id}/decision")
+def c_ticket_decision(ticket_id: str, body: dict = Body(...), key: str | None = IK,
+                      c: dict = Depends(guard("POST /api/console/tickets/{ticket_id}/decision"))):
+    return idempotent(f"ticket_decision:{ticket_id}:{body.get('decision')}", key,
+                      lambda: service.ticket_decision(db(), c, ticket_id, body.get("decision", ""), body.get("reason")))
 
 
 @app.post("/api/console/threads/{ticket_id}/messages")

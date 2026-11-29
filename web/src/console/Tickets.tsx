@@ -6,14 +6,16 @@ import { hhmm } from '../lib/time'
 import type { Offer, Ticket } from '../lib/types'
 import { Card, ErrorNote, LangChip, Note, Panel, Table } from '../ui/kit'
 
-export default function Tickets() {
+export default function Tickets({ shipmentFilter }: { shipmentFilter?: string | null }) {
   const [rows, setRows] = useState<Ticket[]>([])
   const [open, setOpen] = useState<string | null>(null)
   const [q, setQ] = useState('')
-  const match = (r: any) => !q.trim() || JSON.stringify(r).toLowerCase().includes(q.trim().toLowerCase())
+  const match = (r: any) => (!q.trim() || JSON.stringify(r).toLowerCase().includes(q.trim().toLowerCase()))
+    && (!shipmentFilter || r.shipment_id === shipmentFilter)
   useEffect(() => poll(() => get<Ticket[]>('/api/console/tickets').then(setRows), 3000), [])
   return (
     <>
+      {shipmentFilter && <Note>Showing tickets for shipment <b>{shipmentFilter}</b>.</Note>}
       <Card title="Tickets" right={<input className="search" placeholder="Search ticket, trip, reason…" value={q} onChange={e => setQ(e.target.value)} />}>
         <Table rows={rows.filter(match)} onRow={r => setOpen(r.ticket_id)} empty="No tickets." cols={[
           { h: 'Priority', c: r => <span className={`chip ${r.priority === 'URGENT' || r.priority === 'HIGH' ? 'bad' : r.priority === 'LOW' ? 't0' : 't2'}`}>{r.priority}</span> },
@@ -28,14 +30,33 @@ export default function Tickets() {
 
 function TicketDetail({ id }: { id: string }) {
   const [t, setT] = useState<Ticket | null>(null)
+  const [loading, setLoading] = useState(true)
   const [reply, setReply] = useState('')
   const [preview, setPreview] = useState<any>(null)
+  const [decisionReason, setDecisionReason] = useState('')
   const [err, setErr] = useState<string | null>(null)
-  const load = () => get<Ticket>('/api/console/tickets/' + id).then(setT)
-  useEffect(() => poll(load, 3000), [id])
-  if (!t) return <p className="muted">Loading…</p>
+  const load = async () => {
+    setErr(null)
+    try {
+      setLoading(true)
+      setT(await get<Ticket>('/api/console/tickets/' + id))
+    } catch (e) {
+      setErr((e as ApiError).detail)
+    } finally {
+      setLoading(false)
+    }
+  }
+  useEffect(() => {
+    setT(null)
+    setLoading(true)
+    return poll(load, 3000)
+  }, [id])
+  if (loading && !t) return <p className="muted">Loading ticket…</p>
+  if (!t) return <div className="grid"><Note kind="bad">Ticket details could not be loaded.</Note><button onClick={load}>Retry</button></div>
   const h = t.handoff ?? {}
   const act = (a: string) => post(`/api/console/tickets/${id}/${a}`).then(load).catch(e => setErr((e as ApiError).detail))
+  const decide = (decision: 'approve' | 'callback' | 'reject') =>
+    post(`/api/console/tickets/${id}/decision`, { decision, reason: decisionReason }).then(load).catch(e => setErr((e as ApiError).detail))
   return (
     <div className="grid">
       <div className="row">
@@ -45,6 +66,33 @@ function TicketDetail({ id }: { id: string }) {
         {t.status === 'TAKEN' && <button onClick={() => act('handback')}>Hand back to agent</button>}
         <button onClick={() => act('close')}>Close</button>
       </div>
+      <Card title="Agent analysis">
+        <div className="small grid">
+          <span><b>Source:</b> {t.analysis?.source ?? 'llm+rules+engine'}</span>
+          {t.analysis?.intent && <span><b>Intent:</b> {t.analysis.intent}</span>}
+          {t.analysis?.eta_hhmm && <span><b>ETA understood:</b> {t.analysis.eta_hhmm}</span>}
+          {t.analysis?.confidence && <span><b>Confidence:</b> {t.analysis.confidence}</span>}
+          <span><b>Recommendation:</b> {t.analysis?.recommendation_note ?? 'Review hand-off and decide.'}</span>
+          {t.analysis?.reason_lines?.length ? <span><b>Why:</b> {t.analysis.reason_lines.join('; ')}</span> : null}
+          {t.analysis?.top_options?.length ? <span><b>Top options:</b> {t.analysis.top_options
+            .map(o => `${o.dock_code} ${hhmm(o.start ?? '')}${o.approval_kind ? ` (${o.approval_kind})` : ''}`)
+            .join(' · ')}</span> : null}
+        </div>
+      </Card>
+      <Card title="Decision flow" right={<span className="small muted">take ownership, then decide</span>}>
+        <label htmlFor="decision-note">Decision note (audit trail)</label>
+        <input id="decision-note" value={decisionReason} onChange={e => setDecisionReason(e.target.value)}
+          placeholder="Reason for approval/callback/reject decision" />
+        <div className="row" style={{ marginTop: '.6rem' }}>
+          <button className="primary" disabled={!decisionReason.trim()} onClick={() => decide('approve')}>
+            Approve and book suggested option
+          </button>
+          <button disabled={!decisionReason.trim()} onClick={() => decide('callback')}>Mark callback required</button>
+          <button className="danger" disabled={!decisionReason.trim()} onClick={() => decide('reject')}>
+            Reject and send back to agent
+          </button>
+        </div>
+      </Card>
       <Card title="Hand-off record">
         <div className="small grid">
           <span><b>Current slot:</b> {h.current_slot}</span>

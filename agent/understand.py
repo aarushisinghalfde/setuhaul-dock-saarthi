@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -16,13 +17,17 @@ INTENTS = ("REPORT_DELAY", "ASK_SLOT_OPTIONS", "CHECK_STATUS", "ON_TIME", "EARLY
 
 
 class Understanding(BaseModel):
-    intent: str = Field(description="one of " + ", ".join(INTENTS))
+    intent: Literal["REPORT_DELAY", "ASK_SLOT_OPTIONS", "CHECK_STATUS", "ON_TIME", "EARLY_ARRIVAL",
+                    "POLICY_QUESTION", "REQUEST_HUMAN", "CONFIRM", "UNKNOWN"] = \
+        Field(description="one of " + ", ".join(INTENTS))
     eta_hhmm: str | None = Field(None, description="arrival time HH:MM 24h if the driver gave one")
     delay_min: int | None = Field(None, description="minutes of delay if given without an arrival time")
     eta_range_end_hhmm: str | None = Field(None, description="late end if the driver gave a range")
-    confidence: str = Field("HIGH", description="HIGH exact time, MEDIUM around/approx/range, LOW unsure")
+    confidence: Literal["HIGH", "MEDIUM", "LOW"] = \
+        Field("HIGH", description="HIGH exact time, MEDIUM around/approx/range, LOW unsure")
     latest_finish_hhmm: str | None = Field(None, description="time the driver must leave by, if stated")
-    reason: str | None = Field(None, description="TRAFFIC, BREAKDOWN, WEATHER, LATE_DEPARTURE, LOADING_DELAY, ROUTE_ISSUE, OTHER")
+    reason: Literal["TRAFFIC", "BREAKDOWN", "WEATHER", "LATE_DEPARTURE", "LOADING_DELAY", "ROUTE_ISSUE", "OTHER"] | None = \
+        Field(None, description="TRAFFIC, BREAKDOWN, WEATHER, LATE_DEPARTURE, LOADING_DELAY, ROUTE_ISSUE, OTHER")
     safety_flag: bool = Field(False, description="true if anyone may be hurt, unsafe or exhausted")
     wants_human: bool = False
     after_hhmm: str | None = Field(None, description="'slot after 12' -> 12:00")

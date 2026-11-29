@@ -1,0 +1,6 @@
+type,driver_id,shipment_id,facility_id,eta,priority,dock_type,unload_min,message,action,expect,location
+synthetic,,,FAC-JAI-01,22:30,HIGH,REEFER,60,"Evening traffic, ETA {eta}. Can reefer unload tonight?",book,ticket,
+synthetic,,,FAC-JAI-01,21:20,NORMAL,STANDARD,45,"Reaching at {eta}, please book me",book,approval,
+synthetic,,,FAC-JAI-01,13:10,CRITICAL,HEAVY,90,"Heavy trailer, ETA {eta}, need urgent unloading",book,any,
+synthetic,,,FAC-JAI-01,13:30,NORMAL,STANDARD,45,"Call me back please",ask,any,
+synthetic,,,FAC-JAI-01,12:30,NORMAL,STANDARD,45,"Running late, reaching {eta}",hold,any,

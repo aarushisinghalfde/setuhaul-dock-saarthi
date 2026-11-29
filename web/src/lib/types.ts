@@ -25,6 +25,15 @@ export interface Timeline { now: string; docks: Dock[]; blocks: TimelineBlock[];
 export interface Approval { approval_id: string; kind: string; shipment_id: string; status: string; requested_at: string
   expires_at: string; summary: string; before?: any; after?: any; reason?: any; min_role: string; decided_by?: string }
 export interface Fyi { id: string; reason: string; shipment_id: string; detail: any; at: string; acknowledged: boolean }
+export interface TicketAnalysis {
+  source: string; intent?: string; eta_hhmm?: string; confidence?: string; recommendation: string
+  recommendation_note: string; suggested_offer?: { offer_id?: string; dock_code?: string; start?: string; end?: string
+  needs_approval?: boolean; approval_kind?: string | null } | null; reason_lines: string[]
+  top_options?: { offer_id?: string; dock_code?: string; start?: string; end?: string; needs_approval?: boolean
+  approval_kind?: string | null; reason?: string[] }[]
+  rejected_docks: Record<string, string>; contradictory: string[]
+}
 export interface Ticket { ticket_id: string; tier: number; reason_code: string; shipment_id: string; driver_id: string; priority: string
-  status: string; owner?: string; created_at: string; sla_due: string; driver_lang: Lang; handoff: any; thread?: Message[]; audit?: any[] }
+  status: string; owner?: string; created_at: string; sla_due: string; driver_lang: Lang; handoff: any; analysis?: TicketAnalysis
+  thread?: Message[]; audit?: any[] }
 export interface DataAlert { id: string; code: string; severity: string; entities: string[]; detail: string; action: string; status: string }

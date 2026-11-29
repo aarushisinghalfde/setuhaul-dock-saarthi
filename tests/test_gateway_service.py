@@ -115,3 +115,30 @@ def test_live_measures_from_the_database(db):
     assert m["3_conflicting_allocations"] == 0 and m["integrity_checks"]["failing"] == []
     assert m["conversations"] == 1 and m["turns"] == 1 and m["1_time_to_usable_outcome"]["p50_ms"] > 0
     assert m["2_share_resolved_without_takeover"] == 1.0
+
+
+def test_ticket_decision_requires_reason(db, now):
+    from agent.runtime import handle_message
+
+    r = handle_message(db, "DRV015", "SHP1015", "Evening traffic. ETA 6:30. Can the reefer unload tonight?",
+                       now, force_rules=True)
+    with pytest.raises(engine.EngineError, match="decision reason is required"):
+        service.ticket_decision(db, NEHA, r["ticket_id"], "callback", "")
+
+
+def test_ticket_decision_callback_and_reject_paths(db, now):
+    from agent.runtime import handle_message
+
+    r = handle_message(db, "DRV015", "SHP1015", "Evening traffic. ETA 6:30. Can the reefer unload tonight?",
+                       now, force_rules=True)
+    tid = r["ticket_id"]
+
+    out = service.ticket_decision(db, NEHA, tid, "callback", "Driver uncertain and needs live call.")
+    assert out["status"] == "CALLBACK"
+    row = db.query("SELECT status FROM escalation_tickets WHERE ticket_id = :t", {"t": tid})[0]
+    assert row["status"] == "CALLBACK"
+
+    out2 = service.ticket_decision(db, NEHA, tid, "reject", "Not enough evidence, route back to agent.")
+    assert out2["status"] == "OPEN"
+    row2 = db.query("SELECT status, owner FROM escalation_tickets WHERE ticket_id = :t", {"t": tid})[0]
+    assert row2["status"] == "OPEN" and row2["owner"] is None

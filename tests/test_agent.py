@@ -237,6 +237,19 @@ def test_rules_fallback_reads_references():
     assert u.relative_min == 30 and u.intent == "REPORT_DELAY"
 
 
+def test_understand_prefers_rules_for_clear_message(monkeypatch, db, now):
+    # Deterministic-first: clear intents should not depend on LLM availability.
+    from agent import understand as und
+
+    def _boom(*_a, **_k):  # noqa: ANN001, ANN002 - test stub
+        raise RuntimeError("llm should not be needed")
+
+    monkeypatch.setattr(und, "llm_understand", _boom)
+    r = handle_message(db, "DRV006", "SHP1006", "Traffic after Shahpura. Reaching around 11:20. Any slot after 12?",
+                       now, force_rules=False)
+    assert r["understand_source"] == "rules" and r["offers"]
+
+
 def test_every_turn_is_traced_with_steps_and_outcome(db, now):
     turn(db, now, "DRV006", "SHP1006", "Traffic after Shahpura. Reaching around 11:20. Any slot after 12?")
     rows = db.query("SELECT * FROM agent_turns WHERE session_key = 'DRV006:SHP1006'")
