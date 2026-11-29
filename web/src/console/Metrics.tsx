@@ -48,7 +48,7 @@ export default function Metrics() {
     <Card title="Metrics">
       <Note kind="bad">{err}</Note>
       <div className="row">
-        <button className="primary" disabled={wait > 0} onClick={load}>
+        <button className="primary" disabled={wait > 0} onClick={() => load(false)}>
           {wait > 0 ? `Retry in ${wait}s` : 'Retry now'}
         </button>
       </div>
