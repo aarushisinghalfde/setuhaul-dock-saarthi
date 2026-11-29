@@ -1,4 +1,6 @@
 """Driver and staff sign-in (local mode): booking code + OTP, password fallback, active-trip gate, lockout."""
+import sqlite3
+
 import pytest
 
 from gateway import auth
@@ -72,7 +74,7 @@ def test_staff_login_mfa(db, now):
 
 def test_staff_role_outside_console_roles_is_rejected(db, now):
     # Role is constrained at schema level; unsupported roles cannot be stored in staff_accounts.
-    with pytest.raises(Exception):
+    with pytest.raises(sqlite3.IntegrityError):
         db.executescript("UPDATE staff_accounts SET role = 'stakeholder' WHERE username = 'neha';")
 
 
