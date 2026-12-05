@@ -8,6 +8,11 @@ export interface Trip {
   trip_id: string; shipment_id: string; order_reference: string; facility: { id: string; name: string }
   vehicle_label: string; load: { weight_kg: number; dock_type: string; unload_min: number; priority: string }
   current_slot?: Slot | null; eta?: { at: string; confidence: 'HIGH' | 'MEDIUM' | 'LOW'; source: string }
+  callback?: CallbackStatus | null
+}
+export interface CallbackStatus {
+  ticket_id: string; sla_due: string; overdue: boolean; minutes_left: number
+  desk?: { name?: string; phone?: string; tel?: string }
 }
 export interface Offer {
   offer_id: string; dock_code: string; start: string; end: string; slots: number; reason: string; tier: Tier
@@ -34,6 +39,6 @@ export interface TicketAnalysis {
   rejected_docks: Record<string, string>; contradictory: string[]
 }
 export interface Ticket { ticket_id: string; tier: number; reason_code: string; shipment_id: string; driver_id: string; priority: string
-  status: string; owner?: string; created_at: string; sla_due: string; driver_lang: Lang; handoff: any; analysis?: TicketAnalysis
+  status: string; owner?: string; created_at: string; sla_due: string; overdue_escalated_at?: string | null; driver_lang: Lang; handoff: any; analysis?: TicketAnalysis
   thread?: Message[]; audit?: any[] }
 export interface DataAlert { id: string; code: string; severity: string; entities: string[]; detail: string; action: string; status: string }

@@ -104,6 +104,18 @@ function TurnView({ it }: { it: any }) {
           {t.signals?.length > 0 && <> · signals {t.signals.join(', ')}</>}
           {calls.some(x => !x.ok) && <> · <span className="chip bad">model error {calls.filter(x => !x.ok).map(x => x.error?.split(':')[0]).join(', ')}</span></>}
           {t.cost_usd ? <> · ${Number(t.cost_usd).toFixed(5)}</> : null}
+          {u.reasoning && <div className="muted">Model's reason: {u.reasoning}{u.intent_confidence != null && <> · intent confidence {Number(u.intent_confidence).toFixed(2)}</>}</div>}
+        </div>
+      )}
+      {t?.tool_loop && (
+        <div className="small" style={{ margin: '.3rem 0' }}>
+          <b>Tool loop</b> <span className={`chip ${t.tool_loop.outcome === 'answered' ? 'ok' : 't2'}`}>{t.tool_loop.outcome.replace('_', ' ')}</span>
+          {' '}{t.tool_loop.rounds} model round(s)
+          {(t.tool_loop.tool_calls ?? []).length > 0 && <Table rows={t.tool_loop.tool_calls}
+            cols={[{ h: 'Tool', c: (c: any) => <code>{c.tool}</code> },
+              { h: 'Arguments', c: (c: any) => <code className="small">{JSON.stringify(c.args ?? {})}</code> },
+              { h: '', c: (c: any) => <span className={`chip ${c.ok ? 'ok' : 'bad'}`} title={c.error ?? ''}>{c.ok ? 'ok' : 'rejected'}</span> },
+              { h: 'ms', c: (c: any) => c.ms, num: true }]} />}
         </div>
       )}
       {reply?.offers?.length > 0 && (

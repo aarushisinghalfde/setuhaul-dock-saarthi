@@ -113,16 +113,12 @@ def latest_eta(t, shipment_id: str) -> dict:
 
 def clock_now(t) -> str:
     """System time inside a transaction (the scenario clock in pinned mode)."""
-    from common.clock import IST, fmt
+    from common.clock import add_minutes, is_real, real_now
     from common.settings import get_settings
 
-    if get_settings().scenario_clock == "real":
-        from datetime import datetime
-
-        return fmt(datetime.now(IST))
-    r = t.one("SELECT pinned_at, offset_s FROM scenario_clock WHERE id = 1")
-    from common.clock import add_minutes
-
+    r = t.one("SELECT mode, pinned_at, offset_s FROM scenario_clock WHERE id = 1")
+    if is_real(r["mode"] if r else None):
+        return real_now()
     return add_minutes(r["pinned_at"], (r["offset_s"] or 0) / 60) if r else get_settings().scenario_now
 
 

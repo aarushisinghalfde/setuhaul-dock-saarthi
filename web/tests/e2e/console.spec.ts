@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 const fx = JSON.parse(readFileSync(new URL('../../src/mock/fixtures.json', import.meta.url), 'utf8'))
 
 async function signIn(page: any, user = 'neha') {
-  await page.goto('/console')
+  await page.goto('/staff')
   await page.getByLabel('Username').fill(user)
   await page.getByLabel('Password').fill('change-me-staff')
   await page.getByRole('button', { name: 'Continue' }).click()
@@ -63,8 +63,19 @@ test('staff see English with the original and a language badge', async ({ page }
   await expect(page.getByText('machine translation').first()).toBeVisible()
 })
 
-test('admin sees engineering tab and kill switch', async ({ page }) => {
-  await signIn(page, 'admin')
+test('admin is refused at /staff and signs in at /admin with an authenticator code', async ({ page }) => {
+  await page.goto('/staff')
+  await page.getByLabel('Username').fill('admin')
+  await page.getByLabel('Password').fill('change-me-staff')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByText('Admins sign in at /admin.')).toBeVisible()
+  await page.goto('/admin')
+  await page.getByLabel('Username').fill('admin')
+  await page.getByLabel('Password').fill('change-me-staff')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.getByLabel(/authenticator app/).fill('246810')
+  await page.getByRole('button', { name: 'Verify' }).click()
+  await expect(page.getByRole('tab', { name: /Tickets/ })).toHaveCount(0)        // no operations tabs for admin
   await page.getByRole('tab', { name: /Engineering/ }).click()
   await page.getByRole('button', { name: 'Pause automation' }).click()
   await expect(page.getByText('automation paused')).toBeVisible()

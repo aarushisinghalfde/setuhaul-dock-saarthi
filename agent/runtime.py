@@ -26,6 +26,7 @@ def handle_message(db: DB, driver_id: str, shipment_id: str, text: str, now: str
         "reply_source": st.get("reply_source"),
         "lang_detect": st.get("lang_detect"), "pii_found": st.get("pii_found"), "trace": st.get("trace"),
         "signals": sorted(st.get("signals", set())), "eta_risk": st.get("eta_risk"), "confidence": st.get("confidence"),
+        "tool_loop": st.get("tool_loop"),
     }
 
 

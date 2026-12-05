@@ -9,7 +9,7 @@ import { Band, ErrorNote, Note } from '../ui/kit'
 import { OfferCard } from './OfferCard'
 
 const LANGS: Lang[] = ['en', 'hi', 'hi-Latn', 'pa']
-const CODE_RX = /[^23456789ABCDEFGHJKMNPQRSTUVWXYZ0-9-]/g // drop look-alikes as typed; ORD refs keep digits/dashes
+const CODE_RX = /[^A-Z0-9]/g // the trip's booking code (letters and digits)
 
 export default function DriverApp() {
   const [lang, setLang] = useState<Lang>('en')
@@ -21,7 +21,7 @@ export default function DriverApp() {
 function Login({ lang, setLang, onIn }: { lang: Lang; setLang: (l: Lang) => void; onIn: (t: Trip, l: Lang) => void }) {
   const [driverId, setDriverId] = useState('')
   const [code, setCode] = useState('')
-  const [step, setStep] = useState<{ session: string; phone: string; challenge: string; dev?: string; choices?: { shipment_id: string; destination: string }[] } | null>(null)
+  const [step, setStep] = useState<{ session: string; phone: string; challenge: string; choices?: { shipment_id: string; destination: string }[] } | null>(null)
   const [pick, setPick] = useState('')
   const [otp, setOtp] = useState('')
   const [pw, setPw] = useState('')
@@ -34,18 +34,19 @@ function Login({ lang, setLang, onIn }: { lang: Lang; setLang: (l: Lang) => void
     const tr = await get<Trip>('/api/driver/trip')
     onIn(tr, (r.lang as Lang) || lang)
   }
-  // Normal: driver ID + booking code signs in directly (decided 28 Nov).
+  // Sign-in order (5 Dec): 1) driver ID + booking code; 2) without a booking code, their password;
+  // 3) if that fails too, a one-time passcode by SMS to the phone on file. No code is ever shown on screen.
   const signIn = async () => {
     setErr(null); setBusy(true)
     try { await finish(await post('/api/auth/driver/signin', { driver_id: driverId.trim(), booking_code: code.trim() })) }
     catch (e) { setErr((e as ApiError).detail) } finally { setBusy(false) }
   }
-  // No booking code: a one-time code by SMS to the phone on file (password as the fallback).
   const start = async (method: 'OTP' | 'PASSWORD') => {
     setErr(null); setBusy(true)
     try {
       const r = await post('/api/auth/driver/start', { driver_id: driverId.trim(), booking_code: code.trim(), method })
-      setStep({ session: r.session, phone: r.masked_phone, challenge: r.challenge, dev: r.dev_otp, choices: r.trip_choices })
+      setOtp(''); setPw('')
+      setStep({ session: r.session, phone: r.masked_phone, challenge: r.challenge, choices: r.trip_choices })
       setPick(r.trip_choices?.[0]?.shipment_id ?? '')
       setUsePw(method === 'PASSWORD')
     } catch (e) { setErr((e as ApiError).detail) } finally { setBusy(false) }
@@ -80,7 +81,7 @@ function Login({ lang, setLang, onIn }: { lang: Lang; setLang: (l: Lang) => void
                 <button className="primary" type="submit" disabled={busy || !driverId || !code}>{t(lang, 'sign_in')}</button>
               </div>
               <div style={{ marginTop: '.6rem' }}>
-                <button type="button" className="ghost" disabled={busy || !driverId} onClick={() => { setCode(''); start('OTP') }}>{t(lang, 'no_code')}</button>
+                <button type="button" className="ghost" disabled={busy || !driverId} onClick={() => { setCode(''); start('PASSWORD') }}>{t(lang, 'no_code')}</button>
               </div>
             </form>
           ) : (
@@ -98,11 +99,12 @@ function Login({ lang, setLang, onIn }: { lang: Lang; setLang: (l: Lang) => void
                 <label htmlFor="otp">{t(lang, 'enter_code', { phone: step.phone })}</label>
                 <input id="otp" value={otp} inputMode="numeric" autoComplete="one-time-code" maxLength={6}
                   onChange={e => setOtp(e.target.value.replace(/\D/g, ''))} style={{ letterSpacing: '.5em', textAlign: 'center', fontSize: '1.3rem' }} />
-                {step.dev && <p className="small muted">Local demo code: <span className="num">{step.dev}</span></p>}
               </>)}
               <div className="row" style={{ marginTop: '1rem' }}>
                 <button className="primary" type="submit" disabled={busy || (usePw ? !pw : otp.length !== 6)}>{t(lang, 'verify')}</button>
-                {!usePw && <button type="button" className="ghost" onClick={() => start('PASSWORD')}>{t(lang, 'use_password')}</button>}
+                {usePw
+                  ? <button type="button" className="ghost" disabled={busy} onClick={() => start('OTP')}>{t(lang, 'text_me_code')}</button>
+                  : <button type="button" className="ghost" disabled={busy} onClick={() => start('PASSWORD')}>{t(lang, 'use_password')}</button>}
               </div>
             </form>
           )}
@@ -141,12 +143,18 @@ function Chat({ lang, setLang, trip, setTrip, onOut }: {
     for (const ev of r.events) {
       if (ev.kind === 'APPROVAL_RESULT' || ev.kind === 'CONFIRMED') { setPending(null); setHold(null); refreshTrip() }
       if (ev.kind === 'HOLD_EXPIRED') setHold(null)
+      if (ev.kind === 'CALLBACK_OVERDUE') refreshTrip()
       if (ev.kind === 'SLOT_AT_RISK' && ev.payload?.offers) setOffers(ev.payload.offers)
       if (ev.kind === 'STAFF_MESSAGE') setMsgs(m => [...m, { sender: 'staff', text: ev.payload.text, lang, at: ev.at }])
     }
   }), [])
 
   const refreshTrip = () => get<Trip>('/api/driver/trip').then(setTrip).catch(() => {})
+  useEffect(() => {
+    if (!trip?.callback || trip.callback.overdue) return
+    const id = setInterval(refreshTrip, 20000)
+    return () => clearInterval(id)
+  }, [trip?.callback?.ticket_id, trip?.callback?.overdue])
 
   const send = async (body: string) => {
     if (!body.trim()) return
@@ -196,7 +204,11 @@ function Chat({ lang, setLang, trip, setTrip, onOut }: {
     setHold(null)
   }
   const callMe = async () => {
-    try { const r = await post('/api/driver/callback', {}); say(t(lang, 'call_requested', { ref: r.ticket_id })) }
+    try {
+      const r = await post('/api/driver/callback', {})
+      say(r.text ?? t(lang, 'call_requested', { ref: r.ticket_id }))
+      refreshTrip()
+    }
     catch (e) { setErr((e as ApiError).detail) }
   }
   // One-time location snapshot: the browser prompt opens only from the driver's tap (never automatically).
@@ -231,6 +243,15 @@ function Chat({ lang, setLang, trip, setTrip, onOut }: {
           <strong>{trip.order_reference} · {trip.vehicle_label}</strong>
           <span>{t(lang, 'your_slot')}: {slot ? <b className="num">Dock {slot.dock_code}, {hhmm(slot.start)}–{hhmm(slot.end)} ({slot.status})</b> : t(lang, 'no_slot')}</span>
           {trip.eta && <span className="muted small">ETA {hhmm(trip.eta.at)} · {trip.eta.confidence}</span>}
+          {trip.callback && !trip.callback.overdue && (
+            <span className="small" data-testid="callback-pending">{t(lang, 'callback_pending', { time: hhmm(trip.callback.sla_due) })}</span>
+          )}
+          {trip.callback?.overdue && trip.callback.desk?.phone && (
+            <span className="small" data-testid="callback-overdue">
+              {t(lang, 'callback_overdue_call')}{' '}
+              <a href={'tel:' + (trip.callback.desk.tel ?? trip.callback.desk.phone)}><b className="num">{trip.callback.desk.phone}</b></a>
+            </span>
+          )}
         </div>
       </div>
       {events.length > 0 && (

@@ -8,6 +8,7 @@ Every transaction starts with lazy expiry, so an expired hold never blocks a slo
 from __future__ import annotations
 
 import json
+import time
 import uuid
 
 from capacity import feasibility, ranking, repo, tiers
@@ -30,6 +31,10 @@ class SlotTaken(EngineError):
     code = "SLOT_TAKEN"
 
 
+class SlotReserved(SlotTaken):
+    """The slot is on a higher-priority truck's live cards (priority hold window): not this driver's to take yet."""
+
+
 class OfferExpired(EngineError):
     code = "OFFER_EXPIRED"
 
@@ -46,7 +51,14 @@ class Forbidden(EngineError):
     code = "FORBIDDEN_SCOPE"
 
 
+# IDs that are also the tie-breaker in `ORDER BY at, <id>`. The scenario clock is pinned (every message of a demo
+# session carries the same `at`), so these IDs must sort in creation order: nanosecond time first, then randomness.
+_ORDERED_IDS = {"MSG", "TURN"}
+
+
 def new_id(prefix: str) -> str:
+    if prefix in _ORDERED_IDS:
+        return f"{prefix}-{time.time_ns():016X}{uuid.uuid4().hex[:4].upper()}"
     return f"{prefix}-{uuid.uuid4().hex[:10].upper()}"
 
 
@@ -123,15 +135,91 @@ def expire_due(t, now: str) -> dict:
     return out
 
 
+def escalate_overdue(t, now: str) -> int:
+    """Open tickets whose promised time has passed: escalate once (audit + CloudWatch event, an FYI flag for the
+    facility's coordinators and shift manager, and a driver event that shows the coordinator desk number).
+    The ticket's priority is left unchanged."""
+    rows = t.all("""SELECT k.* FROM escalation_tickets k WHERE k.status IN ('OPEN','TAKEN','CALLBACK') AND k.sla_due <= :now
+                    AND NOT EXISTS (SELECT 1 FROM ticket_overdue o WHERE o.ticket_id = k.ticket_id)""", {"now": now})
+    for k in rows:
+        t.run("""INSERT INTO ticket_overdue (ticket_id, sla_due, escalated_at, escalated_to)
+                 VALUES (:t, :sla, :now, 'coordinators+shift_manager')""", {"t": k["ticket_id"], "sla": k["sla_due"], "now": now})
+        detail = {"ticket_id": k["ticket_id"], "reason_code": k["reason_code"], "priority": k["priority"],
+                  "sla_due": k["sla_due"], "owner": k["owner"]}
+        if k["facility_id"] and k["shipment_id"]:
+            t.run("""INSERT INTO fyi_flags (flag_id, facility_id, shipment_id, reason, detail, created_at)
+                     VALUES (:id, :f, :s, 'TICKET_OVERDUE', :d, :now)""",
+                  {"id": new_id("FYI"), "f": k["facility_id"], "s": k["shipment_id"], "d": json.dumps(detail), "now": now})
+        audit(t, "system", "system", "ticket_overdue_escalated", k["ticket_id"], after=detail,
+              reason="promised time passed with the ticket still open", now=now)
+        if k["shipment_id"]:
+            push_event(t, session_for(t, k["shipment_id"]), "CALLBACK_OVERDUE",
+                       {"ticket_id": k["ticket_id"], "desk": coordinator_desk()}, now)
+    return len(rows)
+
+
 def sweep(db: DB, now: str) -> dict:
+    """Scheduler job (every minute): expire holds and approvals, escalate overdue tickets, and (on the real clock)
+    keep the slot calendar filled for the coming days."""
+    from capacity import calendar
+    from common.clock import is_real
+
     with db.tx() as t:
-        return expire_due(t, now)
+        out = expire_due(t, now)
+        out["overdue_escalated"] = escalate_overdue(t, now)
+        row = t.one("SELECT mode FROM scenario_clock WHERE id = 1")
+        if is_real(row["mode"] if row else None):
+            out["slots_created"] = calendar.ensure_slots(t, now)
+        return out
+
+
+# --------------------------------------------------------------------------------------------- priority hold window
+# When two trucks want the same slot, the higher-priority load gets it, without wasting dock time:
+# for `priority_hold_window_s` after a higher-priority truck is shown a slot, lower-priority trucks are not offered
+# that slot and cannot hold it. The protection ends early once that truck holds or books anything, and it lapses
+# by itself after the window, so an unused slot opens to everyone again. Equal priority: the first tap wins.
+# The unique claim index is still what makes a double booking impossible; this only decides who may try first.
+PRIORITY_RANK = {"CRITICAL": 4, "HIGH": 3, "NORMAL": 2, "LOW": 1}
+
+
+def _rank(code: str | None) -> int:
+    return PRIORITY_RANK.get((code or "NORMAL").upper(), 2)
+
+
+def protected_slots(t, shipment_id: str, now: str) -> dict[str, dict]:
+    """slot_id -> the higher-priority truck it is held open for (empty when nothing outranks this shipment)."""
+    me = t.one("SELECT priority_code, destination_facility_id FROM shipments WHERE shipment_id = :s", {"s": shipment_id})
+    if not me:
+        return {}
+    fac = repo.facility(t, me["destination_facility_id"])
+    window = int(fac.get("priority_hold_window_s") or 60)
+    rows = t.all("""SELECT o.slot_ids, o.shipment_id, o.created_at, s.priority_code FROM offers o
+                    JOIN shipments s ON s.shipment_id = o.shipment_id
+                    WHERE o.superseded = 0 AND o.expires_at > :now AND o.created_at >= :since
+                      AND o.shipment_id <> :me AND o.session_key NOT LIKE '%:handoff'
+                      AND s.destination_facility_id = :f
+                      AND NOT EXISTS (SELECT 1 FROM holds h WHERE h.shipment_id = o.shipment_id
+                                      AND h.status IN ('HELD', 'PENDING_APPROVAL', 'CONFIRMED')
+                                      AND h.created_at >= o.created_at)""",
+                 {"now": now, "since": add_minutes(now, -window / 60), "me": shipment_id,
+                  "f": me["destination_facility_id"]})
+    mine = _rank(me["priority_code"])
+    out: dict[str, dict] = {}
+    for r in rows:
+        if _rank(r["priority_code"]) <= mine:
+            continue
+        until = add_minutes(r["created_at"], window / 60)
+        for sid in json.loads(r["slot_ids"]):
+            cur = out.get(sid)
+            if cur is None or _rank(r["priority_code"]) > _rank(cur["priority"]):
+                out[sid] = {"shipment_id": r["shipment_id"], "priority": r["priority_code"], "until": until}
+    return out
 
 
 # --------------------------------------------------------------------------------------------- offers
 def offer(db: DB, shipment_id: str, session_key: str, now: str, latest_finish: str | None = None,
           k: int | None = None, not_before: str | None = None, only_before: str | None = None,
-          horizon_days: int = 0) -> dict:
+          horizon_days: int = 0, only_slot_ids: set[str] | None = None) -> dict:
     """Search, rank and store up to 3 opaque offers for this session; older offers are superseded.
     Returns {offers:[...], tier, signals, context}. No slot is held by an offer."""
     with db.tx() as t:
@@ -145,13 +233,20 @@ def offer(db: DB, shipment_id: str, session_key: str, now: str, latest_finish: s
                 out = [o for o in out if o.start >= not_before]
             if only_before:  # early arrival: only slots earlier than the current booking
                 out = [o for o in out if o.start < only_before]
+            if only_slot_ids is not None:  # revised ETA: only the driver's original slot, if it is free again
+                out = [o for o in out if o.slot_ids and o.slot_ids[0] in only_slot_ids]
             return out
 
+        protected = protected_slots(t, shipment_id, now)
+
+        def _not_protected(opts):  # slots held open for a higher-priority truck are not offered to this one
+            return [o for o in opts if not (set(o.slot_ids) & set(protected))]
+
         options, ctx = feasibility.find_options(t, shipment_id, now, latest_finish, s=s, horizon_days=0)
-        options = _apply_filters(options)
+        options = _not_protected(_apply_filters(options))
         if not options and horizon_days > 0:
             options, ctx = feasibility.find_options(t, shipment_id, now, latest_finish, s=s, horizon_days=horizon_days)
-            options = _apply_filters(options)
+            options = _not_protected(_apply_filters(options))
             ctx["horizon_fallback_used"] = True
         else:
             ctx["horizon_fallback_used"] = False
@@ -207,6 +302,13 @@ def hold(db: DB, offer_id: str, session_key: str, now: str, kind: str = "DRIVER"
                         AND slot_status <> 'OPEN'""", {f"s{i}": s for i, s in enumerate(slot_ids)})
         if bad:
             raise SlotTaken("slot no longer open", slots=[b["slot_id"] for b in bad])
+        prot = protected_slots(t, o["shipment_id"], now)
+        hit = [s for s in slot_ids if s in prot]
+        if hit:
+            p = prot[hit[0]]
+            raise SlotReserved("this slot is held for a higher-priority load for a few minutes",
+                               slots=hit, until=p["until"], audit={"for_shipment": p["shipment_id"],
+                                                                   "for_priority": p["priority"]})
         fac = repo.facility(t, repo.shipment(t, o["shipment_id"])["destination_facility_id"])
         # one live hold per shipment: tapping a different card releases the earlier hold
         for old in t.all("SELECT hold_id FROM holds WHERE shipment_id = :s AND status = 'HELD'", {"s": o["shipment_id"]}):
@@ -229,6 +331,14 @@ def hold(db: DB, offer_id: str, session_key: str, now: str, kind: str = "DRIVER"
         return {"hold_id": hid, "offer_id": offer_id, "dock_id": o["dock_id"], "start": o["start_ts"],
                 "end": o["end_ts"], "expires_at": exp, "needs_approval": bool(o["needs_approval"]),
                 "approval_kind": o["approval_kind"]}
+
+
+def record_priority_protection(db: DB, shipment_id: str, e: SlotReserved, now: str, actor: str = "driver") -> None:
+    """Audit a hold refused by the priority hold window (its own transaction: the refused one rolled back)."""
+    with db.tx() as t:
+        audit(t, actor, "driver", "priority_protected", shipment_id,
+              after={"slots": e.extra.get("slots"), "until": e.extra.get("until"), **(e.extra.get("audit") or {})},
+              reason="slot held open for a higher-priority load", now=now)
 
 
 def release(db: DB, hold_id: str, session_key: str | None, now: str, actor: str = "driver") -> dict:
@@ -498,9 +608,9 @@ def escalate(t, shipment_id: str | None, reason_code: str, handoff: dict, now: s
     """Tier 3: a ticket with a hand-off record (ETA, constraints, options tried, rules hit). One open ticket per
     shipment+reason, so retries do not create duplicates."""
     existing = t.one("SELECT ticket_id FROM escalation_tickets WHERE shipment_id IS :s AND reason_code = :r "
-                     "AND status IN ('OPEN','TAKEN')" if t.kind == "sqlite" else
+                     "AND status IN ('OPEN','TAKEN','CALLBACK')" if t.kind == "sqlite" else
                      "SELECT ticket_id FROM escalation_tickets WHERE shipment_id IS NOT DISTINCT FROM :s AND reason_code = :r "
-                     "AND status IN ('OPEN','TAKEN')", {"s": shipment_id, "r": reason_code})
+                     "AND status IN ('OPEN','TAKEN','CALLBACK')", {"s": shipment_id, "r": reason_code})
     if existing:
         return existing["ticket_id"]
     fac_id, drv = None, driver_id
@@ -513,10 +623,10 @@ def escalate(t, shipment_id: str | None, reason_code: str, handoff: dict, now: s
                 priority = "HIGH"
     if reason_code in ("safety", "regulated_or_emergency_load"):
         priority = "URGENT"
-    if tier < 3:
-        priority = "LOW"  # a driver's "Request a call" below tier 3 is a low-priority callback
+    # A driver's "Request a call" (tier < 3) keeps the load's priority: the coordinator calls back within 15 min for
+    # CRITICAL/HIGH loads and 30 min for the rest (config/facilities.yaml: callback_sla_min).
     tid = new_id("TKT")
-    sla = add_minutes(now, {"URGENT": 5, "HIGH": 15, "NORMAL": 30}.get(priority, 60))
+    sla = add_minutes(now, callback_sla_min(priority))
     t.run("""INSERT INTO escalation_tickets (ticket_id, tier, reason_code, facility_id, shipment_id, driver_id, priority,
              status, handoff, created_at, sla_due) VALUES (:t, :tier, :r, :f, :s, :d, :p, :st, :h, :now, :sla)""",
           {"t": tid, "tier": tier, "st": "OPEN" if tier == 3 else "CALLBACK", "r": reason_code, "f": fac_id, "s": shipment_id, "d": drv, "p": priority,
@@ -525,6 +635,38 @@ def escalate(t, shipment_id: str | None, reason_code: str, handoff: dict, now: s
     push_event(t, session_for(t, shipment_id) if shipment_id else None, "ESCALATED",
                {"ticket_id": tid, "reason": reason_code, "sla_due": sla}, now)
     return tid
+
+
+def callback_sla_min(priority: str) -> int:
+    from common.config import load
+
+    sla = (load("facilities").get("callback") or {}).get("sla_min") or {}
+    return int(sla.get(priority, {"URGENT": 5, "HIGH": 15, "NORMAL": 30}.get(priority, 30)))
+
+
+def coordinator_desk() -> dict:
+    """Who a driver calls when the promised call-back has not come (shown only after the SLA has passed)."""
+    from common.config import load
+
+    return (load("facilities").get("callback") or {}).get("desk") or {}
+
+
+def callback_status(db: DB, driver_id: str, shipment_id: str, now: str) -> dict | None:
+    """The driver's open request for a call, if any: when the coordinator promised to call, and (only once that
+    time has passed with the ticket still open) the coordinator desk's number."""
+    from common.clock import minutes_between
+
+    rows = db.query("""SELECT ticket_id, sla_due, created_at FROM escalation_tickets WHERE shipment_id = :s AND driver_id = :d
+                       AND status IN ('OPEN', 'TAKEN', 'CALLBACK') ORDER BY sla_due LIMIT 1""", {"s": shipment_id, "d": driver_id})
+    if not rows:
+        return None
+    tk = rows[0]
+    overdue = tk["sla_due"] <= now
+    out = {"ticket_id": tk["ticket_id"], "sla_due": tk["sla_due"], "overdue": overdue,
+           "minutes_left": 0 if overdue else max(1, round(minutes_between(now, tk["sla_due"])))}
+    if overdue:
+        out["desk"] = coordinator_desk()
+    return out
 
 
 def open_ticket(db: DB, shipment_id: str | None, reason_code: str, handoff: dict, now: str, **kw) -> str:

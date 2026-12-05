@@ -71,9 +71,28 @@ def _pg_dialect(sql: str) -> str:
     return sql[:i] + tail + sql[i:] if i >= 0 else sql + tail
 
 
-def build(db: DB, reset: bool = False, now: str | None = None) -> dict:
+SNAPSHOT_DAY = "2026-08-04"
+_ISO_DAY = re.compile(r"(?<![\d-])(20\d\d-\d\d-\d\d)(?!\d)")
+
+
+def shift_days(sql: str, days: int) -> str:
+    """Move every calendar date in the snapshot by whole days (times of day stay as they are), so the same operating
+    day can be loaded onto a real date. Order references like ORD-260804-006 are labels and are left alone."""
+    if not days:
+        return sql
+    from datetime import date, timedelta
+
+    return _ISO_DAY.sub(lambda m: (date.fromisoformat(m.group(1)) + timedelta(days=days)).isoformat(), sql)
+
+
+def build(db: DB, reset: bool = False, now: str | None = None, day: str | None = None, clock: str = "pinned") -> dict:
+    """Load the snapshot. `day` (YYYY-MM-DD) moves the whole operating day onto that date; `clock='real'` makes the
+    system follow wall-clock time afterwards (production), instead of the pinned 10:15 snapshot time (tests)."""
+    from datetime import date
+
     st = get_settings()
-    now = now or st.scenario_now
+    shift = (date.fromisoformat(day) - date.fromisoformat(SNAPSHOT_DAY)).days if day else 0
+    now = now or (f"{day}{st.scenario_now[10:]}" if day else st.scenario_now)
     if reset and db.kind == "sqlite":
         path = Path(db.url.split("sqlite:///", 1)[1])
         for suffix in ("", "-wal", "-shm"):
@@ -81,7 +100,7 @@ def build(db: DB, reset: bool = False, now: str | None = None) -> dict:
         path.parent.mkdir(parents=True, exist_ok=True)
     elif reset:
         db.executescript("DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;")
-    seed = (st.data_dir / "setuhaul_schema_and_seed.sql").read_text(encoding="utf-8")
+    seed = shift_days((st.data_dir / "setuhaul_schema_and_seed.sql").read_text(encoding="utf-8"), shift)
     # the snapshot is a .dump (INSERTs interleaved with CREATEs), so load it with FK checks off, then verify
     db.executescript("PRAGMA foreign_keys = OFF;\n" + seed if db.kind == "sqlite" else _pg_dialect(seed))
     if db.kind == "sqlite":
@@ -92,7 +111,8 @@ def build(db: DB, reset: bool = False, now: str | None = None) -> dict:
         db.executescript(mig.read_text(encoding="utf-8"))
     summary: dict = {}
     with db.tx() as t:
-        t.run("INSERT INTO scenario_clock (id, mode, pinned_at, offset_s) VALUES (1, 'pinned', :p, 0)", {"p": now})
+        t.run("INSERT INTO scenario_clock (id, mode, pinned_at, offset_s) VALUES (1, :m, :p, 0)",
+              {"m": "real" if clock == "real" else "pinned", "p": now})
         for f in t.all("SELECT facility_id FROM facilities"):
             t.run("INSERT INTO facility_config (facility_id, lane_dock_id) VALUES (:f, :lane)",
                   {"f": f["facility_id"], "lane": LANE_DOCK if f["facility_id"] == "FAC-JAI-01" else None})
@@ -100,8 +120,16 @@ def build(db: DB, reset: bool = False, now: str | None = None) -> dict:
         summary["claims"] = claim_seed_bookings(t, now)
         summary["trip_codes"] = issue_trip_codes(t, now)
         summary["accounts"] = create_accounts(t)
+        if os.getenv("ADMIN_TOTP_SECRET"):  # keep the admin's authenticator entry across resets (scripts/admin_mfa.py)
+            t.run("INSERT INTO admin_mfa (username, secret, created_at, last_step) VALUES ('admin', :s, :now, 0)",
+                  {"s": os.environ["ADMIN_TOTP_SECRET"].strip().replace(" ", "").upper(), "now": now})
+            summary["admin_mfa"] = "set from ADMIN_TOTP_SECRET"
         summary["alerts"] = len(alerts.run_audit(t, now))
         t.run("INSERT INTO settings_flags (name, value) VALUES ('killswitch', 'off')")
+        if clock == "real":  # slots for the coming days, so bookings keep working after the snapshot day
+            from capacity import calendar
+
+            summary["calendar_slots"] = calendar.ensure_slots(t, now)
     log.info("seed loaded", extra={"summary": summary})
     return summary
 
@@ -205,6 +233,8 @@ def create_accounts(t) -> dict:
     staff = [("neha", "CON001", "Neha Bansal", "coordinator", ["FAC-JAI-01"], demo_phone),
              ("anita", "CON003", "Anita Joshi", "shift_manager", ["FAC-JAI-01"], demo_phone),
              ("rohit", "CON004", "Rohit Arora", "coordinator", ["FAC-GGN-01"], demo_phone),
+             # network operations shift manager: approvals across every facility (incl. the synthetic network)
+             ("netops", None, "Network Operations", "shift_manager", ["*"], demo_phone),
              ("admin", None, "DockSaarthi Admin", "admin", ["*"], demo_phone)]
     for u, cid, name, role, facs, phone in staff:
         t.run("""INSERT INTO staff_accounts (username, contact_id, display_name, role, facility_ids, phone, password_hash)
@@ -231,10 +261,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--reset", action="store_true", default=True)
     ap.add_argument("--now", default=None)
+    ap.add_argument("--date", default=None, help="move the snapshot's operating day onto this date (YYYY-MM-DD)")
+    ap.add_argument("--clock", choices=["pinned", "real"], default="pinned",
+                    help="real = follow wall-clock time after loading (production); pinned = 10:15 snapshot (tests)")
     ap.add_argument("--quiet", action="store_true", help="print only the demo logins")
     a = ap.parse_args()
     db = DB()
-    s = build(db, reset=a.reset, now=a.now)
+    s = build(db, reset=a.reset, now=a.now, day=a.date, clock=a.clock)
     if not a.quiet:
         print(json.dumps(s, indent=2))
     if os.getenv("APP_ENV", "local") == "local":

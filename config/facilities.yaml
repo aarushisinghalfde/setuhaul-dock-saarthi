@@ -8,9 +8,15 @@ defaults:
   driver_hold_s: 180
   system_hold_s: 600
   contention_window_s: 60      # demo; production 300
+  priority_hold_window_s: 60   # a slot shown to a higher-priority truck is kept from lower-priority ones this long
   lane_slot_min: 90
   last_new_start: "21:00"      # RULE005: later starts need approval
   owned_by_setuhaul: 1
+# Driver "Request a call": the coordinator calls back within sla_min (by load priority). If the promised time
+# passes and the ticket is still open, the driver is shown the desk number to call directly.
+callback:
+  sla_min: {URGENT: 5, HIGH: 15, NORMAL: 30}
+  desk: {name: "DockSaarthi coordinator desk", phone: "+91 78890 47450", tel: "+917889047450"}
 # lat/lon: gate coordinates for route ETAs (pilot values at the city's logistics belt; replace with the surveyed
 # gate location before go-live).
 facilities:

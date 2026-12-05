@@ -116,9 +116,10 @@ git clone https://github.com/aarushisinghalfde/setuhaul-dock-saarthi.git
 cd setuhaul-dock-saarthi
 docker compose up --build              # older Docker: docker-compose up --build
 ```
-- Open **http://localhost:3000/driver** and **http://localhost:3000/console**.
+- Open **http://localhost:3000/driver**, **http://localhost:3000/staff** and **http://localhost:3000/admin**.
 - `docker compose logs gateway` prints the demo logins: driver IDs with their booking codes, plus the staff
-  accounts `neha`, `rohit`, `anita` and `admin` (password `change-me-staff`).
+  accounts `neha`, `rohit`, `anita`, `netops` (operations console `/staff`) and `admin` (engineering console `/admin`;
+  also needs an authenticator code: run `python -m scripts.admin_mfa` once). Password `change-me-staff`.
 - Every start reloads the 4 Aug 2026 snapshot. The scenario clock is pinned at 10:15 IST.
 
 ### Option B: Python + Node
@@ -169,6 +170,40 @@ python -m evals.run                # golden sets in 4 languages; --compare compa
 | `config/`, `db/` | 0.6k lines YAML + SQL | Policy (scoring, tiers, confidence, RBAC, models, facilities) and migrations |
 | `docs/` | ~30 documents | Architecture, decisions, requirements, conversation flows (LOOPs), evaluation plan, progress |
 
+## Links
+
+### Live pilot (AWS ap-southeast-2)
+| What | Link |
+|---|---|
+| Driver app | https://xvgvesw11e.execute-api.ap-southeast-2.amazonaws.com/driver |
+| Operations console (coordinators, shift managers) | https://xvgvesw11e.execute-api.ap-southeast-2.amazonaws.com/staff |
+| Engineering console (admin only: password + authenticator code) | https://xvgvesw11e.execute-api.ap-southeast-2.amazonaws.com/admin |
+| Health check (version, clock, mode, last turn) | https://xvgvesw11e.execute-api.ap-southeast-2.amazonaws.com/api/health |
+| Demo logins | `DEMO-LOGINS.md` (local only, git-ignored; ask the team) |
+| Reset to clean real-dated data and run every test/eval | `.\scripts\reset_and_evaluate.ps1` (results in the console: Metrics -> Testing) |
+
+### Traces, logs and operations (sign-in needed)
+| What | Link |
+|---|---|
+| LangSmith traces (project `docksaarthi-pilot`; one run per driver turn, same `request_id` as the logs) | https://smith.langchain.com/o/9d205431-5282-478c-abbf-514429bf431f/a/docksaarthi |
+| CloudWatch ops dashboard `docksaarthi-pilot-ops` | https://ap-southeast-2.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-2#dashboards/dashboard/docksaarthi-pilot-ops |
+| Gateway logs (`/aws/lambda/docksaarthi-pilot-gateway`, JSON, one line per step) | https://ap-southeast-2.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-2#logsV2:log-groups/log-group/$252Faws$252Flambda$252Fdocksaarthi-pilot-gateway |
+| CloudWatch alarms | https://ap-southeast-2.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-2#alarmsV2: |
+| Gateway Lambda | https://ap-southeast-2.console.aws.amazon.com/lambda/home?region=ap-southeast-2#/functions/docksaarthi-pilot-gateway |
+| Agent on AgentCore Runtime | https://ap-southeast-2.console.aws.amazon.com/bedrock-agentcore/home?region=ap-southeast-2 |
+| Gateway images (ECR `docksaarthi-pilot-gateway`) | https://ap-southeast-2.console.aws.amazon.com/ecr/private-registry/repositories?region=ap-southeast-2 |
+| Cognito user pools | https://ap-southeast-2.console.aws.amazon.com/cognito/v2/idp/user-pools?region=ap-southeast-2 |
+| Secrets (SSM Parameter Store, `/docksaarthi/*`) | https://ap-southeast-2.console.aws.amazon.com/systems-manager/parameters?region=ap-southeast-2 |
+| Budget (US$20 alert) | https://us-east-1.console.aws.amazon.com/billing/home#/budgets |
+
+### Code and delivery
+| What | Link |
+|---|---|
+| Repository | https://github.com/aarushisinghalfde/setuhaul-dock-saarthi |
+| CI and releases (every push to `main`: checks, then image to ECR, Lambda roll, smoke test) | https://github.com/aarushisinghalfde/setuhaul-dock-saarthi/actions |
+| Workflows | [.github/workflows/ci.yml](.github/workflows/ci.yml) · [.github/workflows/release.yml](.github/workflows/release.yml) |
+| Infrastructure (Terraform, 10 modules) and deploy/teardown scripts | [infra/README.md](infra/README.md) · [infra/scripts/](infra/scripts/) |
+
 ## Documentation
 | What | Where |
 |---|---|
@@ -176,11 +211,13 @@ python -m evals.run                # golden sets in 4 languages; --compare compa
 | The brief's 13 decisions | [docs/02-decision-register.md](docs/02-decision-register.md) |
 | Problem definition, data audit, requirements | [discovery](docs/discovery/01-discovery-report.md) · [PRD](docs/requirements/PRD.md) · [brief conformance](docs/requirements/brief-conformance.md) |
 | Design detail | [HLD](docs/architecture/HLD.md) · [LLD](docs/architecture/LLD.md) · [ADRs](docs/architecture/ADRs.md) · [API contract](docs/architecture/API-CONTRACT.md) |
-| Conversation flows | [docs/loops/](docs/loops/) |
-| Evaluation plan | [docs/engineering/eval-plan.md](docs/engineering/eval-plan.md) |
-| LangSmith traces (project `docksaarthi`, sign-in needed) | https://smith.langchain.com/o/9d205431-5282-478c-abbf-514429bf431f/a/docksaarthi |
+| Sign-in, roles and permissions | [docs/architecture/08-auth-rbac.md](docs/architecture/08-auth-rbac.md) |
+| Coordinator-assisted booking | [docs/architecture/09-human-assisted-booking.md](docs/architecture/09-human-assisted-booking.md) |
+| Conversation flows (15 LOOPs) | [docs/loops/](docs/loops/) |
+| Implementation plan | [docs/planning/IMPLEMENTATION-PLAN.md](docs/planning/IMPLEMENTATION-PLAN.md) |
+| Evaluation plan and results | [docs/engineering/eval-plan.md](docs/engineering/eval-plan.md) · `results/` (`eval_report.json`, `scenario_run.json`, `replay.json`, `race_*.json`) |
 | Status, evidence, open items | [docs/PROGRESS.md](docs/PROGRESS.md) · [docs/BUILD-REPORT.md](docs/BUILD-REPORT.md) |
-| Cloud deployment | [infra/README.md](infra/README.md) |
+| Client readout | [docs/READOUT.md](docs/READOUT.md) |
 | Manual QA cases and demo script | [docs/QA-TEST-CASES.md](docs/QA-TEST-CASES.md) · [docs/DEMO-SCRIPT.md](docs/DEMO-SCRIPT.md) |
 
 ## Library versions

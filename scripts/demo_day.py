@@ -5,7 +5,7 @@ approvals waiting, tickets, turn traces). Unlike live_check (throwaway DB), this
     python -m scripts.load_seed                                                       # reset to the clean seed later
 
 Jaipur (seen by neha/anita): 6 seed drivers message in 4 languages; most book, one waits for approval, one has no
-feasible slot (ticket). Network (seen by admin): the synthetic 4-facility network + N late trucks; tier-2 cases are
+feasible slot (ticket). Network (seen by netops): the synthetic 4-facility network + N late trucks; tier-2 cases are
 left PENDING so the Approvals tab has work. Rules mode by default (no model cost); --llm uses the real model.
 """
 from __future__ import annotations
@@ -75,7 +75,7 @@ def main() -> int:
         res = drive(db, s["driver_id"], r["shipment_id"], LANG[i % 4].format(t=s["declared_eta_ts"][11:16]), now, not a.llm)
         out[res] += 1
     print("\nOutcomes:", dict(out))
-    print("Open the console: Control room / Approvals / Tickets (neha sees Jaipur; admin sees every facility).")
+    print("Open the console: Control room / Approvals / Tickets (neha sees Jaipur; netops sees every facility; admin uses /admin).")
     return 0
 
 

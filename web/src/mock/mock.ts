@@ -38,8 +38,15 @@ export async function mockFetch(method: string, path: string, body: any, _header
     S.driverIn = true
     return ok({ access_token: 'mock-driver', role: 'driver', driver_id: d.driver_id, trip_id: d.trip_before.trip_id, lang: 'en' })
   }
+  if (p === '/api/auth/admin/login') {
+    if (body.username !== 'admin' || body.password !== 'change-me-staff') return problem(401, 'UNAUTHORIZED', 'Sign-in failed.')
+    S.staffRole = 'admin'
+    return ok({ challenge: 'TOTP', session: 'mock-admin' })
+  }
+  if (p === '/api/auth/admin/verify') return body.code === '246810' ? ok({ access_token: 'mock-admin', role: 'admin' }) : problem(401, 'UNAUTHORIZED', 'Wrong or expired code.')
   if (p === '/api/auth/staff/login') {
-    if (!['neha', 'anita', 'admin', 'rohit'].includes(body.username) || body.password !== 'change-me-staff') return problem(401, 'UNAUTHORIZED', 'Sign-in failed.')
+    if (body.username === 'admin') return problem(403, 'FORBIDDEN', 'Admins sign in at /admin.')
+    if (!['neha', 'anita', 'rohit'].includes(body.username) || body.password !== 'change-me-staff') return problem(401, 'UNAUTHORIZED', 'Sign-in failed.')
     S.staffRole = body.username === 'admin' ? 'admin' : body.username === 'anita' ? 'shift_manager' : 'coordinator'
     return ok({ challenge: 'SMS_MFA', session: 'mock', dev_otp: '654321' })
   }

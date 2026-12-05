@@ -45,13 +45,13 @@ def turn_trace(state: dict):
 
 
 @contextlib.contextmanager
-def step_trace(name: str, enabled: bool):
+def step_trace(name: str, enabled: bool, run_type: str = "chain"):
     if not enabled:
         yield
         return
     from langsmith import trace  # type: ignore[import-not-found]
 
-    with trace(name=name, run_type="chain"):
+    with trace(name=name, run_type=run_type):
         yield
 
 
@@ -91,6 +91,12 @@ def record(state: dict, run=None) -> str | None:
                          VALUES (:t, :k, :at, :s, :b, :r)""",
                       {"t": row["turn_id"], "k": row["session_key"], "at": row["at"], "s": c["score"], "b": c["band"],
                        "r": json.dumps(c["reasons"])})
+            tl = state.get("tool_loop")
+            if tl:
+                t.run("""INSERT INTO turn_tool_loop (turn_id, session_key, at, outcome, rounds, tool_calls)
+                         VALUES (:t, :k, :at, :o, :r, :c)""",
+                      {"t": row["turn_id"], "k": row["session_key"], "at": row["at"], "o": tl["outcome"],
+                       "r": int(tl.get("rounds") or 0), "c": json.dumps(tl.get("tool_calls") or [], default=str)})
         return row["turn_id"]
     except Exception as e:  # noqa: BLE001 - tracing never breaks a turn
         log.warning("turn not recorded", extra={"error": type(e).__name__})
@@ -113,11 +119,14 @@ def emit_metrics(row: dict, state: dict) -> None:
                 "Metrics": [{"Name": "TurnMs", "Unit": "Milliseconds"}, {"Name": "Turns", "Unit": "Count"},
                             {"Name": "Tier3", "Unit": "Count"}, {"Name": "ModelErrors", "Unit": "Count"},
                             {"Name": "CostUSD", "Unit": "None"}, {"Name": "InputTokens", "Unit": "Count"},
-                            {"Name": "OutputTokens", "Unit": "Count"}]}]},
+                            {"Name": "OutputTokens", "Unit": "Count"}, {"Name": "ToolCalls", "Unit": "Count"},
+                            {"Name": "ToolLoopFallbacks", "Unit": "Count"}]}]},
             "Host": host, "Branch": row.get("branch") or "unknown",
             "TurnMs": float(row.get("turn_ms") or 0), "Turns": 1, "Tier3": 1 if (row.get("tier") or 0) >= 3 else 0,
             "ModelErrors": sum(1 for c in calls if not c.get("ok", True)), "CostUSD": float(row.get("cost_usd") or 0),
             "InputTokens": int(row.get("input_tokens") or 0), "OutputTokens": int(row.get("output_tokens") or 0),
+            "ToolCalls": len((state.get("tool_loop") or {}).get("tool_calls") or []),
+            "ToolLoopFallbacks": 1 if (state.get("tool_loop") or {}).get("outcome") not in (None, "answered") else 0,
             "request_id": row.get("request_id"),
         }
         print(json.dumps(doc), flush=True)

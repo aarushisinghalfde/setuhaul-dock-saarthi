@@ -19,7 +19,7 @@
  "escalated_safety": "Please stop somewhere safe first. I've alerted the coordinator, who will call you by {sla}. If anyone is hurt, call 112.",
  "escalated_general": "I've passed this to a coordinator. They will contact you by {sla}.",
  "cancelled": "Trip {order} is cancelled, so I can't book a slot for it. Please contact your dispatch.",
- "callback_ok": "A coordinator will call you back by {sla}. Reference: {ticket}.",
+ "callback_ok": "A coordinator will call you within {mins} minutes (by {sla}). Reference: {ticket}.",
  "policy_checkin": "You can check in up to {n} minutes before your slot. After {grace} minutes late without check-in, the slot may be marked no-show.",
  "no_earlier": "No earlier dock is free right now without moving another truck. Your slot stays Dock {dock}, {start}–{end}.",
  "fallback": "I can help with a delay, your slot time, or dock options. What's happening?",
@@ -42,5 +42,10 @@
  "reason_preferred_dock": "dock suited to your load",
  "reason_reduced_capacity": "dock is working slower today",
  "reason_AFTER_HOURS": "after 21:00, a coordinator must approve",
- "reason_CUSTOMER_COMMITMENT": "later than the customer's time, a coordinator must approve"
+ "reason_CUSTOMER_COMMITMENT": "later than the customer's time, a coordinator must approve",
+ "callback_overdue": "Sorry, the coordinator has not called you yet. Please call the coordinator desk on {phone}. Reference: {ticket}.",
+ "keep_slot": "Thanks for the update. You can still make your booking, Dock {dock}, {start}–{end}, so nothing changes.",
+ "restore_original": "Good news: your original slot, Dock {dock}, {start}–{end}, is free again and works for your new time. Tap Hold, then Confirm to move back. Nothing changes until you do.",
+ "original_taken": "Your earlier {orig} slot is no longer available, so your booking stays Dock {dock}, {start}–{end}.",
+ "slot_reserved": "Sorry, that slot is being kept for a higher-priority load for a few minutes. Here are other slots that fit."
 }

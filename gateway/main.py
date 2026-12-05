@@ -12,7 +12,8 @@ import time
 from collections import defaultdict, deque
 from pathlib import Path
 
-from fastapi import Body, Depends, FastAPI, Header, Request
+from fastapi import Depends, FastAPI, Header, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.staticfiles import StaticFiles
@@ -22,6 +23,7 @@ from common.db import DB
 from common.logs import get_logger, new_request_id, request_id
 from common.settings import get_settings
 from gateway import agent_client, auth, rbac, service
+from gateway import schemas as S
 
 log = get_logger("gateway")
 app = FastAPI(title="DockSaarthi gateway", version="1.0.0", docs_url="/api/docs", openapi_url="/api/openapi.json")
@@ -59,6 +61,16 @@ async def _auth_err(_, e: auth.AuthError):
 @app.exception_handler(rbac.Forbidden)
 async def _forbidden(_, e: rbac.Forbidden):
     return problem(403, "FORBIDDEN_SCOPE", e.detail)
+
+
+@app.exception_handler(RequestValidationError)
+async def _invalid_body(_, e: RequestValidationError):
+    # The Pydantic request model rejected the body before the handler ran. Field names and reasons only: never echo
+    # the submitted values (they can be passwords or OTPs).
+    errs = [{"field": ".".join(str(x) for x in err.get("loc", ()) if x != "body"), "reason": err.get("msg", "invalid")}
+            for err in e.errors()]
+    detail = "; ".join(f"{x['field'] or 'body'}: {x['reason']}" for x in errs[:3]) or "invalid request body"
+    return problem(422, "VALIDATION", detail, errors=errs[:10])
 
 
 def _origin_ok(req: Request) -> bool:
@@ -153,35 +165,45 @@ IK = Header(None, alias="Idempotency-Key")
 def health():
     st = get_settings()
     return {"ok": True, "version": os.environ.get("APP_VERSION", app.version), "region": os.environ.get("AWS_REGION", "local"), "clock_now": service.now_of(db()),
-            "mode": {"auth": st.auth_mode, "llm_fake": st.llm_fake, "agent": agent_client.mode()},
+            "mode": {"auth": st.auth_mode, "llm_fake": st.llm_fake, "agent": agent_client.mode(),
+                     "clock": "real" if service.Clock(db()).is_real() else "pinned"},
             "last_turn": dict(agent_client.LAST)}
 
 
 @app.post("/api/auth/driver/signin")
-def driver_signin(body: dict = Body(...), _: dict = Depends(guard("POST /api/auth/driver/signin"))):
-    return auth.driver_signin(db(), body.get("driver_id", ""), body.get("booking_code", ""), service.now_of(db()))
+def driver_signin(body: S.DriverSignin, _: dict = Depends(guard("POST /api/auth/driver/signin"))):
+    return auth.driver_signin(db(), body.driver_id, body.booking_code, service.now_of(db()))
 
 
 @app.post("/api/auth/driver/start")
-def driver_start(body: dict = Body(...), _: dict = Depends(guard("POST /api/auth/driver/start"))):
-    return auth.driver_start(db(), body.get("driver_id", ""), body.get("booking_code", ""), service.now_of(db()),
-                             body.get("method", "OTP"))
+def driver_start(body: S.DriverStart, _: dict = Depends(guard("POST /api/auth/driver/start"))):
+    return auth.driver_start(db(), body.driver_id, body.booking_code, service.now_of(db()), body.method)
 
 
 @app.post("/api/auth/driver/verify")
-def driver_verify(body: dict = Body(...), _: dict = Depends(guard("POST /api/auth/driver/verify"))):
-    return auth.driver_verify(db(), body.get("session", ""), service.now_of(db()), otp=body.get("otp"),
-                              password=body.get("password"), trip_choice=body.get("shipment_id"))
+def driver_verify(body: S.DriverVerify, _: dict = Depends(guard("POST /api/auth/driver/verify"))):
+    return auth.driver_verify(db(), body.session, service.now_of(db()), otp=body.otp, password=body.password,
+                              trip_choice=body.shipment_id)
 
 
 @app.post("/api/auth/staff/login")
-def staff_login(body: dict = Body(...), _: dict = Depends(guard("POST /api/auth/staff/login"))):
-    return auth.staff_login(db(), body.get("username", ""), body.get("password", ""), service.now_of(db()))
+def staff_login(body: S.StaffLogin, _: dict = Depends(guard("POST /api/auth/staff/login"))):
+    return auth.staff_login(db(), body.username, body.password, service.now_of(db()))
 
 
 @app.post("/api/auth/staff/verify")
-def staff_verify(body: dict = Body(...), _: dict = Depends(guard("POST /api/auth/staff/verify"))):
-    return auth.staff_verify(db(), body.get("session", ""), body.get("otp", ""), service.now_of(db()))
+def staff_verify(body: S.StaffVerify, _: dict = Depends(guard("POST /api/auth/staff/verify"))):
+    return auth.staff_verify(db(), body.session, body.otp, service.now_of(db()))
+
+
+@app.post("/api/auth/admin/login")
+def admin_login(body: S.StaffLogin, _: dict = Depends(guard("POST /api/auth/admin/login"))):
+    return auth.admin_login(db(), body.username, body.password, service.now_of(db()))
+
+
+@app.post("/api/auth/admin/verify")
+def admin_verify(body: S.AdminVerify, _: dict = Depends(guard("POST /api/auth/admin/verify"))):
+    return auth.admin_verify(db(), body.session, body.code, service.now_of(db()))
 
 
 @app.get("/api/me")
@@ -205,13 +227,13 @@ def d_msgs(c: dict = Depends(guard("GET /api/driver/messages"))):
 
 
 @app.post("/api/driver/messages")
-def d_send(body: dict = Body(...), key: str | None = IK, c: dict = Depends(guard("POST /api/driver/messages"))):
-    return idempotent(f"msg:{c['sub']}", key, lambda: service.send_message(db(), c, body.get("text", "")))
+def d_send(body: S.DriverMessage, key: str | None = IK, c: dict = Depends(guard("POST /api/driver/messages"))):
+    return idempotent(f"msg:{c['sub']}", key, lambda: service.send_message(db(), c, body.text))
 
 
 @app.post("/api/driver/location")
-def d_location(body: dict = Body(...), key: str | None = IK, c: dict = Depends(guard("POST /api/driver/location"))):
-    return idempotent(f"loc:{c['sub']}", key, lambda: service.share_location(db(), c, body))
+def d_location(body: S.LocationShare, key: str | None = IK, c: dict = Depends(guard("POST /api/driver/location"))):
+    return idempotent(f"loc:{c['sub']}", key, lambda: service.share_location(db(), c, body.model_dump(exclude_none=True)))
 
 
 @app.get("/api/driver/events")
@@ -235,13 +257,14 @@ def d_release(hold_id: str, key: str | None = IK, c: dict = Depends(guard("POST 
 
 
 @app.post("/api/driver/callback")
-def d_callback(body: dict = Body(default={}), key: str | None = IK, c: dict = Depends(guard("POST /api/driver/callback"))):
-    return idempotent(f"cb:{c['sub']}", key, lambda: service.callback(db(), c, body.get("preferred_window")))
+def d_callback(body: S.CallbackRequest | None = None, key: str | None = IK,
+               c: dict = Depends(guard("POST /api/driver/callback"))):
+    return idempotent(f"cb:{c['sub']}", key, lambda: service.callback(db(), c, (body or S.CallbackRequest()).preferred_window))
 
 
 @app.post("/api/driver/feedback")
-def d_feedback(body: dict = Body(...), key: str | None = IK, c: dict = Depends(guard("POST /api/driver/feedback"))):
-    return idempotent(f"fb:{c['sub']}", key, lambda: service.feedback(db(), c, body.get("solved"), body.get("reason")))
+def d_feedback(body: S.Feedback, key: str | None = IK, c: dict = Depends(guard("POST /api/driver/feedback"))):
+    return idempotent(f"fb:{c['sub']}", key, lambda: service.feedback(db(), c, body.solved, body.reason))
 
 
 # ------------------------------------------------------------------------------------------- console
@@ -261,10 +284,10 @@ def c_approvals(c: dict = Depends(guard("GET /api/console/approvals"))):
 
 
 @app.post("/api/console/approvals/{approval_id}/decide")
-def c_decide(approval_id: str, body: dict = Body(...), key: str | None = IK,
+def c_decide(approval_id: str, body: S.ApprovalDecision, key: str | None = IK,
              c: dict = Depends(guard("POST /api/console/approvals/{approval_id}/decide"))):
     return idempotent(f"decide:{approval_id}", key,
-                      lambda: service.decide(db(), c, approval_id, body.get("decision"), body.get("reason", "")))
+                      lambda: service.decide(db(), c, approval_id, body.decision, body.reason))
 
 
 @app.get("/api/console/fyi")
@@ -319,29 +342,29 @@ def c_handback(ticket_id: str, key: str | None = IK,
 
 
 @app.post("/api/console/tickets/{ticket_id}/decision")
-def c_ticket_decision(ticket_id: str, body: dict = Body(...), key: str | None = IK,
+def c_ticket_decision(ticket_id: str, body: S.TicketDecision, key: str | None = IK,
                       c: dict = Depends(guard("POST /api/console/tickets/{ticket_id}/decision"))):
-    return idempotent(f"ticket_decision:{ticket_id}:{body.get('decision')}", key,
-                      lambda: service.ticket_decision(db(), c, ticket_id, body.get("decision", ""), body.get("reason")))
+    return idempotent(f"ticket_decision:{ticket_id}:{body.decision}", key,
+                      lambda: service.ticket_decision(db(), c, ticket_id, body.decision, body.reason))
 
 
 @app.post("/api/console/shipments/{shipment_id}/cancel")
-def c_cancel_shipment(shipment_id: str, body: dict = Body(...), key: str | None = IK,
+def c_cancel_shipment(shipment_id: str, body: S.CancelShipment, key: str | None = IK,
                       c: dict = Depends(guard("POST /api/console/shipments/{shipment_id}/cancel"))):
     return idempotent(f"cancel:{shipment_id}", key,
-                      lambda: service.cancel_shipment(db(), c, shipment_id, body.get("reason")))
+                      lambda: service.cancel_shipment(db(), c, shipment_id, body.reason))
 
 
 @app.post("/api/console/threads/{ticket_id}/messages")
-def c_preview(ticket_id: str, body: dict = Body(...), key: str | None = IK,
+def c_preview(ticket_id: str, body: S.StaffPreview, key: str | None = IK,
               c: dict = Depends(guard("POST /api/console/threads/{ticket_id}/messages"))):
-    return idempotent(f"preview:{key}", key, lambda: service.staff_preview(db(), c, ticket_id, body.get("text_en", "")))
+    return idempotent(f"preview:{key}", key, lambda: service.staff_preview(db(), c, ticket_id, body.text_en))
 
 
 @app.post("/api/console/threads/{ticket_id}/send")
-def c_send(ticket_id: str, body: dict = Body(...), key: str | None = IK,
+def c_send(ticket_id: str, body: S.StaffSend, key: str | None = IK,
            c: dict = Depends(guard("POST /api/console/threads/{ticket_id}/send"))):
-    return idempotent(f"send:{body.get('preview_id')}", key, lambda: service.staff_send(db(), c, ticket_id, body.get("preview_id")))
+    return idempotent(f"send:{body.preview_id}", key, lambda: service.staff_send(db(), c, ticket_id, body.preview_id))
 
 
 @app.post("/api/console/assist/{ticket_id}/extract")
@@ -350,40 +373,40 @@ def c_extract(ticket_id: str, key: str | None = IK, c: dict = Depends(guard("POS
 
 
 @app.post("/api/console/assist/{ticket_id}/recommend")
-def c_recommend(ticket_id: str, body: dict = Body(...), key: str | None = IK,
+def c_recommend(ticket_id: str, body: S.AssistForm, key: str | None = IK,
                 c: dict = Depends(guard("POST /api/console/assist/{ticket_id}/recommend"))):
-    return idempotent(f"recommend:{key}", key, lambda: service.assist_recommend(db(), c, ticket_id, body))
+    return idempotent(f"recommend:{key}", key, lambda: service.assist_recommend(db(), c, ticket_id, body.model_dump()))
 
 
 @app.post("/api/console/assist/{ticket_id}/explain")
-def c_explain(ticket_id: str, body: dict = Body(...), key: str | None = IK,
+def c_explain(ticket_id: str, body: S.AssistExplain, key: str | None = IK,
               c: dict = Depends(guard("POST /api/console/assist/{ticket_id}/explain"))):
-    return service.assist_explain(db(), c, ticket_id, body.get("offer_ids", []))
+    return service.assist_explain(db(), c, ticket_id, body.offer_ids)
 
 
 @app.post("/api/console/assist/{ticket_id}/book")
-def c_book(ticket_id: str, body: dict = Body(...), key: str | None = IK,
+def c_book(ticket_id: str, body: S.AssistBook, key: str | None = IK,
            c: dict = Depends(guard("POST /api/console/assist/{ticket_id}/book"))):
     return idempotent(f"assist:{ticket_id}", key,
-                      lambda: service.assist_book(db(), c, ticket_id, body.get("offer_id"), body.get("override_reason")))
+                      lambda: service.assist_book(db(), c, ticket_id, body.offer_id, body.override_reason))
 
 
 @app.post("/api/console/eta-override")
-def c_eta(body: dict = Body(...), key: str | None = IK, c: dict = Depends(guard("POST /api/console/eta-override"))):
-    return idempotent(f"eta:{key}", key, lambda: service.eta_override(db(), c, body["shipment_id"], body["eta"],
-                                                                      body.get("source", "OPS_OVERRIDE"), body.get("reason", "")))
+def c_eta(body: S.EtaOverride, key: str | None = IK, c: dict = Depends(guard("POST /api/console/eta-override"))):
+    return idempotent(f"eta:{key}", key, lambda: service.eta_override(db(), c, body.shipment_id, body.eta, body.source,
+                                                                      body.reason))
 
 
 @app.post("/api/console/swaps")
-def c_swap(body: dict = Body(...), key: str | None = IK, c: dict = Depends(guard("POST /api/console/swaps"))):
-    return idempotent(f"swap:{key}", key, lambda: service.propose_swap(db(), c, body["shipment_a"], body["shipment_b"],
-                                                                     body.get("why", "")))
+def c_swap(body: S.Swap, key: str | None = IK, c: dict = Depends(guard("POST /api/console/swaps"))):
+    return idempotent(f"swap:{key}", key, lambda: service.propose_swap(db(), c, body.shipment_a, body.shipment_b,
+                                                                     body.why))
 
 
 @app.post("/api/console/dock-events")
-def c_dock_event(body: dict = Body(...), key: str | None = IK, c: dict = Depends(guard("POST /api/console/dock-events"))):
-    return idempotent(f"dockevt:{key}", key, lambda: service.dock_event(db(), c, body["dock_id"], body["event_type"],
-                                                                        body["start"], body.get("end"), body.get("reason", "")))
+def c_dock_event(body: S.DockEvent, key: str | None = IK, c: dict = Depends(guard("POST /api/console/dock-events"))):
+    return idempotent(f"dockevt:{key}", key, lambda: service.dock_event(db(), c, body.dock_id, body.event_type,
+                                                                        body.start, body.end, body.reason))
 
 
 @app.get("/api/console/alerts")
@@ -428,8 +451,8 @@ def c_notifications(c: dict = Depends(guard("GET /api/console/notifications"))):
 
 
 @app.post("/api/admin/killswitch")
-def a_kill(body: dict = Body(...), key: str | None = IK, c: dict = Depends(guard("POST /api/admin/killswitch"))):
-    return idempotent(f"kill:{key}", key, lambda: service.killswitch(db(), c, bool(body.get("on"))))
+def a_kill(body: S.Killswitch, key: str | None = IK, c: dict = Depends(guard("POST /api/admin/killswitch"))):
+    return idempotent(f"kill:{key}", key, lambda: service.killswitch(db(), c, body.on))
 
 
 @app.get("/api/admin/flags")
@@ -438,16 +461,16 @@ def a_flags(c: dict = Depends(guard("GET /api/admin/flags"))):
 
 
 @app.post("/api/admin/flags")
-def a_set_flag(body: dict = Body(...), c: dict = Depends(guard("POST /api/admin/flags"))):
-    return service.set_flag(db(), c, str(body.get("name", "")), str(body.get("value", "")))
+def a_set_flag(body: S.SetFlag, c: dict = Depends(guard("POST /api/admin/flags"))):
+    return service.set_flag(db(), c, body.name, body.value)
 
 
 @app.post("/api/admin/test-runs")
-def a_test_create(body: dict = Body(...), c: dict = Depends(guard("POST /api/admin/test-runs"))):
+def a_test_create(body: S.TestRunCreate, c: dict = Depends(guard("POST /api/admin/test-runs"))):
     from gateway import testruns
 
     try:
-        return testruns.create(db(), c, str(body.get("file_name") or "upload.csv"), str(body.get("csv") or ""))
+        return testruns.create(db(), c, body.file_name or "upload.csv", body.csv)
     except testruns.BadFile as e:
         return problem(422, "BAD_FILE", str(e))
 
@@ -522,7 +545,7 @@ async def _web_or_404(req: Request, exc: StarletteHTTPException):
 
 
 def _lambda_event(event, context):
-    """EventBridge Scheduler payloads ({"job": "warm"|"sweep"|"tick"}) arrive without HTTP."""
+    """EventBridge Scheduler payloads ({"job": "warm"|"sweep"|"tick"|"judge"}) arrive without HTTP."""
     job = (event or {}).get("job")
     if job == "warm":
         from agent.warm import warm_up
@@ -532,6 +555,10 @@ def _lambda_event(event, context):
         return engine.sweep(db(), service.now_of(db()))
     if job == "tick":
         return service.contention_tick(db())
+    if job == "judge":  # online evals: the LLM judge scores a sample of live turns
+        from evals import online
+
+        return online.run(db())
     if job == "test_run":
         from gateway import testruns
 

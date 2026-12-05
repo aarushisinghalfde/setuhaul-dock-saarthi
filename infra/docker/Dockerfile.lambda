@@ -14,6 +14,8 @@ COPY gateway ${LAMBDA_TASK_ROOT}/gateway
 COPY generator ${LAMBDA_TASK_ROOT}/generator
 COPY models ${LAMBDA_TASK_ROOT}/models
 COPY scripts ${LAMBDA_TASK_ROOT}/scripts
+# Rubric + judge code for the online evals job (evals/online.py)
+COPY evals ${LAMBDA_TASK_ROOT}/evals
 COPY data/setuhaul ${LAMBDA_TASK_ROOT}/data/setuhaul
 # Built React app (npm run build in web/ first; the Release workflow does it). Served by the gateway while CloudFront is off.
 COPY web/dist ${LAMBDA_TASK_ROOT}/web_dist

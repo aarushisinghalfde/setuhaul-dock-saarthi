@@ -12,9 +12,10 @@ from agent import context as convctx
 from agent import guards, i18n, langid, models, pii
 from agent.understand import Understanding, llm_understand, rule_understand
 from capacity import engine, repo, tiers
-from common.clock import add_minutes
+from common.clock import add_minutes, minutes_between
 from common.config import load
 from common.logs import get_logger
+from common.settings import get_settings
 
 log = get_logger("agent")
 
@@ -93,8 +94,15 @@ def understand(st: dict) -> dict:
             ctx = {"now": st["now"][11:16], "current_slot": _slot_text(st["shipment"]),
                    "facility": st["facility"]["facility_name"]}
             facts = convctx.facts_text(st["state"], st["shipment"], st["conv"]["stage"], st["conv"]["mode"])
-            u = llm_understand(st["text_masked"], ctx, facts=facts, conversation=convctx.transcript(st["history"]))
+            history, dropped = convctx.history_messages(st["history"])
+            u = llm_understand(st["text_masked"], ctx, facts=facts, history=history, dropped=dropped)
             source = "llm"
+            floor = float(load("confidence").get("intent_floor", 0.6))
+            if u.intent not in ("UNKNOWN", "REQUEST_HUMAN") and u.intent_confidence < floor and not u.safety_flag:
+                # the model is not sure what the driver wants: ask (clarify; after two tries a person takes over)
+                st["signals"].add("low_intent_confidence")
+                st["low_intent"] = {"intent": u.intent, "confidence": u.intent_confidence, "reasoning": u.reasoning}
+                u.intent = "UNKNOWN"
         except Exception as e:  # noqa: BLE001 - model down or fake mode: deterministic parser
             log.info("understand fallback", extra={"reason": type(e).__name__})
             st["understand_error"] = f"{type(e).__name__}: {e}"[:200]
@@ -137,7 +145,35 @@ def _slot_text(s: dict) -> str:
 
 
 # ------------------------------------------------------------------------------------------- route (code)
+QUESTION_INTENTS = ("CHECK_STATUS", "POLICY_QUESTION", "ASK_SLOT_OPTIONS", "UNKNOWN")
+
+
 def route(st: dict) -> str:
+    """Code decides the branch. Driver QUESTIONS that needed the model to understand them go to the read-only
+    agentic loop ("agent"), with the deterministic branch kept as the fallback."""
+    branch = _route_base(st)
+    if _use_tool_loop(st, branch):
+        st["fallback_branch"] = branch
+        return "agent"
+    return branch
+
+
+def _use_tool_loop(st: dict, branch: str) -> bool:
+    from agent import agentic
+
+    u = st.get("u")
+    if not (u and agentic.enabled() and st.get("understand_source") == "llm") or get_settings().llm_fake:
+        return False
+    if st.get("injection") or st.get("killswitch") or st.get("duplicate") or st.get("contradictory") or st.get("low_intent"):
+        return False
+    if st["signals"] & {"safety", "penalty_or_compensation", "regulated_or_emergency_load"}:
+        return False
+    if branch == "clarify" and int(st["conv"].get("clarify_count") or 0) >= 2:
+        return False  # the next unclear message goes to a person, not another attempt
+    return u.intent in QUESTION_INTENTS and branch in ("status", "policy", "clarify", "offer")
+
+
+def _route_base(st: dict) -> str:
     u, s = st["u"], st["shipment"]
     if st.get("duplicate"):
         return "duplicate"
@@ -243,6 +279,10 @@ def offer(st: dict) -> dict:
     appt = s["appointment"]
     if u.intent == "EARLY_ARRIVAL" and appt and appt["slot_start_ts"] > now:
         only_before = appt["slot_start_ts"]
+    if u.intent == "REPORT_DELAY" and eta and appt and not u.latest_finish_hhmm and not u.after_hhmm:
+        handled = _revised_eta(st, eta, appt)
+        if handled is not None:
+            return handled
     lf = _hm_to_ts(now, u.latest_finish_hhmm)
     nb = _hm_to_ts(now, u.after_hhmm)
     if u.intent == "ASK_SLOT_OPTIONS" and eta:
@@ -298,6 +338,61 @@ def offer(st: dict) -> dict:
     return _reply(st, key, eta=eta_txt)
 
 
+def _remember_offers(st: dict, res: dict) -> None:
+    st["offers"], st["offer_ctx"] = res["offers"], res["context"]
+    st["state"]["last_offers_full"] = res["offers"]
+    st["state"]["last_offers"] = [{"n": i, "dock": o["dock_code"], "start": o["start"][11:16], "end": o["end"][11:16]}
+                                  for i, o in enumerate(res["offers"], 1)]
+
+
+def _revised_eta(st: dict, eta: str, appt: dict) -> dict | None:
+    """A new arrival time from a driver who already has a booking (often a correction: "I can reach in 20 min now").
+
+    1. If DockSaarthi moved this truck off an earlier slot, and that original slot is free again and works for the
+       new time: offer only that slot (one tap to take it back; typing never books).
+    2. Otherwise, if the current booking still works for the new time: keep it and offer nothing.
+    3. Otherwise return None: the normal search runs, and a coordinator gets a ticket if nothing fits.
+    """
+    db, now, sid = st["db"], st["now"], st["shipment_id"]
+    rows = db.query("""SELECT a.slot_id, s.slot_start_ts, s.slot_end_ts, d.dock_code FROM appointments a
+                       JOIN appointment_slots s ON s.slot_id = a.slot_id JOIN docks d ON d.dock_id = s.dock_id
+                       WHERE a.shipment_id = :s AND a.appointment_id <> :cur
+                         AND a.cancellation_reason = 'Rescheduled via DockSaarthi'
+                       ORDER BY a.booked_at, a.appointment_id LIMIT 1""", {"s": sid, "cur": appt["appointment_id"]})
+    orig = rows[0] if rows and rows[0]["slot_start_ts"] < appt["slot_start_ts"] else None
+    if orig:
+        res = engine.offer(db, sid, st["session_key"], now, k=1, only_slot_ids={orig["slot_id"]})
+        if res["offers"]:
+            o = res["offers"][0]
+            _remember_offers(st, res)
+            st["stage"] = "OFFERED"
+            st["revised_eta"] = "restore_original"
+            return _reply(st, "restore_original", dock=o["dock_code"], start=o["start"][11:16], end=o["end"][11:16])
+    # Does the current booking still work? Unloading starts at max(block start, arrival + gate-to-dock) and must end
+    # inside the booked block (plus any allowed overflow).
+    blk = db.query("""SELECT MIN(c.block_start) AS b, MAX(s.slot_end_ts) AS e FROM slot_claims c
+                      JOIN appointment_slots s ON s.slot_id = c.slot_id
+                      WHERE c.holder_kind = 'APPOINTMENT' AND c.holder_id = :h AND c.active = 1""",
+                   {"h": appt["appointment_id"]})
+    b0 = (blk[0]["b"] if blk else None) or appt["slot_start_ts"]
+    b1 = (blk[0]["e"] if blk else None) or appt["slot_end_ts"]
+    fac = st["facility"]
+    start = max(b0, add_minutes(eta, float(fac.get("gate_to_dock_min") or 10)))
+    unload = float(st["shipment"].get("expected_unload_min") or 0)
+    if add_minutes(start, unload) > add_minutes(b1, float(fac.get("unload_overflow_min") or 0)):
+        return None
+    for h in db.query("SELECT hold_id FROM holds WHERE shipment_id = :s AND status = 'HELD'", {"s": sid}):
+        try:  # a hold from options shown earlier is no longer needed
+            engine.release(db, h["hold_id"], st["session_key"], now)
+        except engine.EngineError:
+            pass
+    st["offers"] = []
+    st["state"]["last_offers_full"], st["state"]["last_offers"] = [], []
+    st["revised_eta"] = "original_taken" if orig else "keep_slot"
+    return _reply(st, st["revised_eta"], dock=appt["dock_code"], start=b0[11:16], end=b1[11:16],
+                  orig=(orig or {}).get("slot_start_ts", "")[11:16])
+
+
 def choose(st: dict) -> dict:
     """The driver typed which option they want ("the second one"). Typing never books: show that card again so they
     can tap Hold. If the options have expired or the number does not exist, offer fresh options instead."""
@@ -342,17 +437,44 @@ def cancelled(st: dict) -> dict:
 def callback(st: dict) -> dict:
     # A driver who already has an open ticket ("jaldi karo", "call me") must get the SAME promise again, never a new
     # ticket with a later SLA. Repeat the earliest open commitment; the console shows the nudge on that ticket.
-    open_t = st["db"].query("""SELECT ticket_id, sla_due FROM escalation_tickets
-                               WHERE shipment_id = :s AND driver_id = :d AND status IN ('OPEN', 'TAKEN')
+    # Once that promised time has passed with the ticket still open, give the driver the coordinator desk's number.
+    open_t = st["db"].query("""SELECT ticket_id, sla_due, created_at FROM escalation_tickets
+                               WHERE shipment_id = :s AND driver_id = :d AND status IN ('OPEN', 'TAKEN', 'CALLBACK')
                                ORDER BY sla_due LIMIT 1""", {"s": st["shipment_id"], "d": st["driver_id"]})
     if open_t:
-        st["ticket_id"] = open_t[0]["ticket_id"]
-        return _reply(st, "callback_ok", sla=open_t[0]["sla_due"][11:16], ticket=open_t[0]["ticket_id"])
+        tk = open_t[0]
+        st["ticket_id"] = tk["ticket_id"]
+        if tk["sla_due"] <= st["now"]:
+            desk = engine.coordinator_desk()
+            return _reply(st, "callback_overdue", phone=desk.get("phone", ""), ticket=tk["ticket_id"])
+        return _reply(st, "callback_ok", sla=tk["sla_due"][11:16], ticket=tk["ticket_id"],
+                      mins=max(1, round(minutes_between(st["now"], tk["sla_due"]))))
     tid = engine.open_ticket(st["db"], st["shipment_id"], "callback_request", _handoff(st), st["now"],
                              driver_id=st["driver_id"], tier=0)
     st["ticket_id"] = tid
     row = st["db"].query("SELECT sla_due FROM escalation_tickets WHERE ticket_id = :t", {"t": tid})[0]
-    return _reply(st, "callback_ok", sla=row["sla_due"][11:16], ticket=tid)
+    return _reply(st, "callback_ok", sla=row["sla_due"][11:16], ticket=tid,
+                  mins=max(1, round(minutes_between(st["now"], row["sla_due"]))))
+
+
+def agent_answer(st: dict) -> dict:
+    """Run the read-only agentic loop; if it does not produce a grounded answer, the deterministic branch answers."""
+    from agent import agentic
+
+    out = agentic.run(st)
+    if out is None:
+        fb = st.get("fallback_branch") or "clarify"
+        st["branch"] = fb
+        return _BRANCHES[fb](st)
+    st["agent_text"] = out["text"]
+    offers = st.get("tool_offers") or []
+    if offers:
+        st["offers"] = offers
+        st["state"]["last_offers_full"] = offers
+        st["state"]["last_offers"] = [{"n": i, "dock": o["dock_code"], "start": o["start"][11:16], "end": o["end"][11:16]}
+                                      for i, o in enumerate(offers, 1)]
+        st["stage"] = "OFFERED"
+    return _reply(st, "agent_answer")
 
 
 def escalate(st: dict) -> dict:
@@ -402,6 +524,18 @@ def respond(st: dict) -> dict:
     """Render the template in the driver's language; optionally let the LLM reword it, keeping it only if every
     time, dock and number is unchanged. Also renders the English version for staff."""
     key, facts, lang = st["reply_key"], st["reply_facts"], st["lang"]
+    if key == "agent_answer":  # the model's grounded answer from read-only tools (agent/agentic.py)
+        st["reply_text"], st["reply_source"] = st["agent_text"], "agent-tools"
+        st["reply_en"] = st["agent_text"]
+        if lang != "en":
+            try:
+                from agent.understand import _prompt
+
+                st["reply_en"] = models.text(_prompt("translate").replace("{target}", "English")
+                                             + f"\n<<<{st['agent_text']}>>>")
+            except Exception:  # noqa: BLE001 - staff still see the driver-language text
+                pass
+        return st
     text = i18n.render(key, lang, **facts)
     st["reply_en"] = i18n.render(key, "en", **facts)
     st["reply_source"] = "template"
@@ -468,7 +602,8 @@ def persist(st: dict) -> dict:
                                                   "ticket_id": st.get("ticket_id")}), "now": now})
         clar = st.get("clarify_count", 0 if st["reply_key"] not in ("ask_eta", "ask_eta_anchor", "fallback")
                       else st["conv"]["clarify_count"])
-        if st["reply_key"] in ("options_intro", "options_ask_only", "options_early", "status", "ack_on_time"):
+        if st["reply_key"] in ("options_intro", "options_ask_only", "options_early", "status", "ack_on_time",
+                               "keep_slot", "restore_original", "original_taken", "agent_answer"):
             clar = 0
         t.run("""UPDATE conversations SET lang = :l, stage = :stage, clarify_count = :c, state_json = :sj,
                  version = version + 1, updated_at = :now WHERE session_key = :k""",
@@ -484,3 +619,7 @@ def check_duplicate(st: dict) -> dict:
         st["duplicate"] = json.loads(row[0]["reply_ref"] or "{}")
         st["signals"].add("duplicate_absorbed")
     return st
+
+
+# deterministic branches the agentic loop falls back to
+_BRANCHES = {"status": status, "policy": policy, "clarify": clarify, "offer": offer}

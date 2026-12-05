@@ -23,10 +23,11 @@ def test_driver_flow_message_hold_confirm_events(db):
 
 
 def test_slot_taken_returns_fresh_offers(db):
-    a = service.send_message(db, DRIVER, "reaching 11:20")["offers"][0]
     other = {"role": "driver", "sub": "driver:DRV012", "driver_id": "DRV012", "shipment_id": "SHP1012"}
-    b = [o for o in service.send_message(db, other, "I can reach 11:10")["offers"]
-         if o["dock_code"] == a["dock_code"] and o["start"] == a["start"]]
+    bs = service.send_message(db, other, "I can reach 11:10")["offers"]          # NORMAL truck shown first
+    a = [o for o in service.send_message(db, DRIVER, "reaching 11:20")["offers"]
+         if any(o["dock_code"] == x["dock_code"] and o["start"] == x["start"] for x in bs)][0]
+    b = [o for o in bs if o["dock_code"] == a["dock_code"] and o["start"] == a["start"]]
     service.tap_hold(db, DRIVER, a["offer_id"])
     with pytest.raises(engine.SlotTaken) as e:
         service.tap_hold(db, other, b[0]["offer_id"])

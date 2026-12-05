@@ -3,6 +3,9 @@
 # Bands route the case:  >= auto: book as normal | >= inform: book + FYI flag (T1) |
 #                        >= approve: a coordinator approves the slot (T2) | below: human takes over (T3 ticket)
 bands: {auto: 80, inform: 60, approve: 40}
+# The model's own confidence in the intent it read (0.0-1.0). Below this floor the driver is asked to clarify
+# instead of acting on a guess (two failed clarifications -> a coordinator). Tuned by the sweep in evals/run.py.
+intent_floor: 0.6
 penalties:
   eta_medium: 10                # "around", approximate
   eta_low: 25                   # "maybe", "not sure"

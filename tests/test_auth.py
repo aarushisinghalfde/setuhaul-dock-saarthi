@@ -18,9 +18,10 @@ def test_driver_otp_login(db, now):
     assert c["role"] == "driver" and c["shipment_id"] == "SHP1006"
 
 
-def test_order_reference_also_works_and_code_is_case_insensitive(db, now):
-    auth.driver_start(db, "drv006", "ord-260804-006", now)
+def test_booking_code_is_case_insensitive_and_order_reference_is_refused(db, now):
     auth.driver_start(db, "DRV006", code_for(db, "SHP1006").lower(), now)
+    with pytest.raises(auth.AuthError):
+        auth.driver_start(db, "drv006", "ord-260804-006", now)
 
 
 def test_password_fallback(db, now, monkeypatch):
@@ -53,7 +54,7 @@ def test_in_transit_trip_without_active_booking_cannot_sign_in(db, now):
     with pytest.raises(auth.AuthError) as e:
         auth.driver_start(db, "DRV012", code_for(db, "SHP1012"), now)
     assert e.value.status == 403
-    assert "no active dock booking" in e.value.detail
+    assert "no open dock booking and no coordinator action pending" in e.value.detail
     with pytest.raises(auth.AuthError):
         auth.driver_signin(db, "DRV012", code_for(db, "SHP1012"), now)
 
@@ -164,3 +165,83 @@ def test_cognito_triggers_accept_only_a_fresh_unused_nonce(db, monkeypatch):
     out = ct.pre_token_generation({"userName": "DRV006", "request": {}, "response": {}}, None)
     claims = out["response"]["claimsAndScopeOverrideDetails"]["accessTokenGeneration"]["claimsToAddOrOverride"]
     assert claims == {"custom:driver_id": "DRV006"}
+
+
+def test_driver_signs_in_with_driver_id_and_booking_code_only(db, now):
+    code = db.query("SELECT code FROM trip_codes WHERE shipment_id = 'SHP1013'")[0]["code"]
+    assert auth.driver_signin(db, "drv013", code.lower(), now)["trip_id"] == "SHP1013"
+    appt = db.query("SELECT appointment_id FROM appointments WHERE shipment_id = 'SHP1013' AND is_current = 1")[0]
+    for guessable in ("ORD-260804-013", appt["appointment_id"]):        # order ID / dock booking ID: refused
+        with pytest.raises(auth.AuthError):
+            auth.driver_signin(db, "DRV013", guessable, now)
+    with pytest.raises(auth.AuthError):
+        auth.driver_signin(db, "DRV006", code, now)                          # someone else's booking code
+
+
+def test_password_step_sends_no_passcode(db, now):
+    st = auth.driver_start(db, "DRV013", "", now, method="PASSWORD")
+    assert st["challenge"] == "PASSWORD" and "dev_otp" not in st
+
+
+# --- 5 Dec: separate sign-ins: /staff for operations, /admin (password + authenticator) for engineering -----------
+def _enroll_admin(db):
+    from scripts.admin_mfa import enroll
+
+    return enroll(db, "admin", None, "2026-08-04T10:00:00+05:30")
+
+
+def test_admin_cannot_use_the_staff_sign_in(db, now):
+    with pytest.raises(auth.AuthError) as e:
+        auth.staff_login(db, "admin", "change-me-staff", now)
+    assert e.value.status == 403 and "/admin" in e.value.detail
+
+
+def test_admin_needs_password_and_authenticator_code(db, now):
+    from common import totp
+
+    secret = _enroll_admin(db)
+    st = auth.admin_login(db, "admin", "change-me-staff", now)
+    assert st["challenge"] == "TOTP" and "dev_otp" not in st
+    with pytest.raises(auth.AuthError):
+        auth.admin_verify(db, st["session"], "000000", now)                     # stolen password, no code
+    code = totp.code_at(secret, totp.current_step())
+    tok = auth.admin_verify(db, st["session"], code, now)
+    assert tok["role"] == "admin"
+    st2 = auth.admin_login(db, "admin", "change-me-staff", now)
+    with pytest.raises(auth.AuthError):
+        auth.admin_verify(db, st2["session"], code, now)                        # the same code cannot be reused
+
+
+def test_coordinators_cannot_use_the_admin_sign_in(db, now):
+    _enroll_admin(db)
+    for user in ("neha", "anita"):
+        with pytest.raises(auth.AuthError) as e:
+            auth.admin_login(db, user, "change-me-staff", now)
+        assert "Sign-in failed" in e.value.detail                              # same answer as a wrong password
+
+
+def test_admin_without_authenticator_is_refused(db, now):
+    with pytest.raises(auth.AuthError) as e:
+        auth.admin_login(db, "admin", "change-me-staff", now)
+    assert e.value.status == 403
+
+
+def test_driver_with_pending_coordinator_action_can_sign_in_and_loses_access_when_done(db, now):
+    from capacity import engine
+
+    code = code_for(db, "SHP1012")
+    with pytest.raises(auth.AuthError):                                          # no booking, nothing pending
+        auth.driver_signin(db, "DRV012", code, now)
+    tid = engine.open_ticket(db, "SHP1012", "no_feasible_option", {}, now, driver_id="DRV012")
+    assert auth.driver_signin(db, "DRV012", code, now)["trip_id"] == "SHP1012"  # coordinator action pending
+    assert auth.trip_still_active(db, "SHP1012")
+    with db.tx() as t:
+        t.run("UPDATE escalation_tickets SET status = 'RESOLVED' WHERE ticket_id = :t", {"t": tid})
+    assert not auth.trip_still_active(db, "SHP1012")                             # nothing open any more
+
+
+def test_access_ends_when_the_trip_is_completed(db, now):
+    assert auth.trip_still_active(db, "SHP1013")
+    with db.tx() as t:
+        t.run("UPDATE shipments SET current_status = 'COMPLETED' WHERE shipment_id = 'SHP1013'")
+    assert not auth.trip_still_active(db, "SHP1013")

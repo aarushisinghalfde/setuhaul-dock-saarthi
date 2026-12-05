@@ -1,6 +1,8 @@
 # Understand (v1): extract facts from the driver's current message, in the context of the whole conversation
 
-Return the `Understanding` schema only.
+Return the `Understanding` schema only. Fill `reasoning` first (one short sentence: what the driver is saying and
+why that intent), then the intent, then `intent_confidence` (0.0-1.0: how sure you are of the intent; below 0.6
+the driver is asked to clarify, so do not inflate it).
 - intent: REPORT_DELAY (new arrival time or a delay), ASK_SLOT_OPTIONS (asking what is possible, no booking intent stated),
   CHECK_STATUS (asking about the current slot), ON_TIME (no change), EARLY_ARRIVAL (already at the gate / yard),
   POLICY_QUESTION (rules: check-in window, no-show), REQUEST_HUMAN, CONFIRM, UNKNOWN.

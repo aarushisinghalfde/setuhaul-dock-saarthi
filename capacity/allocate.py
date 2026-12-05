@@ -238,9 +238,9 @@ def replay(db, reqs: list[Request], now: str, policies=("fcfs", "greedy", "cpsat
 
 
 def allocate_batch(db, reqs: list[Request], now: str, policy: str = "greedy") -> dict[str, dict | None]:
-    """Live contention tick: decide who gets which block first. Returns shipment -> preferred block
-    (dock_id, start). The gateway puts that block first in each driver's offer list; the driver taps as usual,
-    so the unique claim still decides any remaining race."""
+    """Live contention tick: the planner's view of who should get which block (logged for the console). Live
+    enforcement of priority is the priority hold window in capacity/engine.py (protected_slots): a slot shown to a
+    higher-priority truck is kept from lower-priority ones for a few minutes; the unique claim decides the rest."""
     res = simulate(db, reqs, now, policy)
     return {p.shipment_id: ({"dock_id": p.option.dock_id, "start": p.option.start, "slot_ids": p.option.slot_ids}
                             if p.option else None) for p in res.picks}

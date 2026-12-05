@@ -146,8 +146,12 @@ def test_hold_confirm_replaces_booking(db, now):
 
 
 def test_second_driver_gets_slot_taken(db, now):
-    a = offers_for(db, "SHP1006", now)["offers"][0]
-    b = [o for o in offers_for(db, "SHP1012", now)["offers"] if o["start"] == a["start"] and o["dock_code"] == a["dock_code"]][0]
+    # (the NORMAL truck is shown the slot first: a HIGH truck's cards would keep it from NORMAL ones; see
+    #  tests/test_priority_hold_window.py)
+    b = offers_for(db, "SHP1012", now)["offers"]
+    a = [o for o in offers_for(db, "SHP1006", now)["offers"] if any(o["start"] == x["start"] and o["dock_code"] == x["dock_code"]
+                                                                  for x in b)][0]
+    b = [x for x in b if x["start"] == a["start"] and x["dock_code"] == a["dock_code"]][0]
     engine.hold(db, a["offer_id"], "sess-SHP1006", now)
     with pytest.raises(engine.SlotTaken):
         engine.hold(db, b["offer_id"], "sess-SHP1012", now)

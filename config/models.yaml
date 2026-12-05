@@ -4,6 +4,10 @@ secondary: {provider: openrouter, model: "anthropic/claude-haiku-4.5", timeout_s
 # rewording the template reply is optional polish: short budget, no fallback model
 reword:    {provider: openrouter, model: "google/gemini-2.5-flash", timeout_s: 4, temperature: 0}
 judge:     {provider: openrouter, model: "anthropic/claude-haiku-4.5", timeout_s: 20, temperature: 0}
+# Agentic loop for driver questions (agent/agentic.py): read-only tools, at most max_rounds model calls per turn.
+tool_loop: {enabled: true, max_rounds: 6}
+# Online evals (evals/online.py, scheduler job every 15 min): the judge scores this share of live turns.
+online_judge: {sample_pct: 25, max_per_run: 20}
 turn_cap_s: 25          # API Gateway cuts at 30 s; understand <= 11 s, reword <= 4 s, rest is DB work
 reword_if_under_s: 12   # skip rewording when the turn is already slow
 enable_rewording: false # deterministic-first: keep template replies unless explicitly enabled

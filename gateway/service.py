@@ -42,7 +42,8 @@ def trip(db: DB, c: dict) -> dict:
                      "unload_min": s["expected_unload_min"], "priority": s["priority_code"]},
             "current_slot": {"dock_code": a["dock_code"], "start": a["slot_start_ts"], "end": a["slot_end_ts"],
                              "status": a["appointment_status"]} if a else None,
-            "eta": {"at": s["eta"]["at"], "confidence": s["eta"]["confidence"], "source": s["eta"]["source"]}}
+            "eta": {"at": s["eta"]["at"], "confidence": s["eta"]["confidence"], "source": s["eta"]["source"]},
+            "callback": callback_status(db, c)}
 
 
 def session_key(c: dict) -> str:
@@ -216,12 +217,16 @@ def tap_hold(db: DB, c: dict, offer_id: str) -> dict:
     now = now_of(db)
     try:
         h = engine.hold(db, offer_id, session_key(c), now)
-    except engine.SlotTaken:
+    except engine.SlotTaken as e:
+        reserved = isinstance(e, engine.SlotReserved)
+        if reserved:
+            engine.record_priority_protection(db, c["shipment_id"], e, now)
         fresh = engine.offer(db, c["shipment_id"], session_key(c), now)
         lang = _lang(db, c)
-        raise engine.SlotTaken("another driver took this slot a moment ago",
-                               offers=[_card(o, lang) for o in fresh["offers"]],
-                               text=i18n.render("slot_taken", lang)) from None
+        raise engine.SlotTaken("this slot is held for a higher-priority load" if reserved
+                               else "another driver took this slot a moment ago",
+                               offers=[_card(o, lang) for o in fresh["offers"]], reason="priority" if reserved else "taken",
+                               text=i18n.render("slot_reserved" if reserved else "slot_taken", lang)) from None
     return {"hold": {"hold_id": h["hold_id"], "offer_id": offer_id, "dock_code": _dock_code(db, h["dock_id"]),
                      "start": h["start"], "end": h["end"], "expires_at": h["expires_at"],
                      "needs_approval": h["needs_approval"]},
@@ -248,15 +253,27 @@ def tap_release(db: DB, c: dict, hold_id: str) -> dict:
     return engine.release(db, hold_id, session_key(c), now_of(db))
 
 
+def callback_status(db: DB, c: dict, now: str | None = None) -> dict | None:
+    return engine.callback_status(db, c["driver_id"], c["shipment_id"], now or now_of(db))
+
+
 def callback(db: DB, c: dict, window: str | None = None) -> dict:
-    open_t = db.query("""SELECT ticket_id, sla_due FROM escalation_tickets WHERE shipment_id = :s AND driver_id = :d
-                         AND status IN ('OPEN', 'TAKEN') ORDER BY sla_due LIMIT 1""",
-                      {"s": c["shipment_id"], "d": c["driver_id"]})
-    if open_t:  # one promise per driver: never replace an earlier call-back time with a later one
-        return {"ticket_id": open_t[0]["ticket_id"], "sla_due": open_t[0]["sla_due"], "existing": True}
-    tid = engine.open_ticket(db, c["shipment_id"], "callback_request", {"preferred_window": window}, now_of(db),
-                             driver_id=c["driver_id"], tier=0)
-    return {"ticket_id": tid}
+    now = now_of(db)
+    lang = _lang(db, c)
+    cur = callback_status(db, c, now)
+    if cur is None:  # one promise per driver: never replace an earlier call-back time with a later one
+        engine.open_ticket(db, c["shipment_id"], "callback_request", {"preferred_window": window}, now,
+                           driver_id=c["driver_id"], tier=0)
+        cur = callback_status(db, c, now)
+        existing = False
+    else:
+        existing = True
+    if cur["overdue"]:
+        text = i18n.render("callback_overdue", lang, phone=cur["desk"].get("phone", ""), ticket=cur["ticket_id"])
+    else:
+        text = i18n.render("callback_ok", lang, mins=cur["minutes_left"], sla=cur["sla_due"][11:16],
+                           ticket=cur["ticket_id"])
+    return {**cur, "existing": existing, "text": text}
 
 
 def feedback(db: DB, c: dict, solved: bool, reason: str | None) -> dict:
@@ -399,12 +416,13 @@ def ack_fyi(db: DB, c: dict, flag_id: str) -> dict:
 
 def tickets(db: DB, c: dict) -> list[dict]:
     w, p = _in("facility_id", _facs(db, c, None))
-    rows = db.query(f"""SELECT t.*, cv.lang FROM escalation_tickets t LEFT JOIN conversations cv
-                        ON cv.shipment_id = t.shipment_id AND cv.driver_id = t.driver_id
+    rows = db.query(f"""SELECT t.*, cv.lang, od.escalated_at AS overdue_escalated_at FROM escalation_tickets t
+                        LEFT JOIN conversations cv ON cv.shipment_id = t.shipment_id AND cv.driver_id = t.driver_id
+                        LEFT JOIN ticket_overdue od ON od.ticket_id = t.ticket_id
                         WHERE {w.replace('facility_id', 't.facility_id')} ORDER BY t.status IN ('OPEN','TAKEN','CALLBACK') DESC,
                         CASE t.priority WHEN 'URGENT' THEN 0 WHEN 'HIGH' THEN 1 WHEN 'NORMAL' THEN 2 ELSE 3 END, t.created_at""", p)
     return [{**{k: r[k] for k in ("ticket_id", "tier", "reason_code", "shipment_id", "driver_id", "priority", "status",
-                                  "owner", "created_at", "sla_due")}, "driver_lang": r["lang"] or "en",
+                                  "owner", "created_at", "sla_due", "overdue_escalated_at")}, "driver_lang": r["lang"] or "en",
              "handoff": json.loads(r["handoff"])} for r in rows]
 
 
@@ -846,7 +864,19 @@ def metrics(db: DB, c: dict, detail: bool = False) -> dict:
         {"name": "Tier-3 tickets with hand-off (live)", "target": "100%", "value": live["5_no_slot_escalations_handled"],
          "pass": live["5_no_slot_escalations_handled"]["tickets"] == live["5_no_slot_escalations_handled"]["with_handoff"]},
     ] + [dict(g, name=g["name"] + " (offline run)") for g in gates]
-    base = {"measures": live, "measures_offline": m, "gates": gates, "tiers": tiers_rows, "replay": scen.get("replay"),
+
+    def _online():
+        from evals import online
+
+        return online.summary(db)
+
+    judged = safe("online_judge", _online, {"judged": 0})
+    if judged.get("judged"):
+        gates.insert(4, {"name": "LLM judge: live replies acceptable", "target": "≥ 90%",
+                         "value": f"{judged['labels']['acceptable']}/{judged['judged']}",
+                         "pass": judged["acceptable_share"] >= 0.9})
+    clock = {"mode": "real" if Clock(db).is_real() else "pinned", "now": now_of(db)}
+    base = {"measures": live, "measures_offline": m, "gates": gates, "online_judge": judged, "clock": clock, "tiers": tiers_rows, "replay": scen.get("replay"),
             "section_errors": errors, "links": {"langsmith": (_langsmith_base() or "")[:-2] or None}}
     if not detail:
         # Keep default payload small and quick for live dashboards; detailed sections are lazy-loaded by the UI.
@@ -903,7 +933,8 @@ def ops_breakdown(db: DB) -> dict:
         "people": [{"who": k, "decisions": v} for k, v in sorted(people.items(), key=lambda x: -x[1])],
         "approval_decision_min_median": med([minutes_between(a["requested_at"], a["decided_at"]) for a in ap if a["decided_at"]]),
         "ticket_resolve_min_median": med([minutes_between(t["created_at"], t["resolved_at"]) for t in tk if t["resolved_at"]]),
-        "tickets_past_sla_open": sum(1 for t in tk if t["status"] in ("OPEN", "TAKEN") and t["sla_due"] < now_of(db)),
+        "tickets_past_sla_open": sum(1 for t in tk if t["status"] in ("OPEN", "TAKEN", "CALLBACK") and t["sla_due"] < now_of(db)),
+        "priority_protections": db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'priority_protected'")[0]["n"],
         "escalations_by_reason": by_reason,
         "model_calls": model_rows,
         "slowest_turns": sorted(slow, key=lambda r: -(r["turn_ms"] or 0))[:5],
@@ -1031,6 +1062,8 @@ def run_scenario(db: DB, c: dict, name: str) -> dict:
     if name == "breakdown_d3":
         return engine.apply_dock_event(db, "DOCK-JAI-D3", "BREAKDOWN", now, add_minutes(now, 120), "demo breakdown", now)
     if name == "advance_clock_5m":
+        if Clock(db).is_real():
+            raise engine.EngineError("The clock follows real time in this deployment; it cannot be advanced.")
         Clock(db).advance(300)
         return {"now": now_of(db), "swept": engine.sweep(db, now_of(db))}
     if name == "no_slot_shp1015":
@@ -1054,6 +1087,19 @@ def contention_tick(db: DB) -> dict:
 
 
 # ------------------------------------------------------------------------------------------- conversations + traces
+def _tool_loops(db: DB, turn_ids: list[str]) -> dict[str, dict]:
+    """turn_id -> {outcome, rounds, tool_calls} for turns that used the read-only agentic loop."""
+    if not turn_ids:
+        return {}
+    keys = {f"t{i}": t for i, t in enumerate(turn_ids)}
+    try:
+        rows = db.query(f"SELECT * FROM turn_tool_loop WHERE turn_id IN ({','.join(':' + k for k in keys)})", keys)
+    except Exception:  # noqa: BLE001 - table not migrated yet
+        return {}
+    return {r["turn_id"]: {"outcome": r["outcome"], "rounds": r["rounds"], "tool_calls": json.loads(r["tool_calls"] or "[]")}
+            for r in rows}
+
+
 def _turn_out(r: dict) -> dict:
     out = dict(r)
     for k in ("understood", "pii_found", "signals", "steps", "llm_calls"):
@@ -1125,7 +1171,8 @@ def conversation(db: DB, c: dict, session_key: str) -> dict:
                  for r in db.query("SELECT * FROM turn_confidence WHERE session_key = :k", {"k": session_key})}
     except Exception:  # noqa: BLE001 - table not migrated yet
         confs = {}
-    turns = [{**t, "confidence": confs.get(t["turn_id"])} for t in turns]
+    loops = _tool_loops(db, [t["turn_id"] for t in turns])
+    turns = [{**t, "confidence": confs.get(t["turn_id"]), "tool_loop": loops.get(t["turn_id"])} for t in turns]
     return {"conversation": {k: v for k, v in cv[0].items() if k != "state_json"},
             "state": json.loads(cv[0]["state_json"] or "{}"),
             "messages": [_msg(r, driver_view=False) for r in msgs], "turns": [_turn_out(t) for t in turns]}
@@ -1137,6 +1184,9 @@ def turns(db: DB, c: dict, limit: int = 200) -> dict:
     w, p = _in("facility_id", facs)
     rows = [_turn_out(r) for r in db.query(f"SELECT * FROM agent_turns WHERE {w} ORDER BY at DESC, turn_id DESC "
                                            f"LIMIT {int(limit)}", p)]
+    loops = _tool_loops(db, [r["turn_id"] for r in rows])
+    for r in rows:
+        r["tool_loop"] = loops.get(r["turn_id"])
     ms = sorted(r["turn_ms"] for r in rows if r.get("turn_ms") is not None)
 
     def pct(q):
@@ -1164,7 +1214,22 @@ def _quality(rows: list[dict]) -> dict:
             if not call.get("ok"):
                 k = (call.get("error") or "error").split(":")[0]
                 errors[k] = errors.get(k, 0) + 1
+    loops = [r["tool_loop"] for r in rows if r.get("tool_loop")]
+    per_tool: dict[str, int] = {}
+    tool_errors = 0
+    outcomes: dict[str, int] = {}
+    for lp in loops:
+        outcomes[lp["outcome"]] = outcomes.get(lp["outcome"], 0) + 1
+        for call in lp["tool_calls"]:
+            per_tool[call.get("tool") or "?"] = per_tool.get(call.get("tool") or "?", 0) + 1
+            tool_errors += 0 if call.get("ok") else 1
+    n_calls = sum(per_tool.values())
     return {"languages": count("lang"), "understood_by": count("understand_source"), "branches": count("branch"),
             "tiers": {f"T{k}": v for k, v in count("tier").items()}, "model_errors": errors,
             "injection_flagged": sum(1 for r in rows if r.get("injection")),
-            "pii_masked_turns": sum(1 for r in rows if r.get("pii_found"))}
+            "pii_masked_turns": sum(1 for r in rows if r.get("pii_found")),
+            "tool_loop": {"turns": len(loops), "outcomes": outcomes, "tool_calls": n_calls, "per_tool": per_tool,
+                          "tool_errors": tool_errors,
+                          "tool_calls_per_turn": round(n_calls / len(loops), 2) if loops else None,
+                          "model_rounds_per_turn": round(sum(lp["rounds"] for lp in loops) / len(loops), 2) if loops else None,
+                          "answered_share": round(outcomes.get("answered", 0) / len(loops), 3) if loops else None}}

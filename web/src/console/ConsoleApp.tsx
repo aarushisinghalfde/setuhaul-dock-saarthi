@@ -1,26 +1,31 @@
-// Staff console: password + SMS MFA, then role-scoped tabs. Coordinators see their facility only (server enforces).
+// Operations console (/staff): coordinators and shift managers. Admins sign in at /admin (engineering only).
 import { useEffect, useState } from 'react'
 import { ApiError, get, poll, post, setToken } from '../lib/api'
 import type { Me } from '../lib/types'
 import { Band, ErrorNote, Tabs } from '../ui/kit'
 import ControlRoom from './ControlRoom'
-import Metrics, { Engineering } from './Metrics'
+import Metrics from './Metrics'
 import Tickets from './Tickets'
 import Conversations from './Conversations'
 import { Approvals, Notifications } from './Work'
 
-type Tab = 'control' | 'approvals' | 'tickets' | 'conversations' | 'notifications' | 'metrics' | 'eng'
+type Tab = 'control' | 'approvals' | 'tickets' | 'conversations' | 'notifications' | 'metrics'
 
 export default function ConsoleApp() {
   const [me, setMe] = useState<Me | null>(null)
   if (!me) return <StaffLogin onIn={setMe} />
+  if (me.role === 'admin' || me.role === 'driver') return (
+    <main className="content"><div className="card center-card">
+      <h1>Not available</h1><p>This console is for coordinators and shift managers. Admins use <a href="/admin">/admin</a>.</p>
+      <button onClick={() => { setToken(null); setMe(null) }}>Sign out</button>
+    </div></main>)
   return <Shell me={me} onOut={() => { setToken(null); setMe(null) }} />
 }
 
 function StaffLogin({ onIn }: { onIn: (m: Me) => void }) {
   const [u, setU] = useState('')
   const [p, setP] = useState('')
-  const [step, setStep] = useState<{ session: string; dev?: string } | null>(null)
+  const [step, setStep] = useState<{ session: string } | null>(null)
   const [otp, setOtp] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const login = async () => {
@@ -28,7 +33,7 @@ function StaffLogin({ onIn }: { onIn: (m: Me) => void }) {
     try {
       const r = await post('/api/auth/staff/login', { username: u, password: p })
       if (r.access_token) { setToken(r.access_token); onIn(await get<Me>('/api/me')); return }  // cloud pilot: no SMS step
-      setStep({ session: r.session, dev: r.dev_otp })
+      setStep({ session: r.session })
     }
     catch (e) { setErr((e as ApiError).detail) }
   }
@@ -56,7 +61,6 @@ function StaffLogin({ onIn }: { onIn: (m: Me) => void }) {
             <form onSubmit={e => { e.preventDefault(); verify() }}>
               <label htmlFor="otp">SMS code</label>
               <input id="otp" inputMode="numeric" maxLength={6} value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))} />
-              {step.dev && <p className="small muted">Local demo code: <span className="num">{step.dev}</span></p>}
               <div style={{ marginTop: '1rem' }}><button className="primary" disabled={otp.length !== 6}>Verify</button></div>
             </form>
           )}
@@ -85,7 +89,6 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
     { id: 'notifications', label: 'Notifications', count: (counts.fyi ?? 0) + (counts.alerts ?? 0) },
     { id: 'metrics', label: 'Metrics' },
   ]
-  if (me.role === 'admin') tabs.push({ id: 'eng', label: 'Engineering' })
   return (
     <>
       <header className="band">
@@ -108,7 +111,6 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
         {tab === 'conversations' && <Conversations tier={tierFilter} onClearTier={() => setTierFilter(null)} />}
         {tab === 'notifications' && <Notifications />}
         {tab === 'metrics' && <Metrics />}
-        {tab === 'eng' && me.role === 'admin' && <Engineering />}
       </main>
     </>
   )

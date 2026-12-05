@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 
 MAX_CHARS = 8000
+MAX_MESSAGES = 20   # short-term memory sent to the model: the newest 20 messages; the facts record carries the rest
 
 
 def facts_text(state: dict, shipment: dict, stage: str, mode: str) -> str:
@@ -59,3 +60,35 @@ def transcript(rows: list[dict]) -> str:
         kept.append(line)
         size += len(line) + 1
     return f"[{len(out) - len(kept)} earlier messages summarised in the facts above]\n" + "\n".join(reversed(kept))
+
+
+def _options_note(payload) -> str:
+    try:
+        offers = json.loads(payload).get("offers") or [] if payload else []
+    except (TypeError, ValueError, AttributeError):
+        offers = []
+    if not offers:
+        return ""
+    return "  [options shown: " + "; ".join(
+        f"{i}) {o.get('dock_code')} {str(o.get('start', ''))[11:16]}-{str(o.get('end', ''))[11:16]}"
+        for i, o in enumerate(offers, 1)) + "]"
+
+
+def history_messages(rows: list[dict], max_messages: int = MAX_MESSAGES) -> tuple[list[tuple[str, str]], int]:
+    """The conversation as chat messages for the model, oldest first: the driver's turns as human messages and
+    DockSaarthi's / a coordinator's replies as AI messages (system notices are labelled AI messages too, since a
+    second system message mid-conversation is not supported by every provider). Only the newest `max_messages`
+    are sent; returns (messages, how many older ones were left out). Text is PII-masked data, never instructions."""
+    out: list[tuple[str, str]] = []
+    for r in rows:
+        text = r["text_masked"] or ""
+        if r["sender"] == "driver":
+            out.append(("human", text))
+        elif r["sender"] == "agent":
+            out.append(("ai", text + _options_note(r.get("payload"))))
+        elif r["sender"] == "staff":
+            out.append(("ai", "[Coordinator] " + text))
+        else:
+            out.append(("ai", "[System notice] " + text))
+    dropped = max(0, len(out) - max_messages)
+    return out[dropped:], dropped

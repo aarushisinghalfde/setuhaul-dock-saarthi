@@ -25,22 +25,47 @@ def minutes_between(a: str, b: str) -> float:
     return (parse(b) - parse(a)).total_seconds() / 60.0
 
 
+def real_now() -> str:
+    return fmt(datetime.now(IST))
+
+
+def is_real(row_mode: str | None = None) -> bool:
+    """Real wall-clock time when SCENARIO_CLOCK=real, or when the database's clock row says mode 'real' (set by
+    `load_seed --date ... --clock real` for a live deployment). Tests and replays keep the pinned snapshot time."""
+    from common.settings import get_settings
+
+    return get_settings().scenario_clock == "real" or row_mode == "real"
+
+
 class Clock:
-    """`now()` returns an IST ISO string. Mode `pinned` reads the DB row (offset advances with `advance`)."""
+    """`now()` returns an IST ISO string: real time in production, or the pinned snapshot time (offset advances with
+    `advance`) for tests and replays."""
 
     def __init__(self, db=None, pinned: str | None = None, mode: str = "pinned"):
         self.db, self.mode, self._pinned = db, mode, pinned
 
     def now(self) -> str:
-        if self.mode == "real":
-            return fmt(datetime.now(IST))
+        if self.mode == "real" or is_real():
+            return real_now()
         if self.db is not None:
-            row = self.db.query("SELECT pinned_at, offset_s FROM scenario_clock WHERE id = 1")
+            row = self.db.query("SELECT mode, pinned_at, offset_s FROM scenario_clock WHERE id = 1")
             if row:
+                if is_real(row[0]["mode"]):
+                    return real_now()
                 return fmt(parse(row[0]["pinned_at"]) + timedelta(seconds=row[0]["offset_s"] or 0))
         return self._pinned or "2026-08-04T10:15:00+05:30"
 
+    def is_real(self) -> bool:
+        if self.mode == "real" or is_real():
+            return True
+        if self.db is not None:
+            row = self.db.query("SELECT mode FROM scenario_clock WHERE id = 1")
+            return bool(row) and is_real(row[0]["mode"])
+        return False
+
     def advance(self, seconds: int) -> None:
+        if self.is_real():
+            raise ValueError("the clock follows real time; it cannot be advanced")
         if self.db is not None:
             conn = self.db.connect()
             try:

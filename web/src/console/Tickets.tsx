@@ -21,7 +21,9 @@ export default function Tickets({ shipmentFilter }: { shipmentFilter?: string | 
           { h: 'Priority', c: r => <span className={`chip ${r.priority === 'URGENT' || r.priority === 'HIGH' ? 'bad' : r.priority === 'LOW' ? 't0' : 't2'}`}>{r.priority}</span> },
           { h: 'Reason', c: r => r.reason_code.replace(/_/g, ' ') }, { h: 'Shipment', c: r => r.shipment_id },
           { h: 'Lang', c: r => <LangChip lang={r.driver_lang} /> }, { h: 'Status', c: r => r.status },
-          { h: 'SLA', c: r => hhmm(r.sla_due), num: true }, { h: 'Owner', c: r => r.owner ?? '-' }]} />
+          { h: 'SLA', c: r => r.overdue_escalated_at
+            ? <span className="chip bad" title={'Escalated at ' + hhmm(r.overdue_escalated_at)}>{hhmm(r.sla_due)} · overdue</span>
+            : hhmm(r.sla_due), num: true }, { h: 'Owner', c: r => r.owner ?? '-' }]} />
       </Card>
       <Panel open={!!open} onClose={() => setOpen(null)} title={open ?? ''}>{open && <TicketDetail id={open} />}</Panel>
     </>

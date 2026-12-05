@@ -96,6 +96,7 @@ export default function Metrics() {
         <Tile k="Avg wait after booking (min)" v={ms['6_driver_waiting_min']?.avg ?? '-'} />
         <Tile k="Turn time p95" v={t1.p95_ms != null ? `${(t1.p95_ms / 1000).toFixed(1)} s` : '-'} />
         <Tile k="Cost per conversation" v={ms.cost_usd_per_conversation != null ? `$${ms.cost_usd_per_conversation}` : '-'} />
+        <Tile k={m.clock?.mode === 'real' ? 'Clock (live)' : 'Clock (pinned test time)'} v={m.clock?.now ? m.clock.now.slice(11, 16) : '-'} />
       </StatStrip>
       <div className="grid two">
         <Card title="Targets (live database + offline reference)">
@@ -113,6 +114,12 @@ export default function Metrics() {
             { k: 'Model errors', v: renderPairs(qa.model_errors) },
             { k: 'Injection attempts flagged', v: qa.injection_flagged ?? '-' },
             { k: 'Turns with personal data masked', v: qa.pii_masked_turns ?? '-' },
+            { k: 'Questions answered with tools', v: qa.tool_loop?.turns ? `${qa.tool_loop.outcomes?.answered ?? 0}/${qa.tool_loop.turns} (${Math.round((qa.tool_loop.answered_share ?? 0) * 100)}%)` : '-' },
+            { k: 'Tool calls per tool-loop turn', v: qa.tool_loop?.tool_calls_per_turn ?? '-' },
+            { k: 'Model rounds per tool-loop turn', v: qa.tool_loop?.model_rounds_per_turn ?? '-' },
+            { k: 'Tool usage', v: renderPairs(qa.tool_loop?.per_tool) },
+            { k: 'Tool loop fell back to rules', v: renderPairs(Object.fromEntries(Object.entries(qa.tool_loop?.outcomes ?? {}).filter(([k]) => k !== 'answered')), { nonZeroOnly: true }) },
+            { k: 'Tool calls rejected (bad arguments / errors)', v: qa.tool_loop?.tool_errors ?? '-' },
           ]} cols={[{ h: '', c: (r: any) => r.k }, { h: '', c: (r: any) => r.v }]} />
         </Card>
       </div>
@@ -134,6 +141,7 @@ export default function Metrics() {
             { k: 'Approval decided in (median)', v: m.ops?.approval_decision_min_median != null ? `${m.ops.approval_decision_min_median} min` : '-' },
             { k: 'Ticket resolved in (median)', v: m.ops?.ticket_resolve_min_median != null ? `${m.ops.ticket_resolve_min_median} min` : '-' },
             { k: 'Open tickets past their callback time', v: m.ops?.tickets_past_sla_open ?? 0 },
+            { k: 'Slots kept for a higher-priority load', v: m.ops?.priority_protections ?? 0 },
             { k: 'People in the loop', v: (m.ops?.people ?? []).filter((p: any) => (p.decisions ?? 0) > 0).map((p: any) => `${p.who} ${p.decisions}`).join(' · ') || '-' },
             { k: 'Escalations by reason', v: renderPairs(m.ops?.escalations_by_reason, { nonZeroOnly: true }) },
           ]} cols={[{ h: '', c: (r: any) => r.k }, { h: '', c: (r: any) => r.v }]} />
@@ -149,6 +157,22 @@ export default function Metrics() {
             `${t.session_key.split(':')[0]} ${(t.turn_ms / 1000).toFixed(1)} s (${t.branch})`).join(' · ') || '-'}</p>
         </Card>
       </div>
+      <Card title="LLM judge on live replies (online evals)" right={<span className="small muted">sampled every 15 min</span>}>
+        {!m.online_judge?.judged ? <p className="small muted">No live replies judged yet. The judge scores a sample of real driver turns
+          against the rubric (accuracy, no over-promising, clarity, language).</p> : (<>
+          <StatStrip>
+            <Tile k="Replies judged" v={m.online_judge.judged} />
+            <Tile k="Acceptable" v={`${Math.round(m.online_judge.acceptable_share * 100)}%`} />
+            <Tile k="Avg score (1-10)" v={m.online_judge.avg_score} />
+            <Tile k="Not acceptable" v={m.online_judge.labels?.not_acceptable ?? 0} />
+            <Tile k="Insufficient evidence" v={m.online_judge.labels?.insufficient_evidence ?? 0} />
+          </StatStrip>
+          <PagedTable rows={m.online_judge.worst ?? []} pageSize={5} empty="-"
+            cols={[{ h: 'Lowest scored', c: (r: any) => r.session_key }, { h: 'Score', c: (r: any) => r.score, num: true },
+              { h: 'Label', c: (r: any) => <span className={`chip ${r.label === 'acceptable' ? 'ok' : 'bad'}`}>{r.label.replace('_', ' ')}</span> },
+              { h: 'Judge notes', c: (r: any) => <span className="small">{r.notes}</span> }]} />
+        </>)}
+      </Card>
       {!deep && (
         <Card title="Detailed analytics" right={<span className="small muted">lazy loaded section</span>}>
           <p className="small muted">Load testing history, replay policy and model-evaluation details only when needed.</p>
@@ -246,6 +270,7 @@ function Testing({ t }: { t: any }) {
   const lc = L.live_check?.summary ?? {}
   const cmp = L.model_comparison?.summary?.table ?? []
   const js = L.judge?.summary
+  const gs = L.golden_set?.summary ?? {}
   const latest = ['tests', 'e2e', 'live_feed', 'portal_test', 'golden_set', 'model_comparison', 'judge', 'live_check'].filter(k => L[k]).map(k => L[k])
   const days = [['Normal day', lc.normal_day], ['Stress day', lc.spike]].filter(([, d]) => d)
   const edges = lc.edges ?? []
@@ -283,11 +308,32 @@ function Testing({ t }: { t: any }) {
           {edges.length > 0 && <Table rows={edges}
             cols={[{ h: 'Edge case', c: (e: any) => e.case },
               { h: '', c: (e: any) => <span className={`chip ${e.pass ? 'ok' : 'bad'}`}>{e.pass ? 'pass' : 'fail'}</span> }]} />}
-          {js && <p className="small">AI judge (Claude Haiku grading the replies, 1-10): accuracy <b>{js.avg_accuracy}</b>, no
-            over-promising <b>{js.avg_no_overpromise}</b>, clarity <b>{js.avg_clarity}</b>; {js.pass_all_three_ge_8}/{js.judged} replies
-            score 8+ on all three.</p>}
+          {js && <p className="small">LLM judge on the golden-set replies (1-10): accuracy <b>{js.avg_accuracy}</b>, no
+            over-promising <b>{js.avg_no_overpromise}</b>, clarity <b>{js.avg_clarity}</b>, language <b>{js.avg_language ?? '-'}</b>;
+            {' '}{js.passed ?? js.pass_all_three_ge_8}/{js.judged} acceptable with a weighted score of 8+
+            {js.labels && <> ({Object.entries(js.labels).map(([k, v]) => `${k.replace('_', ' ')} ${v}`).join(' · ')})</>}.</p>}
         </Card>}
       </div>
+      {gs.mistakes && <div className="grid two">
+        <Card title="Golden set: mistakes by type" right={<span className="small muted">accuracy hides the ones that matter</span>}>
+          <Table rows={[
+            { k: 'Safety misses (not handed to a person)', v: gs.mistakes.counts?.safety_miss, bad: true },
+            { k: 'Wrongful approvals (acted where a person must decide)', v: gs.mistakes.counts?.wrongful_approval, bad: true },
+            { k: 'Wrongful denials (no options when there should be)', v: gs.mistakes.counts?.wrongful_denial, bad: true },
+            { k: 'Over-escalations (sent to a person unnecessarily)', v: gs.mistakes.counts?.over_escalation },
+            { k: 'Unneeded questions (asked to clarify)', v: gs.mistakes.counts?.unneeded_question },
+          ]} cols={[{ h: 'Mistake', c: (r: any) => r.k }, { h: 'Cases', c: (r: any) =>
+            <span className={`chip ${r.v ? (r.bad ? 'bad' : 't2') : 'ok'}`}>{r.v ?? 0}</span>, num: true }]} />
+        </Card>
+        {gs.threshold_sweep && <Card title="Confidence cut-off sweep" right={<span className="small muted">
+          recommended {gs.threshold_sweep.recommended_cut ?? '-'} (floor {gs.threshold_sweep.floor})</span>}>
+          <PagedTable rows={gs.threshold_sweep.rows ?? []} pageSize={11}
+            cols={[{ h: 'Send to a person below', c: (r: any) => r.cut, num: true },
+              { h: 'Harmful mistakes', c: (r: any) => r.harmful, num: true },
+              { h: 'Over-escalations', c: (r: any) => r.over_escalation, num: true },
+              { h: 'Unneeded questions', c: (r: any) => r.unneeded_question, num: true }]} />
+        </Card>}
+      </div>}
       <Card title="Run history">
           <PagedTable rows={t.history ?? []} pageSize={8} cols={[{ h: 'When', c: (r: any) => when(r.at) }, { h: 'Run', c: (r: any) => r.kind.replace('_', ' ') },
           { h: 'Variant', c: (r: any) => r.label }, { h: 'Result', c: (r: any) => score(r) },

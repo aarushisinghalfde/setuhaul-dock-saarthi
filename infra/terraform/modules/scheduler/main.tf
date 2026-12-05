@@ -21,6 +21,7 @@ locals {
     warm  = { rate = "rate(5 minutes)", input = { job = "warm" } }
     sweep = { rate = "rate(1 minute)", input = { job = "sweep" } }
     tick  = { rate = "rate(1 minute)", input = { job = "tick" } }
+    judge = { rate = "rate(15 minutes)", input = { job = "judge" } } # online evals: LLM judge on sampled live turns
   }
 }
 

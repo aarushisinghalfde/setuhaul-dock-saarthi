@@ -154,16 +154,28 @@ def _send_sms(phone: str | None, text: str) -> None:
 # ------------------------------------------------------------------------------------------- driver
 def _resolve_trip(t, driver_id: str, booking_code: str) -> dict | None:
     code = (booking_code or "").strip().upper().replace(" ", "")
+    # Only the trip's booking code (random, on the trip sheet / SMS, revoked when the trip ends). Order IDs and dock
+    # booking IDs are not accepted (5 Dec decision): they are sequential and easy to guess.
     row = t.one("""SELECT tc.*, s.current_status, s.destination_facility_id FROM trip_codes tc
                    JOIN shipments s ON s.shipment_id = tc.shipment_id
-                   WHERE (tc.code = :c OR tc.order_reference = :c) AND tc.driver_id = :d""", {"c": code, "d": driver_id})
+                   WHERE tc.code = :c AND tc.driver_id = :d""", {"c": code, "d": driver_id})
     return row
 
 
 def _has_active_booking(t, shipment_id: str) -> bool:
+    """Driver access rule (5 Dec): the trip has an open dock booking, OR a coordinator action is pending on it
+    (an open ticket / call-back, or an approval waiting), so the driver can follow it up. Nothing open -> no access."""
     row = t.one(f"""SELECT 1 x FROM appointments
                     WHERE shipment_id = :s AND is_current = 1
                       AND appointment_status IN {repo.ACTIVE_APPT!r}""", {"s": shipment_id})
+    return bool(row) or _coordinator_pending(t, shipment_id)
+
+
+def _coordinator_pending(t, shipment_id: str) -> bool:
+    row = t.one("""SELECT 1 x FROM escalation_tickets WHERE shipment_id = :s AND status IN ('OPEN', 'TAKEN', 'CALLBACK')
+                   UNION ALL SELECT 1 x FROM approvals WHERE shipment_id = :s AND status = 'PENDING'
+                   UNION ALL SELECT 1 x FROM holds WHERE shipment_id = :s AND status = 'PENDING_APPROVAL'""",
+                {"s": shipment_id})
     return bool(row)
 
 
@@ -172,9 +184,12 @@ def _active_trips(t, driver_id: str) -> list[dict]:
                     FROM trip_codes tc JOIN shipments s ON s.shipment_id = tc.shipment_id
                     JOIN facilities f ON f.facility_id = s.destination_facility_id
                     WHERE tc.driver_id = :d AND tc.revoked_at IS NULL AND s.current_status IN {ACTIVE_TRIP!r}
-                      AND EXISTS (SELECT 1 FROM appointments a
-                                  WHERE a.shipment_id = s.shipment_id AND a.is_current = 1
-                                    AND a.appointment_status IN {repo.ACTIVE_APPT!r})
+                      AND (EXISTS (SELECT 1 FROM appointments a
+                                   WHERE a.shipment_id = s.shipment_id AND a.is_current = 1
+                                     AND a.appointment_status IN {repo.ACTIVE_APPT!r})
+                           OR EXISTS (SELECT 1 FROM escalation_tickets k WHERE k.shipment_id = s.shipment_id
+                                      AND k.status IN ('OPEN', 'TAKEN', 'CALLBACK'))
+                           OR EXISTS (SELECT 1 FROM approvals p WHERE p.shipment_id = s.shipment_id AND p.status = 'PENDING'))
                     ORDER BY tc.shipment_id""", {"d": driver_id})
 
 
@@ -194,7 +209,9 @@ def _fail(db: DB, driver_id: str, now: str):
 
 
 def driver_start(db: DB, driver_id: str, booking_code: str, now: str, method: str = "OTP") -> dict:
-    """Step 1. Returns a challenge session. In local mode the OTP is also returned as `dev_otp` (never in the cloud)."""
+    """Step 1 when the driver has no order or booking ID. method PASSWORD sends nothing; method OTP texts a one-time
+    passcode to the phone on file. Only local test runs (AUTH_MODE=local) return it as `dev_otp`, for automated tests;
+    the cloud never does, and no screen shows it."""
     driver_id = (driver_id or "").strip().upper()
     with db.tx() as t:
         if _locked(t, driver_id, now):
@@ -216,7 +233,7 @@ def driver_start(db: DB, driver_id: str, booking_code: str, now: str, method: st
         has_booking = bool(trip.get("shipment_id")) and _has_active_booking(t, trip["shipment_id"])
     if not has_booking:
         _fail(db, driver_id, now)
-        raise AuthError("This trip has no active dock booking. Please contact your coordinator.", 403)
+        raise AuthError("This trip has no open dock booking and no coordinator action pending. Please contact your dispatch.", 403)
     otp = f"{secrets.randbelow(10**6):06d}"
     session = secrets.token_urlsafe(24)
     with db.tx() as t:
@@ -299,7 +316,7 @@ def driver_signin(db: DB, driver_id: str, booking_code: str, now: str) -> dict:
         has_booking = _has_active_booking(t, trip["shipment_id"])
     if not has_booking:
         _fail(db, driver_id, now)
-        raise AuthError("This trip has no active dock booking. Please contact your coordinator.", 403)
+        raise AuthError("This trip has no open dock booking and no coordinator action pending. Please contact your dispatch.", 403)
     with db.tx() as t:
         t.run("UPDATE driver_accounts SET failed_attempts = 0 WHERE driver_id = :d", {"d": driver_id})
         audit(t, driver_id, "driver", "login", driver_id, after={"shipment_id": trip["shipment_id"],
@@ -317,7 +334,8 @@ def trip_still_active(db: DB, shipment_id: str) -> bool:
 
 
 # ------------------------------------------------------------------------------------------- staff
-def staff_login(db: DB, username: str, password: str, now: str) -> dict:
+def _check_staff_password(db: DB, username: str, password: str, now: str) -> dict:
+    """Password check with lockout, shared by the staff and admin sign-ins. Returns the account."""
     u = (username or "").strip().lower()
     with db.tx() as t:
         lock = t.one("SELECT * FROM staff_lockouts WHERE username = :u", {"u": u})
@@ -335,6 +353,17 @@ def staff_login(db: DB, username: str, password: str, now: str) -> dict:
                       {"x": add_minutes(now, LOCK_MIN), "u": u})
             audit(t, u, "staff", "login_refused", u, now=now)
         raise AuthError("Sign-in failed.")
+    with db.tx() as t:
+        t.run("UPDATE staff_lockouts SET failed_attempts = 0 WHERE username = :u", {"u": u})
+    return acct
+
+
+def staff_login(db: DB, username: str, password: str, now: str) -> dict:
+    """Operations console (/staff): coordinators and shift managers only. Admins have their own sign-in (/admin)."""
+    acct = _check_staff_password(db, username, password, now)
+    u = acct["username"]
+    if acct["role"] == "admin":
+        raise AuthError("Admins sign in at /admin.", 403)
     if acct["role"] not in STAFF_ROLES:
         raise AuthError("Console access is not enabled for this role.", 403)
     otp = f"{secrets.randbelow(10**6):06d}"
@@ -369,9 +398,53 @@ def staff_verify(db: DB, session: str, otp: str, now: str) -> dict:
                 t.run("UPDATE auth_challenges SET attempts = attempts + 1 WHERE session = :s", {"s": session})
         raise AuthError("Wrong or expired code.")
     with db.tx() as t:
-        t.run("UPDATE auth_challenges SET used = 1 WHERE session = :s", {"s": session})
         acct = t.one("SELECT * FROM staff_accounts WHERE username = :u", {"u": ch["subject_id"]})
+        if acct["role"] == "admin":  # an admin challenge can only be completed at /admin with the authenticator code
+            raise AuthError("Wrong or expired code.")
+        t.run("UPDATE auth_challenges SET used = 1 WHERE session = :s", {"s": session})
         audit(t, acct["username"], acct["role"], "login", acct["username"], now=now)
+    return _staff_tokens(db, acct)
+
+
+# ------------------------------------------------------------------------------------------- admin (/admin)
+def admin_login(db: DB, username: str, password: str, now: str) -> dict:
+    """Engineering console (/admin): admin accounts only, password + authenticator code (always; even with a stolen
+    password the second factor is still needed). Non-admins get the same failure as a wrong password."""
+    acct = _check_staff_password(db, username, password, now)
+    if acct["role"] != "admin":
+        with db.tx() as t:
+            audit(t, acct["username"], acct["role"], "admin_login_refused", acct["username"], now=now)
+        raise AuthError("Sign-in failed.")
+    with db.tx() as t:
+        if not t.one("SELECT 1 x FROM admin_mfa WHERE username = :u", {"u": acct["username"]}):
+            raise AuthError("The admin authenticator is not set up yet (python -m scripts.admin_mfa).", 403)
+    session = secrets.token_urlsafe(24)
+    with db.tx() as t:  # no code is sent: the authenticator app makes it
+        t.run("""INSERT INTO auth_challenges (session, subject_kind, subject_id, otp_hash, created_at, expires_at)
+                 VALUES (:s, 'STAFF', :u, :h, :now, :exp)""",
+              {"s": session, "u": acct["username"], "h": _h(session + secrets.token_hex(16)), "now": now,
+               "exp": add_minutes(now, OTP_TTL_MIN)})
+    return {"challenge": "TOTP", "session": session}
+
+
+def admin_verify(db: DB, session: str, code: str, now: str) -> dict:
+    from common import totp
+
+    with db.tx() as t:
+        ch = t.one("SELECT * FROM auth_challenges WHERE session = :s AND subject_kind = 'STAFF'", {"s": session})
+        acct = t.one("SELECT * FROM staff_accounts WHERE username = :u", {"u": ch["subject_id"]}) if ch else None
+        mfa = t.one("SELECT * FROM admin_mfa WHERE username = :u", {"u": ch["subject_id"]}) if ch else None
+    step = totp.verify(mfa["secret"], code, int(mfa["last_step"] or 0)) if mfa else None
+    if not ch or not acct or acct["role"] != "admin" or ch["used"] or ch["expires_at"] <= now or ch["attempts"] >= 3 \
+            or step is None:
+        if ch:
+            with db.tx() as t:
+                t.run("UPDATE auth_challenges SET attempts = attempts + 1 WHERE session = :s", {"s": session})
+        raise AuthError("Wrong or expired code.")
+    with db.tx() as t:
+        t.run("UPDATE auth_challenges SET used = 1 WHERE session = :s", {"s": session})
+        t.run("UPDATE admin_mfa SET last_step = :st WHERE username = :u", {"st": step, "u": acct["username"]})
+        audit(t, acct["username"], "admin", "login", acct["username"], reason="password + authenticator", now=now)
     return _staff_tokens(db, acct)
 
 
@@ -394,5 +467,6 @@ def system_token() -> str:
     return issue_token({"sub": "system:scheduler", "role": "system"}, ttl_s=300)
 
 
-__all__ = ["AuthError", "driver_start", "driver_verify", "driver_signin", "staff_login", "staff_verify", "verify_token",
+__all__ = ["AuthError", "driver_start", "driver_verify", "driver_signin", "staff_login", "staff_verify", "admin_login",
+           "admin_verify", "verify_token",
            "trip_still_active", "issue_token", "system_token", "new_id"]

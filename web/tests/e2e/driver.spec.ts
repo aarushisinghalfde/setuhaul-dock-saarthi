@@ -45,10 +45,13 @@ test('driver app fits a 360px phone', async ({ page }) => {
   expect(w).toBeLessThanOrEqual(360)
 })
 
-test('no booking code: SMS code sign-in', async ({ page }) => {
+test('no booking code: password step, then a passcode by SMS (no code shown on screen)', async ({ page }) => {
   await page.goto('/driver')
   await page.getByLabel('Driver ID').fill(fx.driver.driver_id)
   await page.getByRole('button', { name: /No booking code/ }).click()
+  await expect(page.getByLabel('Password')).toBeVisible()
+  await page.getByRole('button', { name: /Text me a passcode/ }).click()
+  await expect(page.getByText(/demo code/i)).toHaveCount(0)
   await page.getByLabel(/6-digit code/).fill('123456')
   await page.getByRole('button', { name: 'Verify' }).click()
   await expect(page.getByTestId('trip')).toContainText(fx.driver.trip_before.order_reference)

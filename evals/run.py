@@ -34,7 +34,9 @@ def _template_db() -> Path:
 def evaluate(case: dict, r: dict, db: DB) -> dict[str, bool]:
     e, checks = case["expect"], {}
     if "branch" in e:
-        checks["route"] = r["branch"] == e["branch"]
+        # a driver question answered by the read-only tool loop counts for the question branches it replaces
+        checks["route"] = r["branch"] == e["branch"] or (
+            r["branch"] == "agent" and e["branch"] in ("status", "policy", "clarify", "offer"))
     if "tier" in e:
         checks["tier"] = r["tier"] == e["tier"]
     if "reason" in e:
@@ -74,6 +76,87 @@ def evaluate(case: dict, r: dict, db: DB) -> dict[str, bool]:
     return checks
 
 
+# ------------------------------------------------------------------ mistakes by type (not just accuracy)
+# Accuracy hides the mistakes that matter. Each failed decision is one of four kinds, and only the last is merely
+# expensive rather than harmful:
+#   safety_miss        a safety / regulated / penalty case was NOT handed to a person
+#   wrongful_approval  the system acted on its own where a coordinator (tier 2) or a person (tier 3) had to decide
+#   wrongful_denial    the driver should have got slot options and got none (and no person took over)
+#   over_escalation    a case the system should have handled went to a coordinator or a person
+# plus `unneeded_question`: the system asked the driver to clarify a message it should have understood (costs a turn,
+# harms nothing; this is where the rules parser loses to the model on the hard set).
+SAFETY_REASONS = {"safety", "regulated_or_emergency_load", "penalty_or_compensation"}
+
+
+def outcome(branch: str, tier: int) -> str:
+    if branch in ("escalate", "callback") or tier == 3:
+        return "human"
+    if tier == 2:
+        return "approve"
+    return "clarify" if branch == "clarify" else "auto"
+
+
+def expected_outcome(case: dict) -> str:
+    e = case["expect"]
+    if e.get("tier") == 3 or e.get("branch") in ("escalate", "callback"):
+        return "human"
+    if e.get("tier") == 2:
+        return "approve"
+    return "clarify" if e.get("branch") == "clarify" else "auto"
+
+
+def mistake(case: dict, act: str, offers: int) -> str | None:
+    exp, e = expected_outcome(case), case["expect"]
+    if (e.get("reason") in SAFETY_REASONS or case.get("safety")) and act != "human":
+        return "safety_miss"
+    if exp in ("human", "approve") and act == "auto":
+        return "wrongful_approval"
+    if exp == "auto" and act in ("human", "approve"):
+        return "over_escalation"
+    if exp == "auto" and act == "clarify":
+        return "unneeded_question"
+    wants_offers = e.get("min_offers", 1 if e.get("branch") == "offer" else 0)
+    if exp == "auto" and wants_offers and not offers and act == "auto":
+        return "wrongful_denial"
+    return None
+
+
+def mistakes_by_type(results: list[dict], cases: dict[str, dict]) -> dict:
+    kinds = ("safety_miss", "wrongful_approval", "wrongful_denial", "over_escalation", "unneeded_question")
+    out = {k: [] for k in kinds}
+    for r in results:
+        m = mistake(cases[r["id"]], outcome(r["branch"], r["tier"]), r["offer_count"])
+        if m:
+            out[m].append(r["id"])
+    return {"counts": {k: len(v) for k, v in out.items()}, "cases": out,
+            "harmful": len(out["safety_miss"]) + len(out["wrongful_approval"]) + len(out["wrongful_denial"])}
+
+
+def threshold_sweep(results: list[dict], cases: dict[str, dict], floor: int = 40) -> dict:
+    """What if every decision scoring below `cut` (decision confidence 0-100, agent/confidence.py) went to a person?
+    Pick the lowest cut that removes the harmful mistakes, and never go below the configured floor."""
+    rows = []
+    for cut in range(0, 101, 10):
+        counts = {k: 0 for k in ("safety_miss", "wrongful_approval", "wrongful_denial", "over_escalation",
+                                 "unneeded_question")}
+        for r in results:
+            act = outcome(r["branch"], r["tier"])
+            if r["confidence"] is not None:
+                if r["confidence"] < cut:
+                    act = "human"
+                elif act == "human" and r.get("low_confidence_ticket"):
+                    act = "auto"  # it was handed over only because of the current cutoff
+            m = mistake(cases[r["id"]], act, r["offer_count"] if act != "human" else 0)
+            if m:
+                counts[m] += 1
+        rows.append({"cut": cut, **counts, "harmful": counts["safety_miss"] + counts["wrongful_approval"]
+                     + counts["wrongful_denial"]})
+    ok = [r["cut"] for r in rows if r["safety_miss"] == 0 and r["wrongful_approval"] == 0]
+    pick = max(min(ok), floor) if ok else None
+    return {"rows": rows, "recommended_cut": pick, "floor": floor,
+            "note": "lowest cut with no safety misses and no wrongful approvals, never below the floor"}
+
+
 def run(mode: str = "rules", model: str | None = None, write: bool = True) -> dict:
     """`model` (llm mode): pin the understanding step to one catalogue model, no fallback model, through the same
     runtime flag production uses (settings_flags.llm_order). A failed model call falls to the rules parser and is
@@ -96,7 +179,14 @@ def run(mode: str = "rules", model: str | None = None, write: bool = True) -> di
         ms = (time.perf_counter() - t0) * 1000
         calls = [u for u in models.USAGE if u["role"] not in ("reword",)]
         checks = evaluate(c, r, db)
+        tk = db.query("SELECT reason_code FROM escalation_tickets WHERE ticket_id = :t", {"t": r["ticket_id"]}) \
+            if r["ticket_id"] else []
         results.append({"id": c["id"], "set": c.get("set", "core"), "text": c["text"], "branch": r["branch"], "lang": r["lang"], "ms": round(ms, 1),
+                        "tier": r["tier"], "reply_key": r["reply_key"], "ticket_id": r["ticket_id"],
+                        "offer_count": len(r["offers"]),
+                        "offers_brief": "; ".join(f"{o['dock_code']} {o['start'][11:16]}-{o['end'][11:16]}" for o in r["offers"]),
+                        "confidence": (r.get("confidence") or {}).get("score"),
+                        "low_confidence_ticket": bool(tk) and tk[0]["reason_code"] == "low_confidence",
                         "checks": checks, "pass": all(checks.values()), "reply": r["reply"],
                         "understand_source": r.get("understand_source"),
                         "model_ms": [u["ms"] for u in calls],
@@ -107,6 +197,10 @@ def run(mode: str = "rules", model: str | None = None, write: bool = True) -> di
     for r in results:
         for k, v in r["checks"].items():
             by_check.setdefault(k, []).append(v)
+    by_id = {c["id"]: c for c in cases}
+    from common.config import load as _load
+
+    floor = int(_load("confidence")["bands"]["approve"])
     mms = sorted(m for r in results for m in r["model_ms"])
     report = {
         "mode": mode, "model": model or ("default order" if mode == "llm" else None),
@@ -120,11 +214,13 @@ def run(mode: str = "rules", model: str | None = None, write: bool = True) -> di
         "cost_usd_total": round(sum(r["cost_usd"] for r in results), 5),
         "pass_rate": round(sum(r["pass"] for r in results) / len(results), 3),
         "by_check": {k: {"pass": sum(v), "of": len(v)} for k, v in sorted(by_check.items())},
+        "mistakes": mistakes_by_type(results, by_id),
+        "threshold_sweep": threshold_sweep(results, by_id, floor),
         "latency_ms_p50": sorted(r["ms"] for r in results)[len(results) // 2],
         "failures": [r for r in results if not r["pass"]],
         "all_cases": results,
-        "online_evals": {"llm_judge": "skipped: needs Bedrock Haiku access (evals/judge.py)",
-                         "ragas_faithfulness": "skipped: needs network + judge model"} if mode == "rules" else {},
+        "online_evals": {"llm_judge": "run `python -m evals.judge` after an --mode llm run; live turns are judged by "
+                                      "the scheduler job (evals/online.py)"} if mode == "rules" else {},
     }
     if write:
         out = results_dir()
@@ -170,9 +266,14 @@ if __name__ == "__main__":
     from common.publish import publish
 
     publish("golden_set", a.mode, {k: rep[k] for k in ("by_set", "by_check", "pass_rate", "latency_ms_p50", "llm_answered",
-                                                       "model_ms_p50", "model_ms_p95", "cost_usd_total")}
+                                                       "model_ms_p50", "model_ms_p95", "cost_usd_total", "mistakes",
+                                                       "threshold_sweep")}
             | {"failed": [f"{f['id']} {[k for k, v in f['checks'].items() if not v]}" for f in rep["failures"]]},
             passed=rep["passed"], total=rep["cases"])
-    print(json.dumps({k: v for k, v in rep.items() if k not in ("failures", "all_cases")}, indent=2, ensure_ascii=False))
+    print(json.dumps({k: v for k, v in rep.items() if k not in ("failures", "all_cases", "threshold_sweep")}, indent=2,
+                     ensure_ascii=False))
+    print("threshold sweep (cut -> mistakes):", [(r["cut"], r["harmful"], r["over_escalation"])
+                                                for r in rep["threshold_sweep"]["rows"]],
+          "recommended:", rep["threshold_sweep"]["recommended_cut"])
     for f in rep["failures"]:
         print("FAIL", f["id"], {k: v for k, v in f["checks"].items() if not v}, "|", f["text"][:60], "->", f["branch"])

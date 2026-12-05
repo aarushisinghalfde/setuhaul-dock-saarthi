@@ -121,24 +121,54 @@ def main() -> int:
     if not pw:
         check("staff checks", False, "set E2E_STAFF_PASSWORD to run the console checks")
     else:
-        for user, fac_ok, fac_no in (("admin", "FAC-JAI-01", None), ("neha", "FAC-JAI-01", "FAC-GGN-01")):
-            st, d, ms = call(base, "POST", "/api/auth/staff/login", body={"username": user, "password": pw})
-            stok = (d or {}).get("access_token") if isinstance(d, dict) else None
-            if not check(f"{user} signs in", st == 200 and stok, f"{st} {ms:.0f} ms"):
-                continue
-            for path in ("/api/console/overview", f"/api/console/timeline?facility={fac_ok}", "/api/console/approvals",
+        # operations console (/staff): coordinator
+        st, d, ms = call(base, "POST", "/api/auth/staff/login", body={"username": "neha", "password": pw})
+        stok = (d or {}).get("access_token") if isinstance(d, dict) else None
+        if check("neha (coordinator) signs in at /staff", st == 200 and stok, f"{st} {ms:.0f} ms"):
+            for path in ("/api/console/overview", "/api/console/timeline?facility=FAC-JAI-01", "/api/console/approvals",
                          "/api/console/fyi", "/api/console/tickets", "/api/console/alerts", "/api/console/conversations",
-                         "/api/console/turns", "/api/console/notifications") + (("/api/console/metrics", "/api/admin/flags") if user == "admin" else ()):
+                         "/api/console/turns", "/api/console/notifications", "/api/console/metrics"):
                 st, d, ms = call(base, "GET", path, stok)
                 size = len(d) if isinstance(d, (list, dict)) else 0
-                check(f"{user} {path.split('?')[0].replace('/api/', '')}", st == 200, f"{st} {ms:.0f} ms items={size}")
-            if user == "admin":
-                st, d, _ = call(base, "GET", "/api/console/conversations", stok)
-                mine = [c for c in (d or []) if isinstance(c, dict) and str(c.get("session_key", "")).startswith(drivers[0][0])]
-                check("the test driver's conversation is visible to staff", bool(mine), len(mine))
-            if fac_no:
-                st, _, _ = call(base, "GET", f"/api/console/timeline?facility={fac_no}", stok)
-                check(f"{user} cannot read another facility ({fac_no}) -> 403", st == 403, st)
+                check(f"neha {path.split('?')[0].replace('/api/', '')}", st == 200, f"{st} {ms:.0f} ms items={size}")
+            st, d, _ = call(base, "GET", "/api/console/conversations", stok)
+            mine = [c for c in (d or []) if isinstance(c, dict) and str(c.get("session_key", "")).startswith(drivers[0][0])]
+            check("the test driver's conversation is visible to the coordinator", bool(mine), len(mine))
+            st, _, _ = call(base, "GET", "/api/console/timeline?facility=FAC-GGN-01", stok)
+            check("coordinator cannot read another facility (FAC-GGN-01) -> 403", st == 403, st)
+            st, _, _ = call(base, "GET", "/api/admin/flags", stok)
+            check("coordinator token on an admin route -> 403", st == 403, st)
+        # separation: the staff sign-in refuses the admin account; the admin sign-in refuses coordinators
+        st, _, _ = call(base, "POST", "/api/auth/staff/login", body={"username": "admin", "password": pw})
+        check("admin refused at the staff sign-in -> 403", st == 403, st)
+        st, _, _ = call(base, "POST", "/api/auth/admin/login", body={"username": "neha", "password": pw})
+        check("coordinator refused at the admin sign-in -> 401", st == 401, st)
+        # engineering console (/admin): password + authenticator code
+        secret = os.environ.get("ADMIN_TOTP_SECRET")
+        st, d, ms = call(base, "POST", "/api/auth/admin/login", body={"username": "admin", "password": pw})
+        sess = (d or {}).get("session") if isinstance(d, dict) else None
+        check("admin password step asks for the authenticator code", st == 200 and (d or {}).get("challenge") == "TOTP",
+              f"{st} {ms:.0f} ms")
+        if sess:
+            st, _, _ = call(base, "POST", "/api/auth/admin/verify", body={"session": sess, "code": "000000"})
+            check("admin with a wrong authenticator code -> 401", st == 401, st)
+        if not secret:
+            check("admin engineering checks", False, "set ADMIN_TOTP_SECRET to sign in as admin")
+        else:
+            from common import totp
+
+            st, d, _ = call(base, "POST", "/api/auth/admin/login", body={"username": "admin", "password": pw})
+            st, d, ms = call(base, "POST", "/api/auth/admin/verify",
+                             body={"session": (d or {}).get("session", ""), "code": totp.code_at(secret, totp.current_step())})
+            atok = (d or {}).get("access_token") if isinstance(d, dict) else None
+            if check("admin signs in at /admin (password + authenticator)", st == 200 and atok, f"{st} {ms:.0f} ms"):
+                for path in ("/api/console/metrics", "/api/console/turns", "/api/console/conversations", "/api/admin/flags",
+                             "/api/admin/test-runs"):
+                    st, _, ms = call(base, "GET", path, atok)
+                    check(f"admin {path.replace('/api/', '')}", st == 200, f"{st} {ms:.0f} ms")
+                for path in ("/api/console/tickets", "/api/console/approvals", "/api/console/overview"):
+                    st, _, _ = call(base, "GET", path, atok)
+                    check(f"admin token on operations route {path.replace('/api/', '')} -> 403", st == 403, st)
 
     lat = sorted(LAT)
     summary = {"base": base, "checks": len(RESULTS), "passed": sum(r["pass"] for r in RESULTS),

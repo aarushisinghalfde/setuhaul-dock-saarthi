@@ -235,7 +235,11 @@ resource "aws_cloudwatch_dashboard" "ops" {
       { type = "metric", x = 12, y = 6, width = 12, height = 6, properties = {
         title = "Gateway Lambda errors and duration", region = data.aws_region.dash.name, view = "timeSeries", period = 300,
         metrics = [["AWS/Lambda", "Errors", "FunctionName", var.gateway_function_name, { stat = "Sum" }],
-          ["AWS/Lambda", "Duration", "FunctionName", var.gateway_function_name, { stat = "p95", yAxis = "right" }]] } }
+          ["AWS/Lambda", "Duration", "FunctionName", var.gateway_function_name, { stat = "p95", yAxis = "right" }]] } },
+      { type = "metric", x = 0, y = 12, width = 12, height = 6, properties = {
+        title = "Agentic tool loop: tool calls and fallbacks to rules", region = data.aws_region.dash.name, view = "timeSeries", period = 300, stat = "Sum",
+        metrics = [["DockSaarthi", "ToolCalls", "Host", "lambda"], ["DockSaarthi", "ToolCalls", "Host", "agentcore"],
+          ["DockSaarthi", "ToolLoopFallbacks", "Host", "lambda"], ["DockSaarthi", "ToolLoopFallbacks", "Host", "agentcore"]] } }
     ]
   })
 }

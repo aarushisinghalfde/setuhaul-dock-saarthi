@@ -81,13 +81,14 @@ def _record(role: str, t0: float, ok: bool, msg=None, error: str | None = None) 
                   "error": error})
 
 
-def structured(schema, prompt: str):
+def structured(schema, prompt, roles: list[str] | None = None):
+    """`prompt` is a string or a message list [("system", ...), ("human", ...), ("ai", ...), ...]."""
     import time
 
     if get_settings().llm_fake:
         raise ModelUnavailable("LLM_FAKE=1")
     last = None
-    for role in (ORDER or default_order()):
+    for role in (roles or ORDER or default_order()):
         t0 = time.perf_counter()
         try:
             raw = chat(role).with_structured_output(schema, include_raw=True).invoke(prompt)

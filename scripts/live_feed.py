@@ -9,7 +9,7 @@ approvals through the API. Nothing is called in-process.
 2) run    (API only; repeatable):
      $env:E2E_STAFF_PASSWORD = "<staff password>"
      python -m scripts.live_feed run --base https://<api> --parallel 5 --approve-share 0.5
-   every truck: sign in -> delay message (en / hi / hi-Latn / pa) -> tap first option -> confirm. Then admin
+   every truck: sign in -> delay message (en / hi / hi-Latn / pa) -> tap first option -> confirm. Then the network shift manager (netops)
    approves part of the pending approvals (the rest stay for the demo). Prints outcomes and latency; with
    PUBLISH_DATABASE_URL set the summary also goes to the console (Metrics -> Testing).
 Reset everything later with:  python -m scripts.load_seed   (DATABASE_URL = Supabase)
@@ -125,7 +125,8 @@ def run(base: str, parallel: int, approve_share: float) -> int:
     decided = 0
     pw = os.environ.get("E2E_STAFF_PASSWORD")
     if pw and approve_share > 0:
-        st, d, _ = call(base, "POST", "/api/auth/staff/login", body={"username": "admin", "password": pw})
+        # approvals are an operations job: the network shift manager (every facility), never the admin account
+        st, d, _ = call(base, "POST", "/api/auth/staff/login", body={"username": "netops", "password": pw})
         stok = d.get("access_token") if isinstance(d, dict) else None
         if stok:
             st, apps, _ = call(base, "GET", "/api/console/approvals", stok)

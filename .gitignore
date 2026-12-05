@@ -68,3 +68,4 @@ CLAUDE.md
 var/
 results/live_check.json
 results/model_comparison.json
+.terraform-old-ap-south-1/

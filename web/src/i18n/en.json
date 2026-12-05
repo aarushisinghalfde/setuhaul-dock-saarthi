@@ -36,10 +36,14 @@
  "ev_ESCALATED": "A coordinator will contact you",
  "ev_STAFF_MESSAGE": "Message from coordinator",
  "sign_in": "Sign in",
- "no_code": "No booking code? Send a code by SMS",
+ "no_code": "No booking code? Sign in with your password",
  "choose_trip": "Which trip are you on?",
  "working": "Reading your message and checking dock slots…",
  "share_location_ask": "Share your current location once for a more accurate arrival time? (not tracked)",
  "share_location": "Share location",
- "not_now": "Not now"
+ "not_now": "Not now",
+ "callback_pending": "A coordinator will call you by {time}.",
+ "callback_overdue_call": "No call yet? Call the coordinator desk:",
+ "ev_CALLBACK_OVERDUE": "Coordinator has not called yet: desk number shown above",
+ "text_me_code": "No password? Text me a passcode"
 }

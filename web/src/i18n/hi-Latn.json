@@ -36,10 +36,14 @@
  "ev_ESCALATED": "Coordinator sampark karenge",
  "ev_STAFF_MESSAGE": "Coordinator ka message",
  "sign_in": "Sign in karein",
- "no_code": "Booking code nahi hai? SMS se code bhejein",
+ "no_code": "Booking code nahi hai? Password se login karein",
  "choose_trip": "Aap kaunsi trip par hain?",
  "working": "Aapka message padh rahe hain aur dock slot dekh rahe hain…",
  "share_location_ask": "Zyada sahi pahunchne ka time ke liye apni location ek baar share karein? (track nahi hogi)",
  "share_location": "Location share karein",
- "not_now": "Abhi nahi"
+ "not_now": "Abhi nahi",
+ "callback_pending": "Coordinator {time} tak aapko call karenge.",
+ "callback_overdue_call": "Abhi tak call nahi aaya? Coordinator desk ko call karein:",
+ "ev_CALLBACK_OVERDUE": "Coordinator ne abhi call nahi kiya: desk ka number upar hai",
+ "text_me_code": "Password nahi hai? SMS par passcode bhejein"
 }

@@ -11,7 +11,8 @@ from agent import nodes
 
 ACTIONS = {"clarify": nodes.clarify, "offer": nodes.offer, "status": nodes.status, "ack": nodes.ack,
            "policy": nodes.policy, "cancelled": nodes.cancelled, "callback": nodes.callback,
-           "escalate": nodes.escalate, "duplicate": nodes.duplicate, "choose": nodes.choose}
+           "escalate": nodes.escalate, "duplicate": nodes.duplicate, "choose": nodes.choose,
+           "agent": nodes.agent_answer}
 
 
 def run_turn(state: dict) -> dict:
@@ -40,7 +41,8 @@ def run_turn(state: dict) -> dict:
             state["u"] = None
         branch = nodes.route(state) if state.get("u") or state.get("duplicate") else "clarify"
         state["branch"] = branch
-        step(branch, ACTIONS[branch])
+        state["route_branch"] = branch
+        step(branch, ACTIONS[branch])  # "agent" may fall back and set state["branch"] to the deterministic one
         step("respond", nodes.respond)
         step("persist", nodes.persist)
         state["trace"] = trace

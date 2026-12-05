@@ -19,7 +19,7 @@
  "escalated_safety": "Pehle kisi surakshit jagah rukiye. Maine coordinator ko bata diya hai, wo {sla} tak call karenge. Agar kisi ko chot lagi hai to 112 par call karein.",
  "escalated_general": "Maine ye coordinator ko bhej diya hai. Wo {sla} tak sampark karenge.",
  "cancelled": "Trip {order} cancel hai, isliye main iske liye slot book nahi kar sakta. Kripya apne dispatch se baat karein.",
- "callback_ok": "Coordinator {sla} tak aapko call karenge. Reference: {ticket}.",
+ "callback_ok": "Coordinator {mins} minute ke andar ({sla} tak) aapko call karenge. Reference: {ticket}.",
  "policy_checkin": "Aap apne slot se {n} minute pehle tak check-in kar sakte hain. {grace} minute der tak check-in na hone par slot no-show ho sakta hai.",
  "no_earlier": "Abhi kisi aur truck ko hataye bina koi pehle ka dock khaali nahi hai. Aapka slot Dock {dock}, {start}–{end} hi rahega.",
  "fallback": "Main der, aapke slot ke time ya dock options mein madad kar sakta hoon. Kya hua hai?",
@@ -42,5 +42,10 @@
  "reason_preferred_dock": "aapke load ke liye sahi dock",
  "reason_reduced_capacity": "aaj yeh dock dheere chal raha hai",
  "reason_AFTER_HOURS": "raat 9 baje ke baad, coordinator ki manzoori chahiye",
- "reason_CUSTOMER_COMMITMENT": "customer ke time se der, coordinator ki manzoori chahiye"
+ "reason_CUSTOMER_COMMITMENT": "customer ke time se der, coordinator ki manzoori chahiye",
+ "callback_overdue": "Maaf kijiye, coordinator ne abhi tak call nahi kiya. Kripya coordinator desk ko {phone} par call karein. Reference: {ticket}.",
+ "keep_slot": "Update ke liye shukriya. Aap apni booking, Dock {dock}, {start}–{end}, tak pahunch sakte hain, isliye kuch nahi badlega.",
+ "restore_original": "Achhi khabar: aapka purana slot, Dock {dock}, {start}–{end}, phir se khaali hai aur aapke naye time ke liye theek hai. Wapas jaane ke liye Hold aur phir Confirm dabaiye. Tab tak kuch nahi badlega.",
+ "original_taken": "Aapka pehle wala {orig} slot ab available nahi hai, isliye aapki booking Dock {dock}, {start}–{end} hi rahegi.",
+ "slot_reserved": "Maaf kijiye, ye slot kuch minute ke liye ek zaroori (priority) load ke liye rakha gaya hai. Ye doosre slot fit hote hain."
 }
