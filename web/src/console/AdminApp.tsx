@@ -20,11 +20,16 @@ function AdminLogin({ onIn }: { onIn: (m: Me) => void }) {
   const [u, setU] = useState('')
   const [p, setP] = useState('')
   const [session, setSession] = useState<string | null>(null)
+  const [setup, setSetup] = useState<{ key: string; link: string } | null>(null)
   const [code, setCode] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const login = async () => {
     setErr(null)
-    try { setSession((await post('/api/auth/admin/login', { username: u, password: p })).session) }
+    try {
+      const r = await post('/api/auth/admin/login', { username: u, password: p })
+      setSetup(r.challenge === 'TOTP_SETUP' ? { key: r.setup_key, link: r.otpauth } : null)
+      setSession(r.session)
+    }
     catch (e) { setErr((e as ApiError).detail) }
   }
   const verify = async () => {
@@ -49,6 +54,15 @@ function AdminLogin({ onIn }: { onIn: (m: Me) => void }) {
             </form>
           ) : (
             <form onSubmit={e => { e.preventDefault(); verify() }}>
+              {setup && (
+                <div className="card" style={{ marginBottom: '1rem' }}>
+                  <b>First sign-in: set up your authenticator (once)</b>
+                  <p className="small">In Google or Microsoft Authenticator tap <b>+</b> → <b>Enter a setup key</b>, account
+                    {' '}<i>DockSaarthi admin</i>, type <i>Time-based</i>, and enter this key. On a phone you can tap
+                    {' '}<a href={setup.link}>open in authenticator</a> instead. It is shown only until you confirm it.</p>
+                  <code className="num" style={{ fontSize: '1.05rem', wordBreak: 'break-all' }}>{setup.key.match(/.{1,4}/g)?.join(' ')}</code>
+                </div>
+              )}
               <label htmlFor="code">Code from your authenticator app</label>
               <input id="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
                 onChange={e => setCode(e.target.value.replace(/\D/g, ''))} />

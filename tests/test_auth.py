@@ -220,10 +220,19 @@ def test_coordinators_cannot_use_the_admin_sign_in(db, now):
         assert "Sign-in failed" in e.value.detail                              # same answer as a wrong password
 
 
-def test_admin_without_authenticator_is_refused(db, now):
-    with pytest.raises(auth.AuthError) as e:
-        auth.admin_login(db, "admin", "change-me-staff", now)
-    assert e.value.status == 403
+def test_first_admin_sign_in_sets_up_the_authenticator_in_the_browser(db, now):
+    from common import totp
+
+    st = auth.admin_login(db, "admin", "change-me-staff", now)                  # nothing enrolled yet
+    assert st["challenge"] == "TOTP_SETUP" and st["setup_key"] and st["otpauth"].startswith("otpauth://totp/")
+    with pytest.raises(auth.AuthError):
+        auth.admin_verify(db, st["session"], "000000", now)                     # must prove the key with a code
+    assert not db.query("SELECT 1 FROM admin_mfa")
+    st = auth.admin_login(db, "admin", "change-me-staff", now)
+    tok = auth.admin_verify(db, st["session"], totp.code_at(st["setup_key"], totp.current_step()), now)
+    assert tok["role"] == "admin" and db.query("SELECT 1 FROM admin_mfa WHERE username = 'admin'")
+    again = auth.admin_login(db, "admin", "change-me-staff", now)                # enrolled: the key is never shown again
+    assert again["challenge"] == "TOTP" and "setup_key" not in again
 
 
 def test_driver_with_pending_coordinator_action_can_sign_in_and_loses_access_when_done(db, now):

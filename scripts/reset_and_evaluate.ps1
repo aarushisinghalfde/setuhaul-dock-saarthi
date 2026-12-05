@@ -39,14 +39,7 @@ Get-Content .env.sunlit | Where-Object { $_ -match '^\s*([A-Za-z_][A-Za-z0-9_]*)
 }
 $env:AWS_PROFILE = $Profile; $env:AWS_REGION = $Region; $env:APP_ENV = "aws"; $env:AUTH_MODE = "cognito"
 $env:PUBLISH_DATABASE_URL = $env:DATABASE_URL
-if (-not $env:ADMIN_TOTP_SECRET) {
-  # first run: create the admin's authenticator secret once and keep it in .env.sunlit (git-ignored)
-  $env:ADMIN_TOTP_SECRET = (python -c "from common.totp import new_secret; print(new_secret())").Trim()
-  Add-Content .env.sunlit "`nADMIN_TOTP_SECRET=$($env:ADMIN_TOTP_SECRET)"
-  Write-Host "Admin authenticator: add this setup key to Google/Microsoft Authenticator (account 'DockSaarthi admin'):" -ForegroundColor Yellow
-  Write-Host "  $($env:ADMIN_TOTP_SECRET)" -ForegroundColor Yellow
-  Write-Host "  (saved to .env.sunlit as ADMIN_TOTP_SECRET, so resets keep the same entry)"
-}
+# Admin authenticator: set up in the browser at the first /admin sign-in (or kept across resets via ADMIN_TOTP_SECRET).
 $results = [ordered]@{}
 function Step($name, [scriptblock]$cmd) {
   Write-Host "`n=== $name" -ForegroundColor Cyan
@@ -72,7 +65,8 @@ if (-not $SkipReset) {
   Step "reset: load snapshot on $(Get-Date -Format yyyy-MM-dd), real clock" {
     python -m scripts.load_seed --date (Get-Date -Format yyyy-MM-dd) --clock real --quiet }
   Step "reset: link Cognito users" { python -m scripts.provision_cognito --pool $Pool --region $Region }
-  Step "reset: admin authenticator (from ADMIN_TOTP_SECRET)" { python -m scripts.admin_mfa }
+  if ($env:ADMIN_TOTP_SECRET) { Step "reset: admin authenticator (from ADMIN_TOTP_SECRET)" { python -m scripts.admin_mfa } }
+  else { Write-Host "Admin authenticator: set it up at the first sign-in on /admin (the key is shown there once)." -ForegroundColor Yellow }
   Remove-Item Env:LOCAL_DRIVER_PASSWORD
 } else {
   $sp = Read-Host "Staff demo password (for the API test)" -AsSecureString

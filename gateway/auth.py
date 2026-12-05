@@ -415,16 +415,25 @@ def admin_login(db: DB, username: str, password: str, now: str) -> dict:
         with db.tx() as t:
             audit(t, acct["username"], acct["role"], "admin_login_refused", acct["username"], now=now)
         raise AuthError("Sign-in failed.")
-    with db.tx() as t:
-        if not t.one("SELECT 1 x FROM admin_mfa WHERE username = :u", {"u": acct["username"]}):
-            raise AuthError("The admin authenticator is not set up yet (python -m scripts.admin_mfa).", 403)
+    from common import totp
+
     session = secrets.token_urlsafe(24)
+    out: dict = {"challenge": "TOTP", "session": session}
     with db.tx() as t:  # no code is sent: the authenticator app makes it
+        if not t.one("SELECT 1 x FROM admin_mfa WHERE username = :u", {"u": acct["username"]}):
+            # first sign-in: show a setup key once (only after the correct password); it is kept only when the admin
+            # proves it with a valid code in admin_verify. Until then each password sign-in shows a fresh key.
+            secret = totp.new_secret()
+            t.run("DELETE FROM admin_mfa_pending WHERE username = :u", {"u": acct["username"]})
+            t.run("INSERT INTO admin_mfa_pending (username, secret, created_at) VALUES (:u, :s, :now)",
+                  {"u": acct["username"], "s": secret, "now": now})
+            out = {"challenge": "TOTP_SETUP", "session": session, "setup_key": secret,
+                   "otpauth": totp.otpauth_uri(secret, acct["username"])}
         t.run("""INSERT INTO auth_challenges (session, subject_kind, subject_id, otp_hash, created_at, expires_at)
                  VALUES (:s, 'STAFF', :u, :h, :now, :exp)""",
               {"s": session, "u": acct["username"], "h": _h(session + secrets.token_hex(16)), "now": now,
                "exp": add_minutes(now, OTP_TTL_MIN)})
-    return {"challenge": "TOTP", "session": session}
+    return out
 
 
 def admin_verify(db: DB, session: str, code: str, now: str) -> dict:
@@ -434,7 +443,10 @@ def admin_verify(db: DB, session: str, code: str, now: str) -> dict:
         ch = t.one("SELECT * FROM auth_challenges WHERE session = :s AND subject_kind = 'STAFF'", {"s": session})
         acct = t.one("SELECT * FROM staff_accounts WHERE username = :u", {"u": ch["subject_id"]}) if ch else None
         mfa = t.one("SELECT * FROM admin_mfa WHERE username = :u", {"u": ch["subject_id"]}) if ch else None
-    step = totp.verify(mfa["secret"], code, int(mfa["last_step"] or 0)) if mfa else None
+        pending = None if mfa or not ch else t.one("SELECT * FROM admin_mfa_pending WHERE username = :u",
+                                                   {"u": ch["subject_id"]})
+    secret, last = (mfa["secret"], int(mfa["last_step"] or 0)) if mfa else ((pending["secret"], 0) if pending else (None, 0))
+    step = totp.verify(secret, code, last) if secret else None
     if not ch or not acct or acct["role"] != "admin" or ch["used"] or ch["expires_at"] <= now or ch["attempts"] >= 3 \
             or step is None:
         if ch:
@@ -443,7 +455,13 @@ def admin_verify(db: DB, session: str, code: str, now: str) -> dict:
         raise AuthError("Wrong or expired code.")
     with db.tx() as t:
         t.run("UPDATE auth_challenges SET used = 1 WHERE session = :s", {"s": session})
-        t.run("UPDATE admin_mfa SET last_step = :st WHERE username = :u", {"st": step, "u": acct["username"]})
+        if mfa:
+            t.run("UPDATE admin_mfa SET last_step = :st WHERE username = :u", {"st": step, "u": acct["username"]})
+        else:  # first sign-in: the code proves the app holds the key, so keep it from now on
+            t.run("INSERT INTO admin_mfa (username, secret, created_at, last_step) VALUES (:u, :s, :now, :st)",
+                  {"u": acct["username"], "s": secret, "now": now, "st": step})
+            t.run("DELETE FROM admin_mfa_pending WHERE username = :u", {"u": acct["username"]})
+            audit(t, acct["username"], "admin", "admin_mfa_enrolled", acct["username"], now=now)
         audit(t, acct["username"], "admin", "login", acct["username"], reason="password + authenticator", now=now)
     return _staff_tokens(db, acct)
 
