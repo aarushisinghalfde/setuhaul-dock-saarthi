@@ -421,12 +421,14 @@ def admin_login(db: DB, username: str, password: str, now: str) -> dict:
     out: dict = {"challenge": "TOTP", "session": session}
     with db.tx() as t:  # no code is sent: the authenticator app makes it
         if not t.one("SELECT 1 x FROM admin_mfa WHERE username = :u", {"u": acct["username"]}):
-            # first sign-in: show a setup key once (only after the correct password); it is kept only when the admin
-            # proves it with a valid code in admin_verify. Until then each password sign-in shows a fresh key.
-            secret = totp.new_secret()
-            t.run("DELETE FROM admin_mfa_pending WHERE username = :u", {"u": acct["username"]})
-            t.run("INSERT INTO admin_mfa_pending (username, secret, created_at) VALUES (:u, :s, :now)",
-                  {"u": acct["username"], "s": secret, "now": now})
+            # first sign-in: show a setup key (only after the correct password); it is kept only when the admin proves
+            # it with a valid code in admin_verify. A second sign-in before that shows the SAME key (5 Dec fix: a fresh
+            # key per sign-in made the app entry from the first attempt fail with "Wrong or expired code").
+            pend = t.one("SELECT secret FROM admin_mfa_pending WHERE username = :u", {"u": acct["username"]})
+            secret = pend["secret"] if pend else totp.new_secret()
+            if not pend:
+                t.run("INSERT INTO admin_mfa_pending (username, secret, created_at) VALUES (:u, :s, :now)",
+                      {"u": acct["username"], "s": secret, "now": now})
             out = {"challenge": "TOTP_SETUP", "session": session, "setup_key": secret,
                    "otpauth": totp.otpauth_uri(secret, acct["username"])}
         t.run("""INSERT INTO auth_challenges (session, subject_kind, subject_id, otp_hash, created_at, expires_at)

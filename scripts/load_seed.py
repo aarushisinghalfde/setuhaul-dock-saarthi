@@ -98,7 +98,13 @@ def build(db: DB, reset: bool = False, now: str | None = None, day: str | None =
         for suffix in ("", "-wal", "-shm"):
             Path(str(path) + suffix).unlink(missing_ok=True)
         path.parent.mkdir(parents=True, exist_ok=True)
-    elif reset:
+    kept_mfa: list[dict] = []
+    if reset and db.kind != "sqlite":
+        # a reset must not break the admin's working authenticator app entry: keep the confirmed set-up
+        try:
+            kept_mfa = db.query("SELECT username, secret, created_at, last_step FROM admin_mfa")
+        except Exception:  # noqa: BLE001 - first install: no table yet
+            kept_mfa = []
         db.executescript("DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;")
     seed = shift_days((st.data_dir / "setuhaul_schema_and_seed.sql").read_text(encoding="utf-8"), shift)
     # the snapshot is a .dump (INSERTs interleaved with CREATEs), so load it with FK checks off, then verify
@@ -124,6 +130,12 @@ def build(db: DB, reset: bool = False, now: str | None = None, day: str | None =
             t.run("INSERT INTO admin_mfa (username, secret, created_at, last_step) VALUES ('admin', :s, :now, 0)",
                   {"s": os.environ["ADMIN_TOTP_SECRET"].strip().replace(" ", "").upper(), "now": now})
             summary["admin_mfa"] = "set from ADMIN_TOTP_SECRET"
+        elif kept_mfa:
+            for m in kept_mfa:
+                t.run("""INSERT INTO admin_mfa (username, secret, created_at, last_step)
+                         VALUES (:u, :s, :c, :l)""", {"u": m["username"], "s": m["secret"], "c": m["created_at"],
+                                                     "l": m["last_step"]})
+            summary["admin_mfa"] = "kept the existing authenticator set-up"
         summary["alerts"] = len(alerts.run_audit(t, now))
         t.run("INSERT INTO settings_flags (name, value) VALUES ('killswitch', 'off')")
         if clock == "real":  # slots for the coming days, so bookings keep working after the snapshot day

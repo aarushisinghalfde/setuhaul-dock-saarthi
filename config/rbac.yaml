@@ -1,8 +1,8 @@
 # Deny by default. Every gateway route must appear here (tests/test_rbac.py fails otherwise).
 # roles: driver | coordinator | shift_manager | admin ; "public" = no token. scope: own_trip | facility | any
 # Separation (5 Dec): drivers use /driver (driver routes only); coordinators and shift managers use /staff (operations
-# routes, never /api/admin/*); admins use /admin (engineering only: metrics, traces, flags, test runs, kill switch),
-# signed in with password + authenticator code, and cannot call any operations route.
+# routes, never /api/admin/*); admins use /admin (everything staff can do, plus flags, test runs and engineering),
+# signed in with their own password + authenticator code. Coordinators cannot use /admin; admins cannot use /staff.
 routes:
   "GET /api/health":                          {roles: [public]}
   "POST /api/auth/driver/signin":             {roles: [public]}
@@ -24,35 +24,35 @@ routes:
   "POST /api/driver/holds/{hold_id}/release": {roles: [driver], scope: own_trip}
   "POST /api/driver/callback":                {roles: [driver], scope: own_trip}
   "POST /api/driver/feedback":                {roles: [driver], scope: own_trip}
-  "GET /api/console/overview":                {roles: [coordinator, shift_manager], scope: facility}
-  "GET /api/console/timeline":                {roles: [coordinator, shift_manager], scope: facility}
-  "GET /api/console/approvals":               {roles: [coordinator, shift_manager], scope: facility}
-  "POST /api/console/approvals/{approval_id}/decide": {roles: [coordinator, shift_manager], scope: facility}
-  "GET /api/console/fyi":                     {roles: [coordinator, shift_manager], scope: facility}
-  "POST /api/console/fyi/{flag_id}/ack":      {roles: [coordinator, shift_manager], scope: facility}
-  "GET /api/console/tickets":                 {roles: [coordinator, shift_manager], scope: facility}
+  "GET /api/console/overview":                {roles: [coordinator, shift_manager, admin], scope: facility}
+  "GET /api/console/timeline":                {roles: [coordinator, shift_manager, admin], scope: facility}
+  "GET /api/console/approvals":               {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/approvals/{approval_id}/decide": {roles: [coordinator, shift_manager, admin], scope: facility}
+  "GET /api/console/fyi":                     {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/fyi/{flag_id}/ack":      {roles: [coordinator, shift_manager, admin], scope: facility}
+  "GET /api/console/tickets":                 {roles: [coordinator, shift_manager, admin], scope: facility}
   "GET /api/console/conversations":           {roles: [coordinator, shift_manager, admin], scope: facility}
   "GET /api/console/conversations/{session_key}": {roles: [coordinator, shift_manager, admin], scope: facility}
   "GET /api/console/turns":                   {roles: [coordinator, shift_manager, admin], scope: facility}
-  "GET /api/console/tickets/{ticket_id}":     {roles: [coordinator, shift_manager], scope: facility}
-  "POST /api/console/tickets/{ticket_id}/take":     {roles: [coordinator, shift_manager], scope: facility}
-  "POST /api/console/tickets/{ticket_id}/close":    {roles: [coordinator, shift_manager], scope: facility}
-  "POST /api/console/tickets/{ticket_id}/handback": {roles: [coordinator, shift_manager], scope: facility}
-  "POST /api/console/tickets/{ticket_id}/decision": {roles: [coordinator, shift_manager], scope: facility}
-  "POST /api/console/shipments/{shipment_id}/cancel": {roles: [coordinator, shift_manager], scope: facility}
-  "POST /api/console/threads/{ticket_id}/messages": {roles: [coordinator, shift_manager], scope: facility}
-  "POST /api/console/threads/{ticket_id}/send":     {roles: [coordinator, shift_manager], scope: facility}
-  "POST /api/console/assist/{ticket_id}/extract":   {roles: [coordinator, shift_manager], scope: facility}
-  "POST /api/console/assist/{ticket_id}/recommend": {roles: [coordinator, shift_manager], scope: facility}
-  "POST /api/console/assist/{ticket_id}/explain":   {roles: [coordinator, shift_manager], scope: facility}
-  "POST /api/console/assist/{ticket_id}/book":      {roles: [coordinator, shift_manager], scope: facility}
-  "POST /api/console/eta-override":           {roles: [coordinator, shift_manager], scope: facility}
-  "POST /api/console/swaps":                  {roles: [coordinator, shift_manager], scope: facility}
-  "POST /api/console/dock-events":            {roles: [shift_manager], scope: facility}
-  "GET /api/console/alerts":                  {roles: [coordinator, shift_manager], scope: facility}
-  "POST /api/console/alerts/{alert_id}/ack":  {roles: [coordinator, shift_manager], scope: facility}
+  "GET /api/console/tickets/{ticket_id}":     {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/tickets/{ticket_id}/take":     {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/tickets/{ticket_id}/close":    {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/tickets/{ticket_id}/handback": {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/tickets/{ticket_id}/decision": {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/shipments/{shipment_id}/cancel": {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/threads/{ticket_id}/messages": {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/threads/{ticket_id}/send":     {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/assist/{ticket_id}/extract":   {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/assist/{ticket_id}/recommend": {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/assist/{ticket_id}/explain":   {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/assist/{ticket_id}/book":      {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/eta-override":           {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/swaps":                  {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/dock-events":            {roles: [shift_manager, admin], scope: facility}
+  "GET /api/console/alerts":                  {roles: [coordinator, shift_manager, admin], scope: facility}
+  "POST /api/console/alerts/{alert_id}/ack":  {roles: [coordinator, shift_manager, admin], scope: facility}
   "GET /api/console/metrics":                 {roles: [coordinator, shift_manager, admin], scope: facility}
-  "GET /api/console/notifications":           {roles: [coordinator, shift_manager], scope: facility}
+  "GET /api/console/notifications":           {roles: [coordinator, shift_manager, admin], scope: facility}
   "POST /api/admin/killswitch":               {roles: [shift_manager, admin], scope: any}
   "GET /api/admin/flags":                     {roles: [admin], scope: any}
   "POST /api/admin/flags":                    {roles: [admin], scope: any}

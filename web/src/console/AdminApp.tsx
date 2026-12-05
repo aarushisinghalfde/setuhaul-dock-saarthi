@@ -1,13 +1,11 @@
-// Engineering console (/admin): admin accounts only, password + authenticator-app code. Metrics, traces and
-// engineering tools; no operations (approvals, tickets, bookings) - those are the staff console's (/staff).
+// Admin console (/admin): admin accounts only, password + authenticator-app code. Everything the staff console shows
+// (control room, approvals, tickets, conversations, notifications, metrics) plus the Engineering tab.
 import { useState } from 'react'
 import { ApiError, get, post, setToken } from '../lib/api'
 import type { Me } from '../lib/types'
-import { Band, ErrorNote, Tabs } from '../ui/kit'
-import Conversations from './Conversations'
-import Metrics, { Engineering } from './Metrics'
-
-type Tab = 'metrics' | 'traces' | 'eng'
+import { Band, ErrorNote } from '../ui/kit'
+import { OpsShell } from './ConsoleApp'
+import { Engineering } from './Metrics'
 
 export default function AdminApp() {
   const [me, setMe] = useState<Me | null>(null)
@@ -87,25 +85,6 @@ function Refused({ onOut }: { onOut: () => void }) {
 }
 
 function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
-  const [tab, setTab] = useState<Tab>('metrics')
-  const tabs: { id: Tab; label: string }[] = [
-    { id: 'metrics', label: 'Metrics' }, { id: 'traces', label: 'Traces' }, { id: 'eng', label: 'Engineering' }]
-  return (
-    <>
-      <header className="band">
-        <div className="inner">
-          <div className="row">
-            <div className="brand"><img src="/favicon.svg" alt="" width={26} height={26} />DockSaarthi <small>· engineering</small></div>
-            <div className="who">{me.name} · admin<button onClick={onOut}>Sign out</button></div>
-          </div>
-          <Tabs tabs={tabs} value={tab} onChange={setTab} />
-        </div>
-      </header>
-      <main className="content">
-        {tab === 'metrics' && <Metrics />}
-        {tab === 'traces' && <Conversations />}
-        {tab === 'eng' && <Engineering />}
-      </main>
-    </>
-  )
+  return <OpsShell me={me} onOut={onOut} sub="admin · Jaipur DC"
+    extra={[{ id: 'eng', label: 'Engineering', render: () => <Engineering /> }]} />
 }

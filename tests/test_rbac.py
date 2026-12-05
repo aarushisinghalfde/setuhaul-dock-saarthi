@@ -46,7 +46,7 @@ ADMIN = {"role": "admin", "sub": "staff:admin", "facility_ids": ["*"]}
     ("POST /api/driver/messages", DRIVER, True), ("POST /api/driver/messages", COORD_JAI, False),
     ("GET /api/console/overview", DRIVER, False), ("GET /api/console/overview", COORD_JAI, True),
     ("POST /api/console/dock-events", COORD_JAI, False), ("POST /api/console/dock-events", SM, True),
-    ("GET /api/console/tickets", ADMIN, False), ("POST /api/console/approvals/{approval_id}/decide", ADMIN, False),
+    ("GET /api/console/tickets", ADMIN, True), ("POST /api/console/approvals/{approval_id}/decide", ADMIN, True),
     ("GET /api/console/metrics", ADMIN, True), ("GET /api/console/turns", ADMIN, True),
     ("GET /api/admin/flags", COORD_JAI, False), ("GET /api/admin/flags", SM, False), ("GET /api/admin/flags", DRIVER, False),
     ("GET /api/console/tickets", DRIVER, False),
@@ -66,9 +66,10 @@ def test_facility_scope():
     rbac.authorize("GET /api/console/timeline", COORD_JAI, "FAC-JAI-01")
     with pytest.raises(rbac.Forbidden):
         rbac.authorize("GET /api/console/timeline", COORD_GGN, "FAC-JAI-01")
-    rbac.authorize("GET /api/console/metrics", ADMIN, "FAC-JAI-01")     # admin: engineering views only
+    rbac.authorize("GET /api/console/metrics", ADMIN, "FAC-JAI-01")     # admin: everything staff sees ...
+    rbac.authorize("GET /api/console/timeline", ADMIN, "FAC-JAI-01")
     with pytest.raises(rbac.Forbidden):
-        rbac.authorize("GET /api/console/timeline", ADMIN, "FAC-JAI-01")  # ...never the operations console
+        rbac.authorize("GET /api/admin/flags", COORD_JAI, None)          # ... staff never see the admin extras
 
 
 def test_ssm_secret_loader_is_noop_locally(monkeypatch):

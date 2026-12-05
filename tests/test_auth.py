@@ -228,8 +228,10 @@ def test_first_admin_sign_in_sets_up_the_authenticator_in_the_browser(db, now):
     with pytest.raises(auth.AuthError):
         auth.admin_verify(db, st["session"], "000000", now)                     # must prove the key with a code
     assert not db.query("SELECT 1 FROM admin_mfa")
-    st = auth.admin_login(db, "admin", "change-me-staff", now)
-    tok = auth.admin_verify(db, st["session"], totp.code_at(st["setup_key"], totp.current_step()), now)
+    first_key = st["setup_key"]
+    st = auth.admin_login(db, "admin", "change-me-staff", now)                  # signing in again shows the SAME key
+    assert st["setup_key"] == first_key
+    tok = auth.admin_verify(db, st["session"], totp.code_at(first_key, totp.current_step()), now)
     assert tok["role"] == "admin" and db.query("SELECT 1 FROM admin_mfa WHERE username = 'admin'")
     again = auth.admin_login(db, "admin", "change-me-staff", now)                # enrolled: the key is never shown again
     assert again["challenge"] == "TOTP" and "setup_key" not in again

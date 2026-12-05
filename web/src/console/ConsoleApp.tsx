@@ -1,5 +1,6 @@
-// Operations console (/staff): coordinators and shift managers. Admins sign in at /admin (engineering only).
-import { useEffect, useState } from 'react'
+// Operations console (/staff): coordinators and shift managers. Admins sign in at /admin, which shows these same
+// tabs plus the engineering ones (OpsShell with extra tabs).
+import { useEffect, useState, type ReactNode } from 'react'
 import { ApiError, get, poll, post, setToken } from '../lib/api'
 import type { Me } from '../lib/types'
 import { Band, ErrorNote, Tabs } from '../ui/kit'
@@ -9,7 +10,8 @@ import Tickets from './Tickets'
 import Conversations from './Conversations'
 import { Approvals, Notifications } from './Work'
 
-type Tab = 'control' | 'approvals' | 'tickets' | 'conversations' | 'notifications' | 'metrics'
+type Tab = string
+export interface ExtraTab { id: string; label: string; render: () => ReactNode }
 
 export default function ConsoleApp() {
   const [me, setMe] = useState<Me | null>(null)
@@ -19,7 +21,7 @@ export default function ConsoleApp() {
       <h1>Not available</h1><p>This console is for coordinators and shift managers. Admins use <a href="/admin">/admin</a>.</p>
       <button onClick={() => { setToken(null); setMe(null) }}>Sign out</button>
     </div></main>)
-  return <Shell me={me} onOut={() => { setToken(null); setMe(null) }} />
+  return <OpsShell me={me} onOut={() => { setToken(null); setMe(null) }} />
 }
 
 function StaffLogin({ onIn }: { onIn: (m: Me) => void }) {
@@ -71,7 +73,7 @@ function StaffLogin({ onIn }: { onIn: (m: Me) => void }) {
   )
 }
 
-function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
+export function OpsShell({ me, onOut, extra = [], sub }: { me: Me; onOut: () => void; extra?: ExtraTab[]; sub?: string }) {
   const [tab, setTab] = useState<Tab>('control')
   const [tierFilter, setTierFilter] = useState<number | null>(null)
   const [shipmentFilter, setShipmentFilter] = useState<string | null>(null)
@@ -88,13 +90,14 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
     { id: 'conversations', label: 'Conversations' },
     { id: 'notifications', label: 'Notifications', count: (counts.fyi ?? 0) + (counts.alerts ?? 0) },
     { id: 'metrics', label: 'Metrics' },
+    ...extra.map(x => ({ id: x.id, label: x.label })),
   ]
   return (
     <>
       <header className="band">
         <div className="inner">
           <div className="row">
-            <div className="brand"><img src="/favicon.svg" alt="" width={26} height={26} />DockSaarthi <small>· {facility === 'FAC-JAI-01' ? 'Jaipur DC' : facility}</small></div>
+            <div className="brand"><img src="/favicon.svg" alt="" width={26} height={26} />DockSaarthi <small>· {sub ?? (facility === 'FAC-JAI-01' ? 'Jaipur DC' : facility)}</small></div>
             <div className="who">{me.name} · {me.role.replace('_', ' ')}<button onClick={onOut}>Sign out</button></div>
           </div>
           <Tabs tabs={tabs} value={tab} onChange={setTab} />
@@ -111,6 +114,7 @@ function Shell({ me, onOut }: { me: Me; onOut: () => void }) {
         {tab === 'conversations' && <Conversations tier={tierFilter} onClearTier={() => setTierFilter(null)} />}
         {tab === 'notifications' && <Notifications />}
         {tab === 'metrics' && <Metrics />}
+        {extra.map(x => tab === x.id ? <div key={x.id}>{x.render()}</div> : null)}
       </main>
     </>
   )

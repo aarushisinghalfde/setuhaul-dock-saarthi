@@ -162,13 +162,12 @@ def main() -> int:
                              body={"session": (d or {}).get("session", ""), "code": totp.code_at(secret, totp.current_step())})
             atok = (d or {}).get("access_token") if isinstance(d, dict) else None
             if check("admin signs in at /admin (password + authenticator)", st == 200 and atok, f"{st} {ms:.0f} ms"):
+                # admin sees everything staff sees, plus the admin extras
                 for path in ("/api/console/metrics", "/api/console/turns", "/api/console/conversations", "/api/admin/flags",
-                             "/api/admin/test-runs"):
+                             "/api/admin/test-runs", "/api/console/tickets", "/api/console/approvals",
+                             "/api/console/overview?facility=FAC-JAI-01"):
                     st, _, ms = call(base, "GET", path, atok)
                     check(f"admin {path.replace('/api/', '')}", st == 200, f"{st} {ms:.0f} ms")
-                for path in ("/api/console/tickets", "/api/console/approvals", "/api/console/overview"):
-                    st, _, _ = call(base, "GET", path, atok)
-                    check(f"admin token on operations route {path.replace('/api/', '')} -> 403", st == 403, st)
 
     lat = sorted(LAT)
     summary = {"base": base, "checks": len(RESULTS), "passed": sum(r["pass"] for r in RESULTS),
