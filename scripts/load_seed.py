@@ -224,6 +224,9 @@ def create_accounts(t) -> dict:
     staff_pw = os.getenv("LOCAL_STAFF_PASSWORD", "change-me-staff")
     demo_phone = os.getenv("LOCAL_DEMO_PHONE", "7889047450")
     drv_hash, staff_hash = hash_password(drv_pw), hash_password(staff_pw)
+    # the admin has its own password (LOCAL_ADMIN_PASSWORD), so a coordinator never knows the admin's password
+    admin_pw = os.getenv("LOCAL_ADMIN_PASSWORD")
+    admin_hash = hash_password(admin_pw) if admin_pw else staff_hash
     n = 0
     for d in t.all("SELECT driver_id FROM drivers"):
         t.run("""INSERT INTO driver_accounts (driver_id, phone, preferred_lang, password_hash)
@@ -239,7 +242,8 @@ def create_accounts(t) -> dict:
     for u, cid, name, role, facs, phone in staff:
         t.run("""INSERT INTO staff_accounts (username, contact_id, display_name, role, facility_ids, phone, password_hash)
                  VALUES (:u, :c, :n, :r, :f, :p, :h)""",
-              {"u": u, "c": cid, "n": name, "r": role, "f": json.dumps(facs), "p": phone, "h": staff_hash})
+              {"u": u, "c": cid, "n": name, "r": role, "f": json.dumps(facs), "p": phone,
+               "h": admin_hash if role == "admin" else staff_hash})
     return {"drivers": n, "staff": len(staff)}
 
 

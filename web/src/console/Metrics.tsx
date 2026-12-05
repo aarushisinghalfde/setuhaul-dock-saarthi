@@ -78,9 +78,10 @@ export default function Metrics() {
   const branches = qa.branches ?? {}
   const turnsTotal = Number(q?.n ?? ms.turns ?? 0)
   const noCoordinator = Math.round(Number(ms['2_share_resolved_without_takeover'] ?? 0) * 100)
-  const flowRows = [
-    { label: 'No coordinator', value: Number(noCoordinator) || 0 },
-    { label: 'Needs coordinator', value: Math.max(0, 100 - (Number(noCoordinator) || 0)) },
+  const hasTraffic = ms['2_share_resolved_without_takeover'] != null
+  const flowRows = [  // shares in %, only once there is traffic (no conversations = nothing to split)
+    { label: 'No coordinator', value: hasTraffic ? noCoordinator : 0 },
+    { label: 'Needs coordinator', value: hasTraffic ? Math.max(0, 100 - noCoordinator) : 0 },
     { label: 'Offer path', value: Number(branches.offer ?? 0) },
     { label: 'Approval path', value: Number(branches.approve ?? 0) },
     { label: 'Human/ticket path', value: Number(branches.human ?? 0) + Number(branches.escalate ?? 0) },
@@ -103,7 +104,8 @@ export default function Metrics() {
           <PagedTable rows={m.gates ?? []} pageSize={6}
             cols={[{ h: 'Measure', c: (g: any) => g.name }, { h: 'Target', c: (g: any) => g.target },
             { h: 'Value', c: (g: any) => fmtGateValue(g.value) },
-            { h: '', c: (g: any) => <span className={`chip ${g.pass ? 'ok' : 'bad'}`}>{g.pass ? 'pass' : 'fail'}</span> }]} />
+            { h: '', c: (g: any) => g.pass == null ? <span className="chip">no data</span>
+              : <span className={`chip ${g.pass ? 'ok' : 'bad'}`}>{g.pass ? 'pass' : 'fail'}</span> }]} />
         </Card>
         <Card title="Agent quality (recent turns)">
           <Table rows={[

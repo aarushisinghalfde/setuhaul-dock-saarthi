@@ -50,6 +50,7 @@ def load_context(st: dict) -> dict:
               lang=conv["lang"], state=json.loads(conv["state_json"] or "{}"),
               killswitch=(kill or {}).get("value") == "on",
               llm_order=models.order_from_flags(flags, st["driver_id"]),
+              understand_mode=flags.get("understand_mode") or load("models").get("understand_mode", "rules_first"),
               contradictory=[a["code"] for a in contradictory if a["code"] == "DRIVER_DOUBLE_TRIP"])
     models.ORDER = st["llm_order"]  # model chain for this turn (feature flags; see config/models.yaml)
     return st
@@ -88,7 +89,10 @@ def understand(st: dict) -> dict:
             return bool(x.eta_hhmm or x.eta_range_end_hhmm or x.delay_min is not None)
         return True
 
-    needs_llm = (not st.get("force_rules")) and (not st.get("injection")) and (not _rule_sufficient(rule_u))
+    # rules_first: the model reads only what the rules cannot (cheaper, faster); model_first: the model reads every
+    # message and the rules are the fallback. Set in config/models.yaml or live via the admin flag "understand_mode".
+    model_first = st.get("understand_mode") == "model_first"
+    needs_llm = (not st.get("force_rules")) and (not st.get("injection")) and (model_first or not _rule_sufficient(rule_u))
     if needs_llm:
         try:
             ctx = {"now": st["now"][11:16], "current_slot": _slot_text(st["shipment"]),
@@ -359,7 +363,10 @@ def _revised_eta(st: dict, eta: str, appt: dict) -> dict | None:
                        WHERE a.shipment_id = :s AND a.appointment_id <> :cur
                          AND a.cancellation_reason = 'Rescheduled via DockSaarthi'
                        ORDER BY a.booked_at, a.appointment_id LIMIT 1""", {"s": sid, "cur": appt["appointment_id"]})
-    orig = rows[0] if rows and rows[0]["slot_start_ts"] < appt["slot_start_ts"] else None
+    mine = {r["slot_id"] for r in db.query("""SELECT slot_id FROM slot_claims WHERE holder_kind = 'APPOINTMENT'
+                                              AND holder_id = :h AND active = 1""", {"h": appt["appointment_id"]})}
+    # the original slot counts only if the current booking is not already in it (a later start inside the same slot)
+    orig = rows[0] if rows and rows[0]["slot_start_ts"] < appt["slot_start_ts"] and rows[0]["slot_id"] not in mine else None
     if orig:
         res = engine.offer(db, sid, st["session_key"], now, k=1, only_slot_ids={orig["slot_id"]})
         if res["offers"]:

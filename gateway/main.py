@@ -226,6 +226,11 @@ def d_msgs(c: dict = Depends(guard("GET /api/driver/messages"))):
     return service.messages(db(), c)
 
 
+@app.get("/api/driver/offers")
+def d_offers(c: dict = Depends(guard("GET /api/driver/offers"))):
+    return service.live_offers(db(), c)
+
+
 @app.post("/api/driver/messages")
 def d_send(body: S.DriverMessage, key: str | None = IK, c: dict = Depends(guard("POST /api/driver/messages"))):
     return idempotent(f"msg:{c['sub']}", key, lambda: service.send_message(db(), c, body.text))

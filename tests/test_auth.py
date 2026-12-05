@@ -254,3 +254,16 @@ def test_access_ends_when_the_trip_is_completed(db, now):
     with db.tx() as t:
         t.run("UPDATE shipments SET current_status = 'COMPLETED' WHERE shipment_id = 'SHP1013'")
     assert not auth.trip_still_active(db, "SHP1013")
+
+
+def test_admin_password_is_separate_from_the_staff_password(tmp_path, monkeypatch):
+    from common.db import DB
+    from scripts.load_seed import build
+
+    monkeypatch.setenv("LOCAL_ADMIN_PASSWORD", "admin-only-password-123")
+    db = DB(f"sqlite:///{tmp_path / 'a.db'}")
+    build(db, reset=True)
+    now = "2026-08-04T10:15:00+05:30"
+    with pytest.raises(auth.AuthError):
+        auth.admin_login(db, "admin", "change-me-staff", now)                    # the staff password is not enough
+    assert auth.admin_login(db, "admin", "admin-only-password-123", now)["session"]

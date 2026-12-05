@@ -57,17 +57,19 @@ Write-Host "Deployed version $($health.version), clock $($health.mode.clock), ag
 if (-not $SkipReset) {
   $ans = Read-Host "This WIPES the Sydney database and reloads clean demo data for today. Type RESET to continue"
   if ($ans -ne "RESET") { throw "Stopped: nothing was changed." }
-  $sp = Read-Host "Staff demo password" -AsSecureString
-  $dp = Read-Host "Driver demo password" -AsSecureString
+  $sp = Read-Host "Staff password (coordinators and shift managers)" -AsSecureString
+  $dp = Read-Host "Driver fallback password (for drivers without their booking code)" -AsSecureString
+  $ap = Read-Host "Admin password (different from the staff password)" -AsSecureString
   $env:LOCAL_STAFF_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sp))
   $env:LOCAL_DRIVER_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($dp))
+  $env:LOCAL_ADMIN_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($ap))
   $env:E2E_STAFF_PASSWORD = $env:LOCAL_STAFF_PASSWORD
   Step "reset: load snapshot on $(Get-Date -Format yyyy-MM-dd), real clock" {
     python -m scripts.load_seed --date (Get-Date -Format yyyy-MM-dd) --clock real --quiet }
   Step "reset: link Cognito users" { python -m scripts.provision_cognito --pool $Pool --region $Region }
   if ($env:ADMIN_TOTP_SECRET) { Step "reset: admin authenticator (from ADMIN_TOTP_SECRET)" { python -m scripts.admin_mfa } }
   else { Write-Host "Admin authenticator: set it up at the first sign-in on /admin (the key is shown there once)." -ForegroundColor Yellow }
-  Remove-Item Env:LOCAL_DRIVER_PASSWORD
+  Remove-Item Env:LOCAL_DRIVER_PASSWORD, Env:LOCAL_ADMIN_PASSWORD
 } else {
   $sp = Read-Host "Staff demo password (for the API test)" -AsSecureString
   $env:E2E_STAFF_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sp))

@@ -47,5 +47,7 @@
  "keep_slot": "Thanks for the update. You can still make your booking, Dock {dock}, {start}–{end}, so nothing changes.",
  "restore_original": "Good news: your original slot, Dock {dock}, {start}–{end}, is free again and works for your new time. Tap Hold, then Confirm to move back. Nothing changes until you do.",
  "original_taken": "Your earlier {orig} slot is no longer available, so your booking stays Dock {dock}, {start}–{end}.",
- "slot_reserved": "Sorry, that slot is being kept for a higher-priority load for a few minutes. Here are other slots that fit."
+ "slot_reserved": "Sorry, that slot is being kept for a higher-priority load for a few minutes. Here are other slots that fit.",
+ "slot_at_risk": "Your {dock} {start} booking is no longer safe (the dock or your ETA changed). Here are {n} better options — tap Hold, then Confirm. Your current booking stays until you confirm.",
+ "slot_needed": "You are on the way without a dock booking. Here are {n} options — tap Hold, then Confirm."
 }

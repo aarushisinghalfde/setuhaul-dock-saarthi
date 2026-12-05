@@ -62,7 +62,8 @@ export default function ControlRoom({ role, facility, onNav }: {
         <Tile k="Approvals waiting" onClick={() => onNav?.('approvals')} v={s.approvals_waiting} alert={s.approvals_waiting > 0} />
         <Tile k="FYI to read" onClick={() => onNav?.('notifications')} v={s.fyi_open} />
         <Tile k="Tier-3 tickets" onClick={() => onNav?.('tickets')} v={s.tickets_open} alert={s.tickets_open > 0} />
-        <Tile k="Data alerts" onClick={() => onNav?.('notifications')} v={s.alerts_open} />
+        <Tile k="Data alerts for people" onClick={() => onNav?.('notifications')} v={s.alerts_open} alert={s.alerts_open > 0} />
+        <Tile k="Alerts agent handled" onClick={() => onNav?.('notifications')} v={s.alerts_agent ?? 0} />
       </StatStrip>
       <Card title="Exception tiers" right={<span className="small muted">clock {hhmm(ov.now)} IST (scenario)</span>}>
         <div className="river">

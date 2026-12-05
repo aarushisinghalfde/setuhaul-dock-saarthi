@@ -255,3 +255,10 @@ def test_console_shows_tool_loop_stats_and_clock(db, now):
     conv = service.conversation(db, neha, "DRV013:SHP1013")
     assert any(t["tool_loop"] for t in conv["turns"])
     assert service.metrics(db, neha)["clock"]["mode"] == "pinned"
+
+
+def test_live_gates_say_no_data_before_any_traffic(db):
+    m = service.metrics(db, {"username": "neha", "role": "coordinator", "facility_ids": ["FAC-JAI-01"]})
+    live = {g["name"]: g["pass"] for g in m["gates"] if g["name"].endswith("(live)")}
+    assert live["Turn time p95 (live)"] is None and live["Clarification turns max (live)"] is None
+    assert live["Tier-3 tickets with hand-off (live)"] is None

@@ -57,8 +57,7 @@ function TicketDetail({ id }: { id: string }) {
   if (loading && !t) return <p className="muted">Loading ticket…</p>
   if (!t) return <div className="grid"><Note kind="bad">Ticket details could not be loaded.</Note><button onClick={load}>Retry</button></div>
   const h = t.handoff ?? {}
-  const act = (a: string) => post(`/api/console/tickets/${id}/${a}`).then(load).catch(e => setErr((e as ApiError).detail))
-  const decide = (decision: 'approve' | 'callback' | 'reject') =>
+  const decide = (decision: 'approve' | 'callback' | 'reject' | 'close') =>
     post(`/api/console/tickets/${id}/decision`, { decision, reason: decisionReason }).then(load).catch(e => setErr((e as ApiError).detail))
   const cancelShipment = () =>
     post(`/api/console/shipments/${t!.shipment_id}/cancel`, { reason: cancelReason }).then(() => {
@@ -70,9 +69,10 @@ function TicketDetail({ id }: { id: string }) {
       <div className="row">
         <span className="chip bad">{t.reason_code.replace(/_/g, ' ')}</span><LangChip lang={t.driver_lang} />
         <span className="small muted">SLA {hhmm(t.sla_due)}</span><span className="spacer" />
-        {t.status !== 'TAKEN' && <button className="primary" onClick={() => act('take')}>Take</button>}
-        {t.status === 'TAKEN' && <button onClick={() => act('handback')}>Hand back to agent</button>}
-        <button onClick={() => act('close')}>Close</button>
+        {t.in_progress
+          ? <span className="chip t2">In progress: booked, closes when the trip is delivered</span>
+          : <span className="chip">{t.status === 'CALLBACK' ? 'Calling driver' : t.status}</span>}
+        {t.driver_phone && <a className="btn" href={`tel:${t.driver_phone}`}>Call driver {t.driver_phone}</a>}
       </div>
       <Card title="Agent analysis">
         <div className="small grid">
@@ -87,20 +87,21 @@ function TicketDetail({ id }: { id: string }) {
             .join(' · ')}</span> : null}
         </div>
       </Card>
-      <Card title="Decision flow" right={<span className="small muted">take ownership, then decide</span>}>
-        <label htmlFor="decision-note">Decision note (audit trail)</label>
+      {!t.in_progress && ['OPEN', 'TAKEN', 'CALLBACK'].includes(t.status) && (
+      <Card title="Decision" right={<span className="small muted">call the driver, then decide · every decision needs a reason</span>}>
+        <label htmlFor="decision-note">What you found out (goes to the audit trail; shown to the driver on reject/close)</label>
         <input id="decision-note" value={decisionReason} onChange={e => setDecisionReason(e.target.value)}
-          placeholder="Reason for approval/callback/reject decision" />
+          placeholder="e.g. Driver confirmed 12:30 arrival on the phone" />
         <div className="row" style={{ marginTop: '.6rem' }}>
+          <button disabled={!decisionReason.trim() || t.status === 'CALLBACK'} onClick={() => decide('callback')}>I'm calling the driver</button>
           <button className="primary" disabled={!decisionReason.trim()} onClick={() => decide('approve')}>
-            Approve and book suggested option
+            Approve and book the suggested slot
           </button>
-          <button disabled={!decisionReason.trim()} onClick={() => decide('callback')}>Mark callback required</button>
-          <button className="danger" disabled={!decisionReason.trim()} onClick={() => decide('reject')}>
-            Reject and send back to agent
-          </button>
+          <button className="danger" disabled={!decisionReason.trim()} onClick={() => decide('reject')}>Reject request</button>
+          <button disabled={!decisionReason.trim()} onClick={() => decide('close')}>Close (nothing more needed)</button>
         </div>
-      </Card>
+        <span className="small muted">Approve keeps the ticket in progress until the truck is unloaded; it then closes by itself.</span>
+      </Card>)}
       <Card title="Shipment actions">
         <label htmlFor="cancel-note">Cancel shipment (on behalf of driver)</label>
         <input id="cancel-note" value={cancelReason} onChange={e => setCancelReason(e.target.value)}

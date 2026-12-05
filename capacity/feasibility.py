@@ -85,7 +85,9 @@ def find_options(t, shipment_id: str, now: str, latest_finish: str | None = None
     overflow = int(fac.get("unload_overflow_min", 0))
     earliest = repo.planning_eta(s, sc["eta_confidence_buffer_min"], now, int(fac["gate_to_dock_min"]))
     horizon_end = repo.day_time(add_minutes(now, 1440 * int(max(horizon_days, 0))), fac["close_time"])
-    claims = repo.active_claims(t, fac["facility_id"])
+    # this truck's own booking/hold does not block its own new options: booking a new block releases the old claims
+    # first (engine._book), so a re-slot may reuse or overlap them (e.g. moving back to the original slot)
+    claims = {k: v for k, v in repo.active_claims(t, fac["facility_id"]).items() if v["shipment_id"] != shipment_id}
     events = repo.dock_events(t, fac["facility_id"])
     lane_id = fac.get("lane_dock_id")
     lane_demand: list[str] = []

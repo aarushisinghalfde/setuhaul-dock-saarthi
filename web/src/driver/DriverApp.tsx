@@ -133,7 +133,13 @@ function Chat({ lang, setLang, trip, setTrip, onOut }: {
   const cursor = useRef(0)
   const end = useRef<HTMLDivElement>(null)
 
-  useEffect(() => { get<Message[]>('/api/driver/messages').then(m => setMsgs(m.map(x => ({ ...x })))).catch(() => {}) }, [])
+  // Cards still valid on the server (not expired, superseded or already held) — reloaded on open, after a reply
+  // without options and after a timeout, so a valid card never vanishes because another message arrived.
+  const loadOffers = () => get<{ offers: Offer[] }>('/api/driver/offers').then(r => setOffers(r.offers ?? [])).catch(() => {})
+  useEffect(() => {
+    get<Message[]>('/api/driver/messages').then(m => setMsgs(m.map(x => ({ ...x })))).catch(() => {})
+    loadOffers()
+  }, [])
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [msgs, offers])
   useEffect(() => poll(async () => {
     const r = await get<{ events: DriverEvent[]; cursor: number }>(`/api/driver/events?since=${cursor.current}`)
@@ -164,15 +170,17 @@ function Chat({ lang, setLang, trip, setTrip, onOut }: {
     try {
       const r = await post('/api/driver/messages', { text: body })
       setMsgs(m => [...m, ...r.messages.map((x: Message) => ({ ...x, offers: undefined }))])
-      setOffers(r.offers ?? [])
+      if (r.offers?.length) setOffers(r.offers)
+      else if (!hold) loadOffers()
       setAskLoc(r.client_action === 'REQUEST_BROWSER_LOCATION')
+      refreshTrip()                                    // the trip card shows the ETA the plan now uses
       if (r.messages[0]?.lang && r.messages[0].lang !== lang) setLang(r.messages[0].lang)
     } catch (e) {
       const a = e as ApiError
       if (a.status >= 500 || a.status === 0) {
         // The gateway may have timed out after the agent saved its reply: fetch the conversation instead of failing.
         await new Promise(res => setTimeout(res, 2500))
-        try { const all = await get<Message[]>('/api/driver/messages'); setMsgs(all.map(x => ({ ...x }))) ; return }
+        try { const all = await get<Message[]>('/api/driver/messages'); setMsgs(all.map(x => ({ ...x }))); loadOffers(); return }
         catch { /* fall through to the error */ }
       }
       setErr(a.detail)

@@ -6,8 +6,10 @@ weights:
   tight: 5                 # unload+changeover overflows the slot
   lane_used_by_normal: 15  # a normal load taking a D4 lane slot
   preferred_dock: -10      # long loads on the lane / 25 t docks
-  extra_slots: 20          # each extra consecutive slot consumed (a 2nd slot blocks another truck)
-  idle_min: 1.0            # dock minutes left idle inside the block after our tail: wasted dock time counts like waiting
+  # Driver waiting comes first ("minimum to no waiting"): dock-capacity terms only break near-ties. A 30-min wait on two
+  # slots must beat an 80-min wait on one; it did not when these were 20 / 1.0 (5 Dec fix).
+  extra_slots: 10          # each extra consecutive slot consumed (a 2nd slot blocks another truck)
+  idle_min: 0.25           # dock minutes left idle inside the block after our tail
 eta_confidence_buffer_min: {HIGH: 0, MEDIUM: 15, LOW: 30}
 max_options: 3
 priority_rank: {CRITICAL: 0, HIGH: 1, NORMAL: 2, LOW: 3}

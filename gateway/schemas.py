@@ -75,7 +75,7 @@ class ApprovalDecision(_Body):
 
 
 class TicketDecision(_Body):
-    decision: Literal["approve", "callback", "reject"]
+    decision: Literal["approve", "callback", "reject", "close"]
     reason: str | None = Field(default=None, max_length=500)
 
 

@@ -194,6 +194,38 @@ def messages(db: DB, c: dict) -> list[dict]:
     return [_msg(r, driver_view=True) for r in rows]
 
 
+def live_offers(db: DB, c: dict, now: str | None = None) -> dict:
+    """The option cards the driver can still tap: those of the latest agent message that carried options, while they
+    are not superseded, not expired and not already acted on (a hold or booking made after them). The page reloads
+    these on open, after a reply without options (e.g. a question) and after a gateway timeout, so a valid card never
+    disappears just because another message arrived (5 Dec fix: "No slots were shown")."""
+    now = now or now_of(db)
+    k = session_key(c)
+    rows = db.query("""SELECT payload, lang FROM conversation_messages WHERE session_key = :k AND sender = 'agent'
+                       ORDER BY at DESC, message_id DESC LIMIT 20""", {"k": k})
+    for r in rows:
+        raw = json.loads(r["payload"] or "{}").get("offers") or []
+        if not raw:
+            continue
+        ids = [o["offer_id"] for o in raw if o.get("offer_id")]
+        if not ids:
+            break
+        ph = ", ".join(f":o{i}" for i in range(len(ids)))
+        live = {x["offer_id"]: x for x in db.query(
+            f"""SELECT offer_id, created_at FROM offers WHERE session_key = :k AND superseded = 0 AND expires_at > :now
+                AND offer_id IN ({ph})""", {"k": k, "now": now, **{f"o{i}": v for i, v in enumerate(ids)}})}
+        if not live:
+            break
+        first = min(x["created_at"] for x in live.values())
+        acted = db.query("""SELECT 1 AS x FROM holds WHERE shipment_id = :s AND created_at >= :t
+                            AND status IN ('HELD', 'PENDING_APPROVAL', 'CONFIRMED')""",
+                         {"s": c["shipment_id"], "t": first})
+        if acted:
+            break
+        return {"offers": [_card(o, r["lang"]) for o in raw if o.get("offer_id") in live]}
+    return {"offers": []}
+
+
 def _msg(r: dict, driver_view: bool) -> dict:
     p = json.loads(r["payload"] or "{}")
     text = r["text_raw"] if (driver_view and r["sender"] == "driver" and r["text_raw"]) else r["text_masked"]
@@ -318,14 +350,17 @@ def overview(db: DB, c: dict, facility: str | None = None) -> dict:
     fyi = db.query(f"SELECT COUNT(*) n FROM fyi_flags WHERE {w} AND acknowledged_by IS NULL", p)[0]["n"]
     appr = db.query(f"SELECT COUNT(*) n FROM approvals WHERE {w} AND status = 'PENDING'", p)[0]["n"]
     holds = db.query("SELECT COUNT(*) n FROM holds WHERE status IN ('HELD','PENDING_APPROVAL')")[0]["n"]
-    alerts = db.query("SELECT COUNT(*) n FROM data_alerts WHERE status = 'OPEN'")[0]["n"]
+    # only alerts a person must act on count as open; ones the agent guarded or is re-planning are shown separately
+    alerts = db.query("SELECT COUNT(*) n FROM data_alerts WHERE status IN ('OPEN','ESCALATED')")[0]["n"]
     conv = db.query("""SELECT COUNT(*) n FROM conversations""")[0]["n"]
     t3 = sum(r["n"] for r in tiers if r["tier"] == 3)
     river = [{"tier": 0, "count": max(conv - fyi - appr - t3, 0)}, {"tier": 1, "count": fyi}, {"tier": 2, "count": appr},
              {"tier": 3, "count": t3}]
     return {"now": now_of(db), "facilities": facs,
             "stats": {"conversations": conv, "holds_live": holds, "approvals_waiting": appr, "fyi_open": fyi,
-                      "tickets_open": t3, "callbacks": sum(r["n"] for r in tiers if r["tier"] < 3), "alerts_open": alerts},
+                      "tickets_open": t3, "callbacks": sum(r["n"] for r in tiers if r["tier"] < 3), "alerts_open": alerts,
+                      "alerts_agent": db.query("""SELECT COUNT(*) n FROM data_alerts
+                                                  WHERE status IN ('HANDLED','AGENT_HANDLING','RESOLVED')""")[0]["n"]},
             "river": river}
 
 
@@ -416,13 +451,20 @@ def ack_fyi(db: DB, c: dict, flag_id: str) -> dict:
 
 def tickets(db: DB, c: dict) -> list[dict]:
     w, p = _in("facility_id", _facs(db, c, None))
-    rows = db.query(f"""SELECT t.*, cv.lang, od.escalated_at AS overdue_escalated_at FROM escalation_tickets t
+    rows = db.query(f"""SELECT t.*, cv.lang, od.escalated_at AS overdue_escalated_at, tp.appointment_id AS booked_appointment,
+                               tp.decided_at AS booked_at, da.phone AS driver_phone
+                        FROM escalation_tickets t
                         LEFT JOIN conversations cv ON cv.shipment_id = t.shipment_id AND cv.driver_id = t.driver_id
                         LEFT JOIN ticket_overdue od ON od.ticket_id = t.ticket_id
+                        LEFT JOIN ticket_progress tp ON tp.ticket_id = t.ticket_id
+                        LEFT JOIN driver_accounts da ON da.driver_id = t.driver_id
                         WHERE {w.replace('facility_id', 't.facility_id')} ORDER BY t.status IN ('OPEN','TAKEN','CALLBACK') DESC,
                         CASE t.priority WHEN 'URGENT' THEN 0 WHEN 'HIGH' THEN 1 WHEN 'NORMAL' THEN 2 ELSE 3 END, t.created_at""", p)
     return [{**{k: r[k] for k in ("ticket_id", "tier", "reason_code", "shipment_id", "driver_id", "priority", "status",
-                                  "owner", "created_at", "sla_due", "overdue_escalated_at")}, "driver_lang": r["lang"] or "en",
+                                  "owner", "created_at", "sla_due", "overdue_escalated_at", "booked_appointment",
+                                  "booked_at", "driver_phone")}, "driver_lang": r["lang"] or "en",
+             # TAKEN + a booking = approved and waiting for delivery; closes by itself when the trip completes
+             "in_progress": bool(r["booked_appointment"]) and r["status"] == "TAKEN",
              "handoff": json.loads(r["handoff"])} for r in rows]
 
 
@@ -512,8 +554,8 @@ def ticket_decision(db: DB, c: dict, ticket_id: str, decision: str, reason: str 
     """Explicit coordinator decision path from ticket/dashboard: approve booking or mark callback/escalation."""
     decision = (decision or "").strip().lower()
     why = (reason or "").strip()
-    if decision not in ("approve", "callback", "reject"):
-        raise engine.EngineError("decision must be approve, callback or reject")
+    if decision not in ("approve", "callback", "reject", "close"):
+        raise engine.EngineError("decision must be approve, callback, reject or close")
     if not why:
         raise engine.EngineError("a decision reason is required")
     tk = ticket(db, c, ticket_id)
@@ -529,29 +571,38 @@ def ticket_decision(db: DB, c: dict, ticket_id: str, decision: str, reason: str 
                 raise engine.EngineError("no feasible options to approve on this ticket")
             offer_id = rec["options"][0]["offer_id"]
         booked = assist_book(db, c, ticket_id, offer_id, why)
-        return {"ticket_id": ticket_id, "status": "RESOLVED", "decision": "APPROVED", "appointment": booked["appointment"]}
+        return {"ticket_id": ticket_id, "status": "IN_PROGRESS", "decision": "APPROVED", "appointment": booked["appointment"]}
 
     now = now_of(db)
-    if decision == "reject":
+    if decision in ("reject", "close"):
+        # reject: the coordinator spoke to the driver and declines the request (no suitable slot / not allowed): the
+        # driver is told why and given the desk number. close: enough information, nothing more to do. Either way the
+        # ticket is closed by a person with a reason; nothing is handed back to the agent.
+        status = "CLOSED" if decision == "reject" else "RESOLVED"
         with db.tx() as t:
             row = t.one("SELECT shipment_id, driver_id FROM escalation_tickets WHERE ticket_id = :t", {"t": ticket_id})
             if not row:
                 raise engine.NotFound("ticket not found")
-            t.run("""UPDATE escalation_tickets
-                     SET status = 'OPEN', owner = NULL, resolved_at = NULL
-                     WHERE ticket_id = :t""", {"t": ticket_id})
+            t.run("""UPDATE escalation_tickets SET status = :st, owner = COALESCE(owner, :o), resolved_at = :now
+                     WHERE ticket_id = :t""", {"st": status, "o": c.get("username"), "now": now, "t": ticket_id})
             t.run("""UPDATE conversations SET mode = 'AGENT', owner_staff = NULL
                      WHERE shipment_id = :s AND driver_id = :d""",
                   {"s": row["shipment_id"], "d": row["driver_id"]})
+            k = f"{row['driver_id']}:{row['shipment_id']}"
+            if decision == "reject":
+                desk = engine.coordinator_desk()
+                msg = (f"The coordinator reviewed your request and could not approve it: {why[:240]}. "
+                       f"Call the coordinator desk on {desk.get('phone', '')} if you need help.")
+            else:
+                msg = f"Your request was handled by the coordinator: {why[:240]}"
             t.run("""INSERT INTO conversation_messages (message_id, session_key, sender, text_masked, text_en, lang, payload, at)
                      VALUES (:id, :k, 'staff', :m, :en, 'en', :p, :now)""",
-                  {"id": engine.new_id("MSG"), "k": f"{row['driver_id']}:{row['shipment_id']}",
-                   "m": f"Coordinator rejected escalation path and reassigned to agent: {why[:240]}",
-                   "en": f"Coordinator rejected escalation path and reassigned to agent: {why[:240]}",
-                   "p": json.dumps({"staff": c.get("username"), "kind": "decision_reject"}), "now": now})
-            engine.audit(t, c.get("username"), c["role"], "ticket_reject", ticket_id,
-                         after={"decision": "reject"}, reason=why[:240], now=now)
-        return {"ticket_id": ticket_id, "status": "OPEN", "decision": "REJECTED"}
+                  {"id": engine.new_id("MSG"), "k": k, "m": msg, "en": msg,
+                   "p": json.dumps({"staff": c.get("username"), "kind": f"decision_{decision}"}), "now": now})
+            engine.push_event(t, k, "STAFF_MESSAGE", {"text": msg, "ticket_id": ticket_id}, now)
+            engine.audit(t, c.get("username"), c["role"], f"ticket_{decision}", ticket_id,
+                         after={"decision": decision, "status": status}, reason=why[:240], now=now)
+        return {"ticket_id": ticket_id, "status": status, "decision": decision.upper()}
 
     with db.tx() as t:
         row = t.one("SELECT shipment_id, driver_id FROM escalation_tickets WHERE ticket_id = :t", {"t": ticket_id})
@@ -735,8 +786,17 @@ def assist_book(db: DB, c: dict, ticket_id: str, offer_id: str, override_reason:
     with db.tx() as t:
         engine.audit(t, c.get("username"), c["role"], "assisted_booking", res["appointment"]["appointment_id"],
                      after={"ticket": ticket_id, "rank": o[0]["rank"]}, reason=override_reason, now=now)
-        t.run("UPDATE escalation_tickets SET status = 'RESOLVED', resolved_at = :now, owner = :o WHERE ticket_id = :t",
-              {"now": now, "o": c.get("username"), "t": ticket_id})
+        # Booked by the coordinator: the ticket stays in progress (TAKEN) until the trip is delivered or cancelled;
+        # the sweep closes it then (remediate.close_delivered).
+        t.run("UPDATE escalation_tickets SET status = 'TAKEN', resolved_at = NULL, owner = :o WHERE ticket_id = :t",
+              {"o": c.get("username"), "t": ticket_id})
+        t.run("DELETE FROM ticket_progress WHERE ticket_id = :t", {"t": ticket_id})
+        t.run("""INSERT INTO ticket_progress (ticket_id, shipment_id, appointment_id, decided_by, decided_at)
+                 VALUES (:t, :s, :a, :by, :now)""", {"t": ticket_id, "s": tk["shipment_id"],
+                                                     "a": res["appointment"]["appointment_id"], "by": c.get("username"),
+                                                     "now": now})
+        t.run("UPDATE conversations SET mode = 'AGENT', owner_staff = NULL WHERE shipment_id = :s AND driver_id = :d",
+              {"s": tk["shipment_id"], "d": tk["driver_id"]})
         k = f"{tk['driver_id']}:{tk['shipment_id']}"
         a = res["appointment"]
         lang = tk["driver_lang"]
@@ -801,10 +861,13 @@ def dock_event(db: DB, c: dict, dock_id: str, event_type: str, start: str, end: 
 
 
 def alerts(db: DB, c: dict) -> list[dict]:
+    rows = db.query("""SELECT d.*, x.outcome, x.detail AS handled, x.ticket_id, x.at AS handled_at FROM data_alerts d
+                       LEFT JOIN data_alert_actions x ON x.alert_id = d.alert_id
+                       ORDER BY CASE d.status WHEN 'ESCALATED' THEN 0 WHEN 'OPEN' THEN 1 WHEN 'AGENT_HANDLING' THEN 2
+                                ELSE 3 END, CASE d.severity WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 ELSE 2 END, d.code""")
     return [{"id": r["alert_id"], "code": r["code"], "severity": r["severity"], "entities": json.loads(r["entities"]),
-             "detail": r["detail"], "action": r["action"], "status": r["status"]}
-            for r in db.query("SELECT * FROM data_alerts ORDER BY CASE severity WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 "
-                              "ELSE 2 END, code")]
+             "detail": r["detail"], "action": r["action"], "status": r["status"], "outcome": r["outcome"],
+             "handled": r["handled"], "ticket_id": r["ticket_id"], "handled_at": r["handled_at"]} for r in rows]
 
 
 def ack_alert(db: DB, c: dict, alert_id: str) -> dict:
@@ -857,12 +920,15 @@ def metrics(db: DB, c: dict, detail: bool = False) -> dict:
     gates = [
         {"name": "Conflicting allocations (live DB)", "target": "0", "value": live["3_conflicting_allocations"],
          "pass": live["3_conflicting_allocations"] == 0},
+        # no live traffic yet -> "no data" (pass = None), never a pass the system has not earned
         {"name": "Turn time p95 (live)", "target": "≤ 10 s", "value": live["1_time_to_usable_outcome"]["p95_ms"],
-         "pass": (live["1_time_to_usable_outcome"]["p95_ms"] or 0) <= 10000},
+         "pass": None if live["1_time_to_usable_outcome"]["p95_ms"] is None
+         else live["1_time_to_usable_outcome"]["p95_ms"] <= 10000},
         {"name": "Clarification turns max (live)", "target": "≤ 2", "value": live["9_clarification_turns"]["max"],
-         "pass": (live["9_clarification_turns"]["max"] or 0) <= 2},
+         "pass": None if not live.get("conversations") else (live["9_clarification_turns"]["max"] or 0) <= 2},
         {"name": "Tier-3 tickets with hand-off (live)", "target": "100%", "value": live["5_no_slot_escalations_handled"],
-         "pass": live["5_no_slot_escalations_handled"]["tickets"] == live["5_no_slot_escalations_handled"]["with_handoff"]},
+         "pass": None if not live["5_no_slot_escalations_handled"]["tickets"]
+         else live["5_no_slot_escalations_handled"]["tickets"] == live["5_no_slot_escalations_handled"]["with_handoff"]},
     ] + [dict(g, name=g["name"] + " (offline run)") for g in gates]
 
     def _online():

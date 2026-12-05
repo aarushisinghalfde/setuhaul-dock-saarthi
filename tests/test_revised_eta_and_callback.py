@@ -12,7 +12,7 @@ def _rebook_later(db, now):
     """SHP1013 (D2 11:00-12:00, 60 min unload) is late, then confirms a later slot."""
     r = turn(db, now, "DRV013", "SHP1013", "Running late, reaching 11:40")
     assert r["branch"] == "offer" and r["offers"]
-    o = r["offers"][0]
+    o = next(x for x in r["offers"] if x["start"] >= "2026-08-04T12:00:00+05:30")   # a slot after the original one
     h = engine.hold(db, o["offer_id"], "DRV013:SHP1013", now)
     engine.confirm(db, h["hold_id"], "DRV013:SHP1013", now)
     appt = db.query("""SELECT s.slot_start_ts FROM appointments a JOIN appointment_slots s ON s.slot_id = a.slot_id
@@ -73,3 +73,17 @@ def test_after_the_promised_time_the_driver_gets_the_desk_number(db, now):
     # chat keeps working normally after the promise has lapsed
     r2 = turn(db, late, "DRV010", "SHP1010", "what is my slot")
     assert r2["branch"] == "status"
+
+
+def test_shortest_wait_is_offered_first(db, now):
+    """'Minimum to no waiting': a 20-30 min wait on two slots ranks above an 80 min wait on one (5 Dec fix)."""
+    r = turn(db, now, "DRV013", "SHP1013", "Running late due to traffic, reaching around 11:40")
+    waits = [o["wait_min"] for o in r["offers"]]
+    assert waits and waits[0] == min(waits)
+
+
+def test_every_offered_card_can_be_held(db, now):
+    r = turn(db, now, "DRV013", "SHP1013", "Running late, reaching 11:40")
+    for o in r["offers"]:
+        h = engine.hold(db, o["offer_id"], "DRV013:SHP1013", now)
+        engine.release(db, h["hold_id"], "DRV013:SHP1013", now)

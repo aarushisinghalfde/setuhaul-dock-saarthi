@@ -40,5 +40,7 @@ export interface TicketAnalysis {
 }
 export interface Ticket { ticket_id: string; tier: number; reason_code: string; shipment_id: string; driver_id: string; priority: string
   status: string; owner?: string; created_at: string; sla_due: string; overdue_escalated_at?: string | null; driver_lang: Lang; handoff: any; analysis?: TicketAnalysis
+  in_progress?: boolean; booked_appointment?: string | null; booked_at?: string | null; driver_phone?: string | null
   thread?: Message[]; audit?: any[] }
-export interface DataAlert { id: string; code: string; severity: string; entities: string[]; detail: string; action: string; status: string }
+export interface DataAlert { id: string; code: string; severity: string; entities: string[]; detail: string; action: string; status: string
+  outcome?: string | null; handled?: string | null; ticket_id?: string | null; handled_at?: string | null }

@@ -69,17 +69,24 @@ export function FyiFeed() {
   )
 }
 
+const NEEDS_PERSON = ['OPEN', 'ESCALATED']
+const ALERT_LABEL: Record<string, string> = { OPEN: 'needs a person', ESCALATED: 'ticket raised', AGENT_HANDLING: 'agent re-planning',
+  HANDLED: 'handled by rule', RESOLVED: 'resolved', ACKNOWLEDGED: 'acknowledged' }
+const ALERT_CHIP: Record<string, string> = { OPEN: 'bad', ESCALATED: 'bad', AGENT_HANDLING: 't2', HANDLED: 'ok', RESOLVED: 'ok' }
+
 export function Alerts() {
   const [rows, setRows] = useState<DataAlert[]>([])
   const load = () => get<DataAlert[]>('/api/console/alerts').then(setRows)
   useEffect(() => { load() }, [])
   return (
-    <Card title="Data alerts" right={<span className="small muted">found in the snapshot by query; guarded at runtime, not rewritten</span>}>
+    <Card title="Data alerts" right={<span className="small muted">
+      {rows.filter(r => NEEDS_PERSON.includes(r.status)).length} need a person · {rows.filter(r => r.status === 'AGENT_HANDLING').length} agent re-planning · {rows.filter(r => ['HANDLED', 'RESOLVED'].includes(r.status)).length} handled by rules</span>}>
       <Table rows={rows} cols={[
+        { h: 'Status', c: r => <span className={`chip ${ALERT_CHIP[r.status] ?? 't0'}`}>{ALERT_LABEL[r.status] ?? r.status}</span> },
         { h: 'Severity', c: r => <span className={`chip ${r.severity === 'HIGH' ? 'bad' : r.severity === 'MEDIUM' ? 't2' : 't0'}`}>{r.severity}</span> },
         { h: 'Code', c: r => <span className="small">{r.code}</span> }, { h: 'What we found', c: r => r.detail },
-        { h: 'How it is guarded', c: r => <span className="small muted">{r.action}</span> },
-        { h: '', c: r => r.status === 'OPEN' ? <button onClick={() => post(`/api/console/alerts/${r.id}/ack`).then(load)}>Ack</button> : <span className="small muted">acked</span> }]} />
+        { h: 'What the agent did', c: r => <span className="small muted">{r.handled ?? r.action}{r.ticket_id ? ` (${r.ticket_id})` : ''}</span> },
+        { h: '', c: r => r.status === 'OPEN' ? <button onClick={() => post(`/api/console/alerts/${r.id}/ack`).then(load)}>Ack</button> : null }]} />
     </Card>
   )
 }
@@ -93,13 +100,13 @@ export function Notifications() {
   }
   useEffect(() => poll(load, 4000), [])
   const unreadFyi = fyi.filter(x => !x.acknowledged)
-  const openAlerts = alerts.filter(x => x.status === 'OPEN')
+  const openAlerts = alerts.filter(x => NEEDS_PERSON.includes(x.status))
   return (
     <div className="grid">
       <Card title="Notifications" right={<span className="small muted">{unreadFyi.length + openAlerts.length} pending</span>}>
         <div className="grid two">
           <div className="note"><b>FYI updates</b><br />{unreadFyi.length} unread updates from tier-1 auto-bookings.</div>
-          <div className="note"><b>Data alerts</b><br />{openAlerts.length} open data-quality alerts that may affect planning.</div>
+          <div className="note"><b>Data alerts</b><br />{openAlerts.length} data alerts need a person (the agent handled the rest).</div>
         </div>
       </Card>
       <FyiFeed />

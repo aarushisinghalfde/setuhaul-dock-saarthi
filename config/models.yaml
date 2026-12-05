@@ -4,6 +4,10 @@ secondary: {provider: openrouter, model: "anthropic/claude-haiku-4.5", timeout_s
 # rewording the template reply is optional polish: short budget, no fallback model
 reword:    {provider: openrouter, model: "google/gemini-2.5-flash", timeout_s: 4, temperature: 0}
 judge:     {provider: openrouter, model: "anthropic/claude-haiku-4.5", timeout_s: 20, temperature: 0}
+# Who reads the driver's message first. model_first: the model reads every message (rules = fallback if it fails);
+# rules_first: clear messages are read by the rules and only unclear ones go to the model. Live switch without a
+# deploy: admin flag understand_mode = model_first | rules_first.
+understand_mode: model_first
 # Agentic loop for driver questions (agent/agentic.py): read-only tools, at most max_rounds model calls per turn.
 tool_loop: {enabled: true, max_rounds: 6}
 # Online evals (evals/online.py, scheduler job every 15 min): the judge scores this share of live turns.

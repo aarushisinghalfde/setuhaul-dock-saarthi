@@ -56,6 +56,7 @@ export async function mockFetch(method: string, path: string, body: any, _header
   // ---------------------------------------------------------------- driver
   if (p === '/api/driver/trip') return ok(S.confirmed ? d.trip_after : d.trip_before)
   if (p === '/api/driver/messages' && method === 'GET') return ok([])
+  if (p === '/api/driver/offers') return ok({ offers: [] })
   if (p === '/api/driver/messages') {
     if (S.kill) return ok({ messages: [{ sender: 'agent', text: 'Automatic rescheduling is paused right now. A coordinator will handle your request.', lang: 'en', at: F.now }], offers: [], tier: 3, state: 'escalate' })
     const t = String(body.text ?? '')
@@ -110,7 +111,8 @@ export async function mockFetch(method: string, path: string, body: any, _header
     if (!String(body.reason ?? '').trim()) return problem(422, 'VALIDATION', 'a reason is required')
     if (body.decision === 'approve') { S.booked = true; S.taken[deci[1]] = 'RESOLVED'; return ok({ ticket_id: deci[1], status: 'RESOLVED', decision: 'APPROVED', appointment: a.book.appointment }) }
     if (body.decision === 'callback') { S.taken[deci[1]] = 'CALLBACK'; return ok({ ticket_id: deci[1], status: 'CALLBACK', decision: 'CALLBACK' }) }
-    if (body.decision === 'reject') { S.taken[deci[1]] = 'OPEN'; return ok({ ticket_id: deci[1], status: 'OPEN', decision: 'REJECTED' }) }
+    if (body.decision === 'reject') { S.taken[deci[1]] = 'CLOSED'; return ok({ ticket_id: deci[1], status: 'CLOSED', decision: 'REJECT' }) }
+    if (body.decision === 'close') { S.taken[deci[1]] = 'RESOLVED'; return ok({ ticket_id: deci[1], status: 'RESOLVED', decision: 'CLOSE' }) }
     return problem(422, 'VALIDATION', 'decision must be approve, callback or reject')
   }
   const pv = p.match(/^\/api\/console\/threads\/([^/]+)\/messages$/)

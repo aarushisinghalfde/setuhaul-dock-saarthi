@@ -47,5 +47,7 @@
  "keep_slot": "Update ke liye shukriya. Aap apni booking, Dock {dock}, {start}–{end}, tak pahunch sakte hain, isliye kuch nahi badlega.",
  "restore_original": "Achhi khabar: aapka purana slot, Dock {dock}, {start}–{end}, phir se khaali hai aur aapke naye time ke liye theek hai. Wapas jaane ke liye Hold aur phir Confirm dabaiye. Tab tak kuch nahi badlega.",
  "original_taken": "Aapka pehle wala {orig} slot ab available nahi hai, isliye aapki booking Dock {dock}, {start}–{end} hi rahegi.",
- "slot_reserved": "Maaf kijiye, ye slot kuch minute ke liye ek zaroori (priority) load ke liye rakha gaya hai. Ye doosre slot fit hote hain."
+ "slot_reserved": "Maaf kijiye, ye slot kuch minute ke liye ek zaroori (priority) load ke liye rakha gaya hai. Ye doosre slot fit hote hain.",
+ "slot_at_risk": "Aapki {dock} {start} booking ab safe nahi hai (dock ya aapka ETA badal gaya). Ye {n} behtar options hain — Hold dabayein, phir Confirm. Confirm karne tak aapki abhi wali booking bani rahegi.",
+ "slot_needed": "Aap bina dock booking ke raaste mein hain. Ye {n} options hain — Hold dabayein, phir Confirm."
 }

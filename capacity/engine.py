@@ -140,7 +140,8 @@ def escalate_overdue(t, now: str) -> int:
     facility's coordinators and shift manager, and a driver event that shows the coordinator desk number).
     The ticket's priority is left unchanged."""
     rows = t.all("""SELECT k.* FROM escalation_tickets k WHERE k.status IN ('OPEN','TAKEN','CALLBACK') AND k.sla_due <= :now
-                    AND NOT EXISTS (SELECT 1 FROM ticket_overdue o WHERE o.ticket_id = k.ticket_id)""", {"now": now})
+                    AND NOT EXISTS (SELECT 1 FROM ticket_overdue o WHERE o.ticket_id = k.ticket_id)
+                    AND NOT EXISTS (SELECT 1 FROM ticket_progress p WHERE p.ticket_id = k.ticket_id)""", {"now": now})
     for k in rows:
         t.run("""INSERT INTO ticket_overdue (ticket_id, sla_due, escalated_at, escalated_to)
                  VALUES (:t, :sla, :now, 'coordinators+shift_manager')""", {"t": k["ticket_id"], "sla": k["sla_due"], "now": now})
@@ -161,16 +162,18 @@ def escalate_overdue(t, now: str) -> int:
 def sweep(db: DB, now: str) -> dict:
     """Scheduler job (every minute): expire holds and approvals, escalate overdue tickets, and (on the real clock)
     keep the slot calendar filled for the coming days."""
-    from capacity import calendar
+    from capacity import calendar, remediate
     from common.clock import is_real
 
     with db.tx() as t:
         out = expire_due(t, now)
         out["overdue_escalated"] = escalate_overdue(t, now)
+        out["tickets_closed_on_delivery"] = remediate.close_delivered(t, now)
         row = t.one("SELECT mode FROM scenario_clock WHERE id = 1")
         if is_real(row["mode"] if row else None):
             out["slots_created"] = calendar.ensure_slots(t, now)
-        return out
+    out["data_alerts"] = remediate.run(db, now)       # the agent acts on data alerts; people get only what rules can't
+    return out
 
 
 # --------------------------------------------------------------------------------------------- priority hold window
@@ -239,8 +242,13 @@ def offer(db: DB, shipment_id: str, session_key: str, now: str, latest_finish: s
 
         protected = protected_slots(t, shipment_id, now)
 
+        # this truck's own claimed slots: they don't block its options' spill-over (feasibility ignores them), but an
+        # option may not claim them again (the unique claim index would refuse the hold)
+        own = {r["slot_id"] for r in t.all("SELECT slot_id FROM slot_claims WHERE shipment_id = :s AND active = 1",
+                                          {"s": shipment_id})}
+
         def _not_protected(opts):  # slots held open for a higher-priority truck are not offered to this one
-            return [o for o in opts if not (set(o.slot_ids) & set(protected))]
+            return [o for o in opts if not (set(o.slot_ids) & (set(protected) | own))]
 
         options, ctx = feasibility.find_options(t, shipment_id, now, latest_finish, s=s, horizon_days=0)
         options = _not_protected(_apply_filters(options))
@@ -656,8 +664,12 @@ def callback_status(db: DB, driver_id: str, shipment_id: str, now: str) -> dict 
     time has passed with the ticket still open) the coordinator desk's number."""
     from common.clock import minutes_between
 
-    rows = db.query("""SELECT ticket_id, sla_due, created_at FROM escalation_tickets WHERE shipment_id = :s AND driver_id = :d
-                       AND status IN ('OPEN', 'TAKEN', 'CALLBACK') ORDER BY sla_due LIMIT 1""", {"s": shipment_id, "d": driver_id})
+    # internal data tickets (raised by the audit, not by the driver) and approved tickets waiting for delivery
+    # promise no call, so they are not shown to the driver
+    rows = db.query("""SELECT ticket_id, sla_due, created_at FROM escalation_tickets k WHERE shipment_id = :s AND driver_id = :d
+                       AND status IN ('OPEN', 'TAKEN', 'CALLBACK') AND reason_code NOT IN ('data_conflict', 'notification_failed')
+                       AND NOT EXISTS (SELECT 1 FROM ticket_progress p WHERE p.ticket_id = k.ticket_id)
+                       ORDER BY sla_due LIMIT 1""", {"s": shipment_id, "d": driver_id})
     if not rows:
         return None
     tk = rows[0]
